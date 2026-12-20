@@ -1,14 +1,13 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { MARKETS } from '@tapelog/contracts';
 import type { Trade } from '@tapelog/core';
 import type { Exchange } from '@tapelog/exchanges';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openStorage, type Storage } from '../storage/index.ts';
+import { market } from '../testing/market.ts';
 import { makeTrades } from '../testing/trades.ts';
 import { storeAll } from '../testing/storeAll.ts';
 import { Feed } from './Feed.ts';
 
-const market = MARKETS[0]!;
 /** History starts 8 days before the last day, so day 8 is the first that is only live. */
 const all = makeTrades(8.4);
 const end = all.at(-1)!.ts;
@@ -16,6 +15,8 @@ const end = all.at(-1)!.ts;
 const burstAt = (share: number) => all.findIndex((t, i) => i > all.length * share && t.ts - all[i - 1]!.ts > 500);
 
 const exchange: Exchange = {
+	name: 'Test',
+	listTickers: async () => [],
 	openStream: () => () => {},
 	readDay: async () => undefined,
 	async *loadHole(_, { after, before }) {
@@ -39,12 +40,12 @@ const resume = (feed: Feed, from: number, to: number) => {
 /** Waits until history is complete and all series have ranks. */
 const ready = (storage: Storage) =>
 	vi.waitFor(() => {
-		expect(storage.segments.list(0)).toHaveLength(1);
+		expect(storage.segments.list(0)).toMatchObject([{ fromTs: 0 }]);
 		expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
 	}, 20_000);
 
 const dump = (storage: Storage) => ({
-	segments: storage.segments.list(0).map(({ id: _, ...segment }) => segment),
+	segments: storage.segments.list(0).map(({ firstId, lastId, toTs }) => ({ firstId, lastId, toTs })),
 	bars: storage.bars.range(0, 0, end + 1),
 	volumes: storage.bars
 		.volumes(0, 0, end + 60_000, 1)
@@ -121,6 +122,45 @@ it('reports a failed load and tries again later', { timeout: 60_000 }, async () 
 	feed.flush();
 	await ready(storage);
 	expect(feed.status()).toMatchObject({ error: null, loadingTs: null });
+});
+
+it('does not ask again for history older than the first trade of a ticker', { timeout: 60_000 }, async () => {
+	const loadHole = vi.fn(exchange.loadHole);
+	const storage = openStorage(':memory:');
+	const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
+	const listed = all.slice(burstAt(0.9)).map((trade, i) => ({ ...trade, id: 1000 + i }));
+	loadHole.mockImplementation(async function* (_, { before }) {
+		yield listed.slice(0, Number(before.id) - 1000);
+	});
+	const start = Math.floor(listed.length / 2);
+	for (const trade of listed.slice(start)) feed.push(trade, trade.id !== 1000 + start);
+	feed.flush();
+	await ready(storage);
+	expect(loadHole).toHaveBeenCalledTimes(1);
+	expect(storage.segments.list(0)).toMatchObject([{ firstId: 1000, fromTs: 0 }]);
+	expect(storage.bars.range(0, 0, end)[0]!.ts).toBeGreaterThan(0.85 * end);
+});
+
+it('accepts that nothing was traded before the live stream', async () => {
+	const loadHole = vi.fn(async function* () {});
+	const storage = openStorage(':memory:');
+	const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
+	send(feed, burstAt(0.99), all.length);
+	await ready(storage);
+	expect(loadHole).toHaveBeenCalledTimes(1);
+	expect(feed.status()).toMatchObject({ error: null, loaded: [{ fromTs: 0 }] });
+});
+
+it('saves nothing after it is closed', async () => {
+	const storage = openStorage(':memory:');
+	const feed = new Feed({ storage, market, exchange });
+	send(feed, burstAt(0.99), all.length);
+	expect(feed.status().loadingTs).not.toBeNull();
+	feed.close();
+	const stored = dump(storage);
+	await sleep(100);
+	expect(dump(storage)).toEqual(stored);
+	expect(feed.status()).toMatchObject({ loadingTs: null, error: null });
 });
 
 it('loads nothing before the first trade', () => {

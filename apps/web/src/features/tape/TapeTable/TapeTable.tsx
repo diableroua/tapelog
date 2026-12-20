@@ -11,10 +11,11 @@ type Props = {
 	/** undefined while loading. */
 	rows: SeriesRow[] | undefined;
 	error: string | undefined;
+	tickSize: number;
 };
 
 /** Stands still while the pointer is over it. */
-export function TapeTable({ rows: loaded, error }: Props) {
+export function TapeTable({ rows: loaded, error, tickSize }: Props) {
 	const { rows, isPaused, waiting, pause, resume } = usePause(loaded ?? []);
 	return (
 		<Panel
@@ -45,7 +46,7 @@ export function TapeTable({ rows: loaded, error }: Props) {
 				</thead>
 				<tbody>
 					{rows.map((row) => (
-						<TapeRow key={rowKey(row)} row={row} />
+						<TapeRow key={rowKey(row)} row={row} tickSize={tickSize} />
 					))}
 				</tbody>
 			</table>

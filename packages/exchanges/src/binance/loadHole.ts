@@ -9,6 +9,10 @@ const ARCHIVE_MIN_MS = 30 * MINUTE;
 export type Sources = {
 	readDay: (day: string) => Promise<Iterable<BinanceTrade> | undefined>;
 	tradesFrom: (id: number) => Promise<BinanceTrade[]>;
+	/** The first trades at or after a time. */
+	tradesSince: (ts: number) => Promise<BinanceTrade[]>;
+	/** How far back REST finds trades. */
+	restDepthMs: number;
 	now: () => number;
 };
 
@@ -17,9 +21,14 @@ export async function* loadHole({ after, fromTs, before }: Hole, sources: Source
 	const endId = before.id as number;
 	let nextId = after && (after.id as number) + 1;
 	let ts = after?.ts ?? fromTs;
+	/** Days without an archive were passed while looking for the first trade. */
+	let isSkipped = false;
 
 	/** True when the trade belongs to the hole. */
 	const take = (trade: BinanceTrade) => {
+		// Only the very first trade of a ticker proves that there was nothing on the passed days.
+		if (isSkipped && trade.id > 1) throw new Error('Binance has no archive for this history');
+		isSkipped = false;
 		if (trade.id >= endId || (nextId !== undefined && trade.id < nextId)) return false;
 		if (nextId !== undefined && trade.id > nextId) throw new Error(`Missing trades ${nextId}–${trade.id - 1}`);
 		nextId = trade.id + 1;
@@ -27,11 +36,13 @@ export async function* loadHole({ after, fromTs, before }: Hole, sources: Source
 		return true;
 	};
 
-	while (nextId === undefined || nextId < endId) {
+	while (nextId === undefined ? ts < before.ts : nextId < endId) {
 		const nextDay = dayStart(ts) + DAY;
 		const isClosed = nextDay <= dayStart(sources.now());
 		const isLong = Math.min(nextDay, before.ts) - ts >= ARCHIVE_MIN_MS;
-		const day = isClosed && (isLong || nextId === undefined) ? await sources.readDay(isoDay(ts)) : undefined;
+		const isInRest = sources.now() - ts < sources.restDepthMs;
+		const day =
+			isClosed && (isLong || !isInRest || nextId === undefined) ? await sources.readDay(isoDay(ts)) : undefined;
 		if (day) {
 			let batch: BinanceTrade[] = [];
 			for (const trade of day) {
@@ -43,11 +54,15 @@ export async function* loadHole({ after, fromTs, before }: Hole, sources: Source
 			}
 			if (batch.length) yield batch;
 			ts = Math.max(ts, Math.min(nextDay, before.ts));
+		} else if (nextId === undefined && !isInRest) {
+			isSkipped = true;
+			ts = nextDay;
 		} else {
-			if (nextId === undefined) throw new Error(`No Binance archive for ${isoDay(ts)}`);
-			const trades = await sources.tradesFrom(nextId);
+			const trades = await (nextId === undefined ? sources.tradesSince(ts) : sources.tradesFrom(nextId));
 			if (!trades.length) throw new Error('Binance returned no trades');
-			yield trades.filter(take);
+			const found = trades.filter(take);
+			if (!found.length) return; // the ticker had not traded before the hole ended
+			yield found;
 		}
 	}
 }

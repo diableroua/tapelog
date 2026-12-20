@@ -3,12 +3,12 @@ import { bps, exactPrice, memo, time, tone, usd } from '../../../lib';
 import { LARGE_RANK } from '../constants';
 import styles from './TapeRow.module.css';
 
-export const TapeRow = memo(({ row }: { row: SeriesRow }) => (
+export const TapeRow = memo(({ row, tickSize }: { row: SeriesRow; tickSize: number }) => (
 	<tr class={(row.sizeRank ?? 0) >= LARGE_RANK ? styles.large : ''}>
 		<td>{time(row.knownTs)}</td>
 		<td class={tone(row.side)}>{row.side === 1 ? 'Buy' : 'Sell'}</td>
 		<td class={styles.size}>{usd(row.usd)}</td>
-		<td>{exactPrice(row.lastPrice)}</td>
+		<td>{exactPrice(row.lastPrice, tickSize)}</td>
 		<td class={tone(row.effectBps)}>{bps(row.effectBps, 2)}</td>
 		<td>{row.efficiency === null ? '·' : Math.round(row.efficiency)}</td>
 		{[row.ret10, row.ret60, row.ret300].map((move, i) => (

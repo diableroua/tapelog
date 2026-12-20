@@ -37,12 +37,12 @@ Only for series at or above the 99th size percentile.
 
 Other participants also move the price after a series, so we say "what happened after", not "what the order caused".
 
-In the terminal, retention and reversal come from 1-second bars, so they are accurate to one second.
+In the terminal, retention and reversal come from 1-second bars, so they are accurate to one second. They stay unknown when there was no trade in the 10 s before the needed moment, which is common for quiet tickers.
 The tape shows series at or above the 90th size percentile. Level volume includes every trade.
 
 ### Levels
 
-- **Level:** a price bucket. The base step is about 0.02% of price, rounded to a convenient number (BTC: $10). The interface can use a larger step.
+- **Level:** a price bucket. The base step is about 0.02% of price, rounded to 1, 2 or 5 times a power of ten that the tick size allows (BTC: $10). It is fixed when a ticker is first recorded, because stored levels are counted in it. The interface can use a larger step.
 - **Visit:** price entered the bucket. A new visit counts only after price has moved at least one step away.
 - **Reaction:** which comes first from the entry price: X in the direction of travel (**broken**) or X against it (**held**). X is at least one step. If neither happens within the horizon (5, 15 or 60 min): **no reaction**.
 
@@ -54,7 +54,9 @@ Level history is descriptive: on two months of data it did not predict the next 
 
 One column per exchange: levels on top, tape below. A summary column on the left. Price scale, scrolling and highlighting are shared.
 
-- **Filters:** ticker, period (1h, 4h, 24h, 7d, custom), price step, range around the current price, minimum size, reaction size and horizon.
+- **Market:** type (spot, USD-M, COIN-M), then a ticker from the list the exchange gives for that type. Only tickers quoted in dollars or dollar stablecoins are offered.
+- **Recording:** choosing a new ticker starts its recording, which goes on in the background until the user stops it. Stored data stays, and a ticker added again loads only what was missed.
+- **Filters:** period (1h, 4h, 24h, 7d, custom), price step, range around the current price, minimum size, reaction size and horizon. Price step and minimum size are remembered for each ticker.
 - The tape stands still while the pointer is over it and shows how many new rows are waiting.
 - **Tape row:** time, side, size, effect, efficiency, retention, label. Retention fills in as it becomes known.
 - **Level row:** price, buys, sells, delta, trade count, visits, held/broken, largest series, last visit, comparison of the two halves of the period. Click to list large series and visits.
@@ -76,6 +78,7 @@ feed uses packages/core for every calculation
 - Storage sits behind an interface so that a server can be added later.
 - **Stored:** 1-second OHLC bars, a "minute × base step" summary, large series with labels, gap intervals. Raw trades are not stored in the database; daily archives can be downloaded again.
 - **Loading:** the live stream starts at once. Behind it, the last 8 days load from daily archives and the rest of today through REST (up to about 25 min per ticker late in the UTC day). Until that ends, live series have no efficiency or label.
+- **Quiet and new tickers:** history starts loading after the first live trade. A ticker listed less than 8 days ago starts from its first trade. If the exchange has no data for a part of the history, the terminal shows an error and does not treat that part as empty.
 - **Gaps:** the connector tells which trades may be missing (Binance: by trade ids) and loads them. After a disconnect or restart the missing trades load the same way. Volume at the joins is exact; one series at a join can be cut or lost.
 - Updates reach the interface through server-sent events. Level queries run in a worker thread.
 - Choose Electron or Tauri packaging before stage 5.
@@ -93,10 +96,10 @@ feed uses packages/core for every calculation
 
 1. **Test the idea (done).** Binance BTCUSDT and ETHUSDT archive for 3 months → series → labels → command-line result.
    Done when: a hand-checked example matches the calculation, and conclusions for pushed, absorbed and reverted are recorded at 5, 15 and 60 min.
-2. **Binance terminal (built, waiting for the full-day check).** Service, tape, level table, marks.
+2. **Binance terminal (built, waiting for the full-day check).** Service, tape, level table, marks, any spot, USD-M or COIN-M ticker.
    Done when: a full day has no unexplained gaps; the same stream gives identical results in a batch and trade by trade.
 3. **More exchanges.** OKX, columns and summary, then Bybit and Hyperliquid.
-4. **Convenience.** Any ticker, draggable windows, alerts.
+4. **Convenience.** Draggable windows, alerts.
 5. **Trading.** Needs its own specification before any code.
 
 ### Groundwork for trading

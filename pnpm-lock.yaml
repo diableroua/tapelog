@@ -63,6 +63,9 @@ importers:
 
   packages/exchanges:
     dependencies:
+      '@tapelog/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@tapelog/core':
         specifier: workspace:*
         version: link:../core

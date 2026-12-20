@@ -1,4 +1,4 @@
-import { MARKETS, type Market } from '@tapelog/contracts';
+import { MARKET_TYPES, type Market, type MarketType } from '@tapelog/contracts';
 import type { LevelQuery } from '../levels/index.ts';
 import { BadRequest } from './BadRequest.ts';
 
@@ -9,11 +9,17 @@ export function readNumber(params: URLSearchParams, name: string): number {
 	return value;
 }
 
-export function readMarket(params: URLSearchParams): Market {
+export function readMarket(params: URLSearchParams, markets: Market[]): Market {
 	const id = readNumber(params, 'market');
-	const market = MARKETS.find((item) => item.id === id);
+	const market = markets.find((item) => item.id === id);
 	if (!market) throw new BadRequest('Unknown market');
 	return market;
+}
+
+export function readMarketType(params: URLSearchParams): MarketType {
+	const type = MARKET_TYPES.find((item) => item === params.get('type'));
+	if (!type) throw new BadRequest('Unknown market type');
+	return type;
 }
 
 export function readLevelQuery(params: URLSearchParams, market: Market): LevelQuery {

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { bps, signedUsd, usd } from './format';
+import { bps, exactPrice, signedUsd, usd } from './format';
 
 it('usd changes units where rounding does', () => {
 	expect([0, 999, 1000, 999_499, 999_500, 99_940_000, 99_960_000, 999_600_000].map(usd)).toEqual([
@@ -13,6 +13,17 @@ it('usd changes units where rounding does', () => {
 		'1.00B',
 	]);
 	expect(signedUsd(-43_000)).toBe('−43K');
+});
+
+it('price has as many digits as its step', () => {
+	const prices = [
+		exactPrice(46_500, 50),
+		exactPrice(1541.5, 0.5),
+		exactPrice(3 * 0.1, 0.1),
+		exactPrice(0.00000408, 1e-8),
+		exactPrice(0.0494, 0.00002),
+	];
+	expect(prices).toEqual(['46500', '1541.5', '0.3', '0.00000408', '0.04940']);
 });
 
 it('bps has no sign for zero and a dot for unknown', () => {

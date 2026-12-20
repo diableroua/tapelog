@@ -31,6 +31,11 @@ export class SegmentStore {
 		this.#db.run('UPDATE segments SET lastId = ?, toTs = ? WHERE id = ?', lastId, toTs, id);
 	}
 
+	/** Records that nothing is missing since fromTs, which may be earlier than the first trade. */
+	startFrom(id: number, fromTs: number) {
+		this.#db.run('UPDATE segments SET fromTs = ? WHERE id = ?', fromTs, id);
+	}
+
 	/** Joins two segments with nothing missing between them. The right one stays: live trades may be extending it. */
 	join(leftId: number, rightId: number) {
 		this.#db.transaction(() => {

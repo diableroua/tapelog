@@ -1,0 +1,50 @@
+import { expect, it } from 'vitest';
+import { toTickers } from './tickers.ts';
+
+const price = (tickSize: string) => [{ filterType: 'LOT_SIZE' }, { filterType: 'PRICE_FILTER', tickSize }];
+
+it('keeps trading dollar tickers, the most traded first', () => {
+	const symbol = (name: string, quoteAsset: string, status = 'TRADING') => ({
+		symbol: name,
+		quoteAsset,
+		status,
+		filters: price('0.01000000'),
+	});
+	const stats = ['ETHUSDC', 'BTCUSDT', 'BTCTRY', 'OLDUSDT'].map((name, i) => ({
+		symbol: name,
+		lastPrice: '10.50',
+		volume: '7',
+		quoteVolume: String(100 * (i + 1)),
+	}));
+	const symbols = [
+		symbol('ETHUSDC', 'USDC'),
+		symbol('BTCUSDT', 'USDT'),
+		symbol('BTCTRY', 'TRY'),
+		symbol('OLDUSDT', 'USDT', 'BREAK'),
+		symbol('NEWUSDT', 'USDT'), // has not traded yet
+	];
+	expect(toTickers(symbols, stats)).toEqual([
+		{ symbol: 'BTCUSDT', contractUsd: null, tickSize: 0.01, price: 10.5, volumeUsd: 200 },
+		{ symbol: 'ETHUSDC', contractUsd: null, tickSize: 0.01, price: 10.5, volumeUsd: 100 },
+	]);
+});
+
+it('reads contracts of coin-settled futures', () => {
+	const symbol = (name: string, contractType: string) => ({
+		symbol: name,
+		quoteAsset: 'USD',
+		contractStatus: 'TRADING',
+		contractType,
+		contractSize: 100,
+		filters: price('0.1'),
+	});
+	const stats = ['BTCUSD_PERP', 'BTCUSD_270326'].map((name) => ({
+		symbol: name,
+		lastPrice: '46494.8',
+		volume: '3545147',
+	}));
+	const symbols = [symbol('BTCUSD_PERP', 'PERPETUAL'), symbol('BTCUSD_270326', 'NEXT_QUARTER')];
+	expect(toTickers(symbols, stats)).toEqual([
+		{ symbol: 'BTCUSD_PERP', contractUsd: 100, tickSize: 0.1, price: 46494.8, volumeUsd: 354_514_700 },
+	]);
+});

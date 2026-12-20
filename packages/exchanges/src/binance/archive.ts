@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { inflateRaw } from 'node:zlib';
-import type { BinanceTrade } from './types.ts';
+import type { Instrument } from '@tapelog/contracts';
+import { toCoins, type BinanceTrade } from './types.ts';
 
-const BASE = 'https://data.binance.vision/data/futures/um/daily/aggTrades';
 const ATTEMPTS = 4;
 
 /** undefined when the file does not exist. */
@@ -26,11 +26,11 @@ async function get(url: string): Promise<Buffer | undefined> {
 }
 
 /** Path of the archive for a day, downloaded once and checked. undefined when it is not published. */
-async function downloadDay(dir: string, symbol: string, day: string): Promise<string | undefined> {
+async function downloadDay(dir: string, base: string, symbol: string, day: string): Promise<string | undefined> {
 	const name = `${symbol}-aggTrades-${day}.zip`;
 	const path = join(dir, name);
 	if (existsSync(path)) return path;
-	const url = `${BASE}/${symbol}/${name}`;
+	const url = `${base}/${encodeURIComponent(symbol)}/${encodeURIComponent(name)}`;
 	const [zip, checksum] = await Promise.all([get(url), get(`${url}.CHECKSUM`)]);
 	if (!zip || !checksum) return undefined;
 	const expected = checksum.toString().split(/\s/)[0];
@@ -57,11 +57,14 @@ const COMMA = 44;
 const DOT = 46;
 const NEWLINE = 10;
 const LETTER_T = 116;
+const CAPITAL_T = 84;
 const ZERO = 48;
+/** Spot archives count time in microseconds, the rest in milliseconds. */
+const MICROSECONDS_FROM = 1e14;
 const isDigit = (byte: number | undefined) => byte !== undefined && byte >= ZERO && byte <= 57;
 
-/** Rows: agg_trade_id,price,quantity,first_trade_id,last_trade_id,transact_time,is_buyer_maker */
-export function* parseAggTrades(csv: Buffer): Generator<BinanceTrade> {
+/** Rows: agg_trade_id,price,quantity,first_trade_id,last_trade_id,transact_time,is_buyer_maker. Spot adds one more field. */
+export function* parseAggTrades(csv: Buffer, contractUsd: number | null = null): Generator<BinanceTrade> {
 	let at = isDigit(csv[0]) ? 0 : csv.indexOf(NEWLINE) + 1;
 	const field = () => {
 		let value = 0;
@@ -81,23 +84,25 @@ export function* parseAggTrades(csv: Buffer): Generator<BinanceTrade> {
 	while (at < csv.length) {
 		const id = field();
 		const price = field();
-		const qty = field();
+		const size = field();
 		field();
 		field();
-		const ts = field();
+		const time = field();
+		const ts = time >= MICROSECONDS_FROM ? Math.floor(time / 1000) : time;
 		// The buyer was the maker, so the aggressor sold.
-		const side = csv[at] === LETTER_T ? -1 : 1;
+		const side = csv[at] === LETTER_T || csv[at] === CAPITAL_T ? -1 : 1;
 		const end = csv.indexOf(NEWLINE, at);
 		at = end < 0 ? csv.length : end + 1;
-		yield { id, ts, price, qty, side };
+		yield { id, ts, price, qty: toCoins(size, price, contractUsd), side };
 	}
 }
 
 export async function readArchiveDay(
 	dir: string,
-	symbol: string,
+	base: string,
+	{ symbol, contractUsd }: Instrument,
 	day: string,
 ): Promise<Iterable<BinanceTrade> | undefined> {
-	const path = await downloadDay(dir, symbol, day);
-	return path === undefined ? undefined : parseAggTrades(await unzipSingle(await readFile(path)));
+	const path = await downloadDay(dir, base, symbol, day);
+	return path === undefined ? undefined : parseAggTrades(await unzipSingle(await readFile(path)), contractUsd);
 }

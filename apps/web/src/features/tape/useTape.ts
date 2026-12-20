@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { liveStream, request, type SeriesRow } from '../../api';
+import { liveStream, request, statusOf, type SeriesRow } from '../../api';
 import { useLive } from '../../hooks';
 import { bounds, type Period } from '../../lib';
 import { MAX_ROWS } from './constants';
@@ -13,7 +13,7 @@ export function useTape(market: number, minUsd: number, period: Period): Tape {
 	const [state, setState] = useState<Tape & { key: string }>();
 	const connections = useLive((live) => live.connections);
 	// Labels appear when history has been loaded, so the tape is read again.
-	const isLoading = useLive((live) => live.status[market]?.loadingTs != null);
+	const isLoading = useLive((live) => statusOf(live, market)?.loadingTs != null);
 
 	useEffect(() => {
 		let isActive = true;

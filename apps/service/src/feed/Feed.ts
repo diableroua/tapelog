@@ -26,6 +26,7 @@ export class Feed {
 	#loader: HistoryLoader;
 	#live: Ingest;
 	#last: Trade | undefined;
+	#closing = new AbortController();
 	#isFilling = false;
 	#retryAt = 0;
 	#prunedTs = 0;
@@ -35,7 +36,7 @@ export class Feed {
 	constructor({ storage, market, exchange }: Options) {
 		this.market = market;
 		this.#storage = storage;
-		this.#loader = new HistoryLoader(storage, market, exchange);
+		this.#loader = new HistoryLoader({ storage, market, exchange, signal: this.#closing.signal });
 		this.#live = this.#startLive();
 	}
 
@@ -58,10 +59,22 @@ export class Feed {
 			this.#prune(now);
 			return [...added, ...settle(this.#storage, this.market.id, now - SETTLE_LOOKBACK_MS, now)];
 		});
-		if (rows && !this.#live.ranker && !this.#isFilling && Date.now() >= this.#retryAt) {
+		if (
+			rows &&
+			!this.#live.ranker &&
+			!this.#isFilling &&
+			!this.#closing.signal.aborted &&
+			Date.now() >= this.#retryAt
+		) {
 			void this.#fillHistory(dayStart(now) - HISTORY_DAYS * DAY);
 		}
 		return rows ?? [];
+	}
+
+	/** Saves the rest and stops loading history. The feed cannot be used after this. */
+	close() {
+		this.#closing.abort();
+		this.flush();
 	}
 
 	status(): Status {
@@ -97,9 +110,11 @@ export class Feed {
 		this.#isFilling = true;
 		try {
 			await this.#loader.fillHoles(startTs);
+			this.#closing.signal.throwIfAborted();
 			this.#startRanking(startTs);
 			this.#loadError = null;
 		} catch (error) {
+			if (this.#closing.signal.aborted) return;
 			this.#loadError = this.#report('Cannot load history', error);
 			this.#retryAt = Date.now() + RETRY_MS;
 		} finally {

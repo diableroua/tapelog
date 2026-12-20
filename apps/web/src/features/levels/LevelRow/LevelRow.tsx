@@ -1,5 +1,5 @@
 import type { LevelRow as Level } from '../../../api';
-import { levelPrice, memo, signedUsd, time, tone, usd } from '../../../lib';
+import { exactPrice, memo, signedUsd, time, tone, usd } from '../../../lib';
 import { Reactions } from '../Reactions';
 import { VolumeBar } from '../VolumeBar';
 import styles from './LevelRow.module.css';
@@ -25,7 +25,7 @@ export const LevelRow = memo(({ row, step, maxUsd, isCurrent, isSelected, onClic
 			aria-current={isCurrent || undefined}
 			onClick={() => onClick(row.level)}
 		>
-			<td class={styles.price}>{levelPrice(row.price, step)}</td>
+			<td class={styles.price}>{exactPrice(row.price, step)}</td>
 			<td class={styles.volume}>
 				<VolumeBar buyUsd={row.buyUsd} sellUsd={row.sellUsd} maxUsd={maxUsd} />
 			</td>

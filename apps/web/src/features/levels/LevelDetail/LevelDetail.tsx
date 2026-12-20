@@ -1,7 +1,7 @@
 import { request, type SeriesRow, type VisitRow } from '../../../api';
 import { Panel } from '../../../components';
 import { usePolling } from '../../../hooks';
-import { levelPrice, time, tone, usd } from '../../../lib';
+import { exactPrice, time, tone, usd } from '../../../lib';
 import { toParams } from '../helpers';
 import type { LevelQuery } from '../types';
 import styles from './LevelDetail.module.css';
@@ -19,7 +19,7 @@ export function LevelDetail({ query, level, onClose }: Props) {
 		REFRESH_MS,
 		`${level}:${JSON.stringify(query)}`,
 	);
-	const title = `${levelPrice(level * step, step)}–${levelPrice((level + 1) * step, step)}`;
+	const title = `${exactPrice(level * step, step)}–${exactPrice((level + 1) * step, step)}`;
 	return (
 		<Panel
 			title={

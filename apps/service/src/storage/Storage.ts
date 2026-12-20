@@ -2,6 +2,7 @@ import type { SeriesRow } from '@tapelog/contracts';
 import type { Bar, Cell } from '@tapelog/core';
 import { BarStore } from './BarStore.ts';
 import { Database } from './Database.ts';
+import { MarketStore } from './MarketStore.ts';
 import { MarkStore } from './MarkStore.ts';
 import { RankStore, type RankEntry } from './RankStore.ts';
 import { SegmentStore, type Segment } from './SegmentStore.ts';
@@ -19,6 +20,7 @@ export type Batch = {
 
 /** All stored data. Code that needs a part of it asks for that part: Pick<Storage, 'bars'>. */
 export type Storage = {
+	markets: MarketStore;
 	segments: SegmentStore;
 	bars: BarStore;
 	series: SeriesStore;
@@ -40,6 +42,7 @@ export function openStorage(path: string): Storage {
 	const series = new SeriesStore(db);
 	const ranks = new RankStore(db);
 	return {
+		markets: new MarketStore(db),
 		segments,
 		bars,
 		series,

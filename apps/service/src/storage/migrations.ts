@@ -31,4 +31,11 @@ export const MIGRATIONS = [
   INSERT INTO segments (market, firstId, lastId, fromTs, toTs)
     SELECT market, fromId, toId, fromTs, toTs FROM oldSegments ORDER BY market, fromId;
   DROP TABLE oldSegments`,
+	// 3. Recorded tickers are chosen by the user. The first two were built in.
+	`CREATE TABLE markets (
+    id INTEGER PRIMARY KEY, exchange TEXT, type TEXT, symbol TEXT, contractUsd REAL, tickSize REAL, baseStep REAL,
+    recorded INTEGER DEFAULT 1, UNIQUE (exchange, type, symbol)
+  );
+  INSERT INTO markets (id, exchange, type, symbol, tickSize, baseStep) VALUES
+    (0, 'Binance', 'usdm', 'BTCUSDT', 0.1, 10), (1, 'Binance', 'usdm', 'ETHUSDT', 0.01, 0.5)`,
 ];

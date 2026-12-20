@@ -1,11 +1,9 @@
-import { MARKETS } from '@tapelog/contracts';
 import { expect, it } from 'vitest';
+import { market } from '../testing/market.ts';
 import { storeAll } from '../testing/storeAll.ts';
 import { makeTrades } from '../testing/trades.ts';
 import { levelDetail } from './levelDetail.ts';
 import { levelRows } from './levelRows.ts';
-
-const market = MARKETS[0]!;
 
 it('levels keep all volume and count visits', () => {
 	const trades = makeTrades(3);

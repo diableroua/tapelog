@@ -1,7 +1,7 @@
 import { DAY, isoDay, type Trade } from '@tapelog/core';
 import { BinanceExchange } from '@tapelog/exchanges';
 
-const exchange = new BinanceExchange('data/binance');
+const exchange = new BinanceExchange('usdm', 'data/binance');
 
 export const FEE_BPS = 5;
 export const fixed = (value: number) => value.toFixed(2);
@@ -13,7 +13,7 @@ export async function replay(symbol: string, fromTs: number, endTs: number, onTr
 	const days = Array.from({ length: (endTs - fromTs) / DAY }, (_, i) => isoDay(fromTs + i * DAY));
 	const load = (i: number) => {
 		const day = days[i];
-		const result = day === undefined ? undefined : exchange.readDay(symbol, day);
+		const result = day === undefined ? undefined : exchange.readDay({ symbol, contractUsd: null }, day);
 		result?.catch(() => {}); // the await below handles the error
 		return result;
 	};

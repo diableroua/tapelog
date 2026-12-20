@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from 'preact/hooks';
-import { request, type LevelRow as Level } from '../../../api';
+import { request, statusOf, type LevelRow as Level } from '../../../api';
 import { Panel } from '../../../components';
 import { useLive, usePolling } from '../../../hooks';
 import { inRange, levelOf, toParams } from '../helpers';
@@ -27,7 +27,7 @@ export function LevelsPanel({ query, rangePct, selected, onSelect }: Props) {
 		isSlow ? SLOW_REFRESH_MS : REFRESH_MS,
 		key,
 	);
-	const price = useLive(({ status }) => status[market]?.price ?? null);
+	const price = useLive((live) => statusOf(live, market)?.price ?? null);
 	const rows = inRange(data, step, price, rangePct);
 	const hasRows = rows.length > 0;
 	const maxUsd = rows.reduce((max, row) => Math.max(max, row.buyUsd + row.sellUsd), 0);

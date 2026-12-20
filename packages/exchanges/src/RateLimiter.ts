@@ -12,7 +12,7 @@ export class RateLimiter {
 	async wait(): Promise<void> {
 		const slot = Math.max(Date.now(), this.#nextTs);
 		this.#nextTs = slot + this.#intervalMs;
-		await sleep(slot - Date.now());
+		await sleep(Math.max(0, slot - Date.now()));
 	}
 
 	/** Holds new requests back when the exchange asks for it. */

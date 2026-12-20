@@ -1,3 +1,4 @@
+import type { Instrument, Ticker } from '@tapelog/contracts';
 import type { Trade } from '@tapelog/core';
 
 export type TradePoint = Pick<Trade, 'id' | 'ts'>;
@@ -12,20 +13,23 @@ export type Hole = {
 };
 
 export type StreamHandlers = {
-	/** isNext is true when no trade was missed since the previous one of this symbol. Duplicates are not passed on. */
-	onTrade: (symbol: string, trade: Trade, isNext: boolean) => void;
+	/** isNext is true when no trade was missed since the previous one. Duplicates are not passed on. */
+	onTrade: (trade: Trade, isNext: boolean) => void;
 	onState: (isConnected: boolean) => void;
 };
 
 /**
- * Everything the terminal needs from an exchange. Only the connector knows addresses, limits,
- * message formats and how trade ids show that something is missing.
+ * Everything the terminal needs from one type of market on an exchange. Only the connector knows addresses,
+ * limits, message formats, units of size and how trade ids show that something is missing.
  */
 export interface Exchange {
+	readonly name: string;
+	/** Tickers that trade now, quoted in dollars or dollar stablecoins, the most traded first. */
+	listTickers(): Promise<Ticker[]>;
 	/** Keeps a live stream open until the returned function is called. */
-	openStream(symbols: string[], handlers: StreamHandlers): () => void;
+	openStream(instrument: Instrument, handlers: StreamHandlers): () => void;
 	/** All trades of the hole in order, in batches. Throws when any of them cannot be loaded. */
-	loadHole(symbol: string, hole: Hole): AsyncIterable<Trade[]>;
+	loadHole(instrument: Instrument, hole: Hole): AsyncIterable<Trade[]>;
 	/** Trades of a closed UTC day, undefined when the exchange has not published it. */
-	readDay(symbol: string, day: string): Promise<Iterable<Trade> | undefined>;
+	readDay(instrument: Instrument, day: string): Promise<Iterable<Trade> | undefined>;
 }

@@ -1,19 +1,29 @@
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { Status } from '@tapelog/contracts';
+import type { Status, Ticker } from '@tapelog/contracts';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { openStorage } from '../storage/index.ts';
+import { market } from '../testing/market.ts';
 import { createGuard } from './createGuard.ts';
 import { startServer } from './startServer.ts';
 
 const PORT = 18_377;
 const live: Status = { market: 0, connected: true, lastTs: 5000, price: 100, loadingTs: null, error: null, loaded: [] };
 const levels = { rows: vi.fn(async () => []), detail: vi.fn(async () => ({ visits: [], series: [] })) };
+const ticker: Ticker = { symbol: 'SOLUSDC', contractUsd: null, tickSize: 0.01, price: 60, volumeUsd: 1 };
+const eth = { ...market, id: 1, symbol: 'ETHUSDT' };
+const recorder = {
+	markets: vi.fn(() => [market]),
+	tickers: async () => [ticker],
+	add: vi.fn(async (_: string, symbol: string) => (symbol === 'ETHUSDT' ? eth : undefined)),
+	stop: vi.fn(),
+	status: () => [live],
+};
 let app: ReturnType<typeof startServer>;
 
 beforeAll(async () => {
 	const storage = openStorage(':memory:');
-	app = startServer({ storage, levels, status: () => [live], webRoot: import.meta.dirname, port: PORT });
+	app = startServer({ storage, levels, recorder, webRoot: import.meta.dirname, port: PORT });
 	await vi.waitFor(() => expect((app.server.address() as AddressInfo | null)?.port).toBe(PORT));
 });
 afterAll(() => app.close());
@@ -57,11 +67,23 @@ it('answers requests and explains bad ones', async () => {
 		[`/api/levels?${query}&step=33`, 'Unknown step'],
 		['/api/series?market=7&from=0&to=1&minUsd=0', 'Unknown market'],
 		['/api/series?market=0&from=&to=1&minUsd=0', 'Invalid from'],
+		['/api/tickers?type=margin', 'Unknown market type'],
 		['/api/toString', 'Unknown request'],
 	];
 	for (const [path, error] of errors)
 		expect(await call('GET', path!)).toEqual({ code: 400, body: JSON.stringify({ error }) });
 	expect((await call('GET', '/api/status', { origin: 'http://evil.com' })).code).toBe(403);
+});
+
+it('adds and stops tickers', async () => {
+	expect(JSON.parse((await call('GET', '/api/tickers?type=spot')).body)).toEqual([ticker]);
+	expect(JSON.parse((await call('POST', '/api/markets?type=usdm&symbol=ETHUSDT', own)).body)).toEqual(eth);
+	expect((await call('POST', '/api/markets?type=usdm&symbol=NO', own)).body).toBe('{"error":"Unknown ticker"}');
+	expect((await call('DELETE', '/api/markets?market=0', own)).code).toBe(400);
+	expect(recorder.stop).not.toHaveBeenCalled();
+	recorder.markets.mockReturnValueOnce([market, eth]).mockReturnValueOnce([market, eth]);
+	expect(JSON.parse((await call('DELETE', '/api/markets?market=1', own)).body)).toEqual([market]);
+	expect(recorder.stop).toHaveBeenCalledWith(1);
 });
 
 it('adds and deletes marks', async () => {

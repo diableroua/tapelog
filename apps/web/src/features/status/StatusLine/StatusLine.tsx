@@ -1,3 +1,4 @@
+import { statusOf } from '../../../api';
 import { useLive } from '../../../hooks';
 import { bounds, time, type Period } from '../../../lib';
 import { findGaps } from '../helpers';
@@ -8,7 +9,7 @@ const SHOWN_GAPS = 3;
 /** Connection, loading progress and missing data: what the numbers below are based on. */
 export function StatusLine({ market, period }: { market: number; period: Period }) {
 	const isOnline = useLive((state) => state.online);
-	const status = useLive((state) => state.status[market]);
+	const status = useLive((state) => statusOf(state, market));
 	if (!isOnline)
 		return (
 			<p class={styles.line}>
@@ -25,6 +26,9 @@ export function StatusLine({ market, period }: { market: number; period: Period 
 			<span class={status.connected ? 'up' : 'error'}>
 				● {status.connected ? 'Live' : 'Exchange disconnected'}
 			</span>
+			{status.connected && status.lastTs === null && (
+				<span>Waiting for the first trade, history loads after it</span>
+			)}
 			{status.loadingTs !== null && <span>Loading history: {time(status.loadingTs, false)}</span>}
 			{gaps.length > 0 && (
 				<span class="warn">

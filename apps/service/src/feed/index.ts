@@ -1,1 +1,1 @@
-export { Feed } from './Feed.ts';
+export { Recorder } from './Recorder.ts';

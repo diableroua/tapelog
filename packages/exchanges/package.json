@@ -4,6 +4,7 @@
 	"type": "module",
 	"exports": "./src/index.ts",
 	"dependencies": {
+		"@tapelog/contracts": "workspace:*",
 		"@tapelog/core": "workspace:*"
 	}
 }

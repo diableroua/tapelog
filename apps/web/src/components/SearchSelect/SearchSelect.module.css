@@ -1,0 +1,31 @@
+.box {
+	position: relative;
+}
+.input {
+	width: 130px;
+}
+.list {
+	position: absolute;
+	z-index: 10;
+	top: 100%;
+	left: 0;
+	min-width: 220px;
+	max-height: 60vh;
+	margin: 2px 0 0;
+	padding: 0;
+	overflow: auto;
+	list-style: none;
+	background: var(--panel);
+	border: 1px solid var(--dim);
+	border-radius: 3px;
+}
+.option {
+	display: flex;
+	justify-content: space-between;
+	gap: 14px;
+	padding: 2px 8px;
+	cursor: pointer;
+}
+.active {
+	background: var(--line);
+}

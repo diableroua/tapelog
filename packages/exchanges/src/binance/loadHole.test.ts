@@ -24,6 +24,11 @@ function setup(published = ['1970-01-01', '1970-01-02', '1970-01-03']) {
 			used.push(`rest ${id}`);
 			return all.filter((t) => t.id >= id).slice(0, 10);
 		},
+		tradesSince: async (ts) => {
+			used.push(`since ${ts / HOUR}`);
+			return all.filter((t) => t.ts >= ts).slice(0, 10);
+		},
+		restDepthMs: 2 * DAY,
 		now: () => 3 * DAY + 12 * HOUR,
 	};
 	return { used, sources };
@@ -51,14 +56,51 @@ describe('loadHole', () => {
 
 	it('uses REST when a day is not published yet', async () => {
 		const { used, sources } = setup(['1970-01-01']);
-		expect(await load({ after: point(20), fromTs: 0, before: point(30) }, sources)).toEqual(ids(21, 30));
-		expect(used).toEqual(['1970-01-01', '1970-01-02', 'rest 124']);
+		expect(await load({ after: point(20), fromTs: 0, before: point(50) }, sources)).toEqual(ids(21, 50));
+		expect(used.slice(0, 3)).toEqual(['1970-01-01', '1970-01-02', 'rest 124']);
 	});
 
 	it('yields nothing for an empty hole', async () => {
 		const { used, sources } = setup();
 		expect(await load({ after: point(5), fromTs: 0, before: point(6) }, sources)).toEqual([]);
 		expect(used).toEqual([]);
+	});
+
+	it('takes a short hole from the archive when REST no longer has it', async () => {
+		const { used, sources } = setup();
+		expect(await load({ after: point(23), fromTs: 0, before: point(25) }, sources)).toEqual([124]);
+		expect(used).toEqual(['1970-01-01', '1970-01-02']);
+	});
+
+	describe('for a ticker that appeared later than the history starts', () => {
+		/** Listed at 10:00 of day 1, its first trade has id 1. */
+		const listed = all.slice(34).map((trade, i) => ({ ...trade, id: i + 1 }));
+		const listing = (trades: BinanceTrade[], published: string[], restDepthMs = 2 * DAY) => ({
+			...setup().sources,
+			readDay: async (day: string) =>
+				published.includes(day) ? trades.filter((t) => isoDay(t.ts) === day) : undefined,
+			tradesFrom: async (id: number) => trades.filter((t) => t.id >= id).slice(0, 10),
+			tradesSince: async (ts: number) => trades.filter((t) => t.ts >= ts).slice(0, 10),
+			restDepthMs,
+		});
+		const hole = { after: undefined, fromTs: 0, before: listed[30]! };
+		const expected = listed.slice(0, 30).map((t) => t.id);
+
+		it('starts from its first trade', async () => {
+			expect(await load(hole, listing(listed, ['1970-01-02', '1970-01-03']))).toEqual(expected);
+			expect(await load(hole, listing(listed, [], Infinity))).toEqual(expected);
+		});
+
+		it('finds nothing when the hole ends with its first trade', async () => {
+			expect(await load({ ...hole, before: listed[0]! }, listing(listed, []))).toEqual([]);
+			expect(await load({ ...hole, before: listed[0]! }, listing(listed, ['1970-01-02']))).toEqual([]);
+		});
+
+		it('refuses to start in the middle when archives are missing', async () => {
+			const later = listed.map((trade) => ({ ...trade, id: trade.id + 500 }));
+			const late = { ...hole, before: later[30]! };
+			await expect(load(late, listing(later, ['1970-01-02']))).rejects.toThrow('no archive');
+		});
 	});
 
 	it('refuses data with missing trades', async () => {

@@ -1,3 +1,4 @@
+import type { Market } from '../../../api';
 import { Panel } from '../../../components';
 import { HORIZONS } from '../constants';
 import { MarkRow } from '../MarkRow';
@@ -6,8 +7,8 @@ import { useMarkKeys } from '../useMarkKeys';
 import { useMarks } from '../useMarks';
 
 /** Records what the user expects and shows what happened. */
-export function MarksPanel({ market }: { market: number }) {
-	const { marks, error, add, remove } = useMarks(market);
+export function MarksPanel({ market: { id, tickSize } }: { market: Market }) {
+	const { marks, error, add, remove } = useMarks(id);
 	useMarkKeys(add);
 	return (
 		<Panel
@@ -40,7 +41,7 @@ export function MarksPanel({ market }: { market: number }) {
 				</thead>
 				<tbody>
 					{marks.map((mark) => (
-						<MarkRow key={mark.id} mark={mark} onRemove={remove} />
+						<MarkRow key={mark.id} mark={mark} tickSize={tickSize} onRemove={remove} />
 					))}
 				</tbody>
 			</table>

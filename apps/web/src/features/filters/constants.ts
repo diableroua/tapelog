@@ -6,6 +6,7 @@ export const HORIZONS_MIN = [5, 15, 60];
 
 export const DEFAULT_FILTERS: Filters = {
 	market: 0,
+	others: {},
 	period: { name: '24h' },
 	step: 50,
 	rangePct: 0,

@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
-import { MARKETS } from '../../../api';
-import { ButtonGroup, Select } from '../../../components';
+import type { Market } from '../../../api';
+import { Select } from '../../../components';
 import { HORIZONS_MIN, RANGES_PCT, REACTIONS_BPS } from '../constants';
 import { MinSizeInput } from '../MinSizeInput';
 import { PeriodPicker } from '../PeriodPicker';
@@ -8,22 +8,16 @@ import type { Filters } from '../types';
 import styles from './FilterBar.module.css';
 
 type Props = {
+	market: Market;
 	filters: Filters;
 	onChange: (patch: Partial<Filters>) => void;
-	/** Placed after the market. */
+	/** Placed before the filters. */
 	children?: ComponentChildren;
 };
 
-export function FilterBar({ filters, onChange, children }: Props) {
-	const market = MARKETS[filters.market]!;
+export function FilterBar({ market, filters, onChange, children }: Props) {
 	return (
 		<div class={styles.bar}>
-			<ButtonGroup
-				value={market.id}
-				options={MARKETS.map(({ id }) => id)}
-				format={(id) => MARKETS[id]!.symbol.replace('USDT', '')}
-				onChange={(id) => onChange({ market: id, step: MARKETS[id]!.steps[2]! })}
-			/>
 			{children}
 			<PeriodPicker value={filters.period} onChange={(period) => onChange({ period })} />
 			<Select

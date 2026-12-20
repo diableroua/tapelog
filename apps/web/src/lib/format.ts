@@ -19,11 +19,11 @@ export function bps(value: number | null, digits = 1): string {
 	return Number(text) === 0 ? text : sign(value) + text;
 }
 
-/** Price of a level. */
-export const levelPrice = (value: number, step: number) => value.toFixed(step < 1 ? 1 : 0);
+/** Digits after the point in multiples of a step like 10, 0.5 or 0.00002. */
+const digitsOf = (step: number) => Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
 
-/** Exact price: BTC moves in 0.1, ETH in 0.01. */
-export const exactPrice = (value: number) => value.toFixed(value < 10_000 ? 2 : 1);
+/** Price as a multiple of a level step or of the tick size. */
+export const exactPrice = (value: number, step: number) => value.toFixed(digitsOf(step));
 
 /** Local time, with the date when it is not today. */
 export function time(ts: number, withSeconds = true): string {

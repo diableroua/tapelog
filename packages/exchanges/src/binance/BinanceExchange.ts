@@ -1,45 +1,62 @@
+import type { Instrument, MarketType } from '@tapelog/contracts';
 import type { Exchange, Hole, StreamHandlers } from '../types.ts';
 import { openSocket } from '../openSocket.ts';
 import { readArchiveDay } from './archive.ts';
+import { ENDPOINTS } from './endpoints.ts';
 import { loadHole } from './loadHole.ts';
 import { BinanceRest, parseTrade, type RawTrade } from './rest.ts';
+import { toTickers, type RawStats, type RawSymbol } from './tickers.ts';
 
-const STREAM = 'wss://fstream.binance.com/market/stream?streams=';
-
-/** Binance USDⓈ-M futures. Daily archives are kept in archiveDir. */
+/** One type of Binance market. Daily archives are kept in archiveDir: types share symbols, so each needs its own. */
 export class BinanceExchange implements Exchange {
+	readonly name = 'Binance';
+	#type: MarketType;
 	#archiveDir: string;
-	#rest = new BinanceRest();
+	#rest: BinanceRest;
 
-	constructor(archiveDir: string) {
+	constructor(type: MarketType, archiveDir: string) {
+		this.#type = type;
 		this.#archiveDir = archiveDir;
+		this.#rest = new BinanceRest(ENDPOINTS[type].rest, ENDPOINTS[type].intervalMs);
 	}
 
-	openStream(symbols: string[], { onTrade, onState }: StreamHandlers) {
-		const lastIds = new Map<string, number>();
-		const url = STREAM + symbols.map((symbol) => `${symbol.toLowerCase()}@aggTrade`).join('/');
-		return openSocket(url, {
+	async listTickers() {
+		const [{ symbols }, stats] = await Promise.all([
+			this.#rest.get<{ symbols: RawSymbol[] }>('exchangeInfo'),
+			this.#rest.get<RawStats[]>('ticker/24hr'),
+		]);
+		return toTickers(symbols, stats);
+	}
+
+	openStream({ symbol, contractUsd }: Instrument, { onTrade, onState }: StreamHandlers) {
+		const { stream, heartbeat } = ENDPOINTS[this.#type];
+		const trades = `${symbol.toLowerCase()}@aggTrade`;
+		let lastId: number | undefined;
+		return openSocket(`${stream}?streams=${encodeURIComponent(trades)}/${heartbeat}`, {
 			onState,
 			onMessage: (text) => {
-				const { data } = JSON.parse(text) as { data: RawTrade & { s: string } };
-				const trade = parseTrade(data);
-				const lastId = lastIds.get(data.s);
+				const message = JSON.parse(text) as { stream: string; data: RawTrade };
+				if (message.stream !== trades) return;
+				const trade = parseTrade(message.data, contractUsd);
 				if (lastId !== undefined && trade.id <= lastId) return;
-				lastIds.set(data.s, trade.id);
-				onTrade(data.s, trade, trade.id - 1 === lastId);
+				const isNext = trade.id - 1 === lastId;
+				lastId = trade.id;
+				onTrade(trade, isNext);
 			},
 		});
 	}
 
-	loadHole(symbol: string, hole: Hole) {
+	loadHole(instrument: Instrument, hole: Hole) {
 		return loadHole(hole, {
-			readDay: (day) => this.readDay(symbol, day),
-			tradesFrom: (id) => this.#rest.tradesFrom(symbol, id),
+			readDay: (day) => this.readDay(instrument, day),
+			tradesFrom: (fromId) => this.#rest.trades(instrument, { fromId }),
+			tradesSince: (startTime) => this.#rest.trades(instrument, { startTime }),
+			restDepthMs: ENDPOINTS[this.#type].restDepthMs,
 			now: Date.now,
 		});
 	}
 
-	readDay(symbol: string, day: string) {
-		return readArchiveDay(this.#archiveDir, symbol, day);
+	readDay(instrument: Instrument, day: string) {
+		return readArchiveDay(this.#archiveDir, ENDPOINTS[this.#type].archive, instrument, day);
 	}
 }

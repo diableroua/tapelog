@@ -7,6 +7,9 @@ export type LiveState = {
 	status: Status[];
 };
 
+/** undefined until the service reports the market. */
+export const statusOf = ({ status }: LiveState, market: number) => status.find((item) => item.market === market);
+
 type Listener = (state: LiveState, series: SeriesRow[]) => void;
 
 /** One connection to the service shared by everything that shows live data. */
