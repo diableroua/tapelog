@@ -1,8 +1,6 @@
-import { ReactionTracker, VisitDetector, type Reaction, type Visit } from './levels.ts';
+import { ReactionTracker, VisitDetector, levelOf, type Reaction, type Visit } from './levels.ts';
 import { toBps, type Series, type Tick, type Trade } from './series.ts';
-
-const SECOND = 1000;
-const MINUTE = 60_000;
+import { MINUTE, SECOND } from './time.ts';
 
 /** One second of prices, ts is its start. Seconds without trades have no bar. */
 export type Bar = { ts: number; open: number; high: number; low: number; close: number };
@@ -11,13 +9,12 @@ export type Cell = { minute: number; level: number; buyUsd: number; sellUsd: num
 
 /** Collects bars and cells. Parts of one second or minute taken by separate drains must be merged by the caller. */
 export class Aggregator {
-	#levelOf: (price: number) => number;
+	#baseStep: number;
 	#bars = new Map<number, Bar>();
 	#cells = new Map<string, Cell>();
 
 	constructor(baseStep: number) {
-		const detector = new VisitDetector(baseStep);
-		this.#levelOf = (price) => detector.levelOf(price);
+		this.#baseStep = baseStep;
 	}
 
 	push({ ts, price, qty, side }: Trade) {
@@ -30,7 +27,7 @@ export class Aggregator {
 		} else this.#bars.set(second, { ts: second, open: price, high: price, low: price, close: price });
 
 		const minute = ts - (ts % MINUTE);
-		const level = this.#levelOf(price);
+		const level = levelOf(price, this.#baseStep);
 		const key = `${minute}:${level}`;
 		let cell = this.#cells.get(key);
 		if (!cell) this.#cells.set(key, (cell = { minute, level, buyUsd: 0, sellUsd: 0, trades: 0 }));

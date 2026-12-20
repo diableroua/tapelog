@@ -2,7 +2,8 @@
 export type Side = 1 | -1;
 
 export type Trade = {
-	id: number;
+	/** Unique within a market. Its form depends on the exchange. */
+	id: number | string;
 	ts: number;
 	price: number;
 	qty: number;

@@ -6,6 +6,6 @@ export {
 	type SeriesRow,
 	type Status,
 	type VisitRow,
-} from '../../../service/src/api.ts';
+} from '@tapelog/contracts';
 export { request } from './client';
 export { liveStream, type LiveState } from './liveStream';

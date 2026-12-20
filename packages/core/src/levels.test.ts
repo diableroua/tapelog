@@ -4,6 +4,7 @@ import {
 	LevelVolume,
 	ReactionTracker,
 	VisitDetector,
+	levelOf,
 	type Side,
 	type Trade,
 	type Visit,
@@ -30,7 +31,7 @@ describe('VisitDetector', () => {
 	});
 
 	it('puts an edge price into the upper bucket', () => {
-		expect(new VisitDetector(0.1).levelOf(0.3)).toBe(3);
+		expect(levelOf(0.3, 0.1)).toBe(3);
 	});
 });
 

@@ -1,4 +1,4 @@
-import type { SeriesRow, Status } from '../../../service/src/api.ts';
+import type { SeriesRow, Status } from '@tapelog/contracts';
 
 export type LiveState = {
 	online: boolean;

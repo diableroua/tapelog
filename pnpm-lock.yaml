@@ -27,15 +27,45 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12))
 
-  apps/service:
+  apps/research:
     dependencies:
       '@tapelog/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@tapelog/exchanges':
+        specifier: workspace:*
+        version: link:../../packages/exchanges
 
-  apps/web: {}
+  apps/service:
+    dependencies:
+      '@tapelog/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@tapelog/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@tapelog/exchanges':
+        specifier: workspace:*
+        version: link:../../packages/exchanges
+
+  apps/web:
+    dependencies:
+      '@tapelog/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@tapelog/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+
+  packages/contracts: {}
 
   packages/core: {}
+
+  packages/exchanges:
+    dependencies:
+      '@tapelog/core':
+        specifier: workspace:*
+        version: link:../core
 
 packages:
 

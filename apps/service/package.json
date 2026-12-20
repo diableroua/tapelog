@@ -3,6 +3,8 @@
 	"private": true,
 	"type": "module",
 	"dependencies": {
-		"@tapelog/core": "workspace:*"
+		"@tapelog/contracts": "workspace:*",
+		"@tapelog/core": "workspace:*",
+		"@tapelog/exchanges": "workspace:*"
 	}
 }

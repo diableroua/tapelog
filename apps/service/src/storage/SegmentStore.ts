@@ -1,0 +1,44 @@
+import type { Trade } from '@tapelog/core';
+import type { Database } from './Database.ts';
+
+/** A stretch of time with every trade processed. */
+export type Segment = { id: number; firstId: Trade['id']; lastId: Trade['id']; fromTs: number; toTs: number };
+
+export class SegmentStore {
+	#db: Database;
+
+	constructor(db: Database) {
+		this.#db = db;
+	}
+
+	/** In time order. */
+	list(market: number): Segment[] {
+		return this.#db.all(
+			'SELECT id, firstId, lastId, fromTs, toTs FROM segments WHERE market = ? ORDER BY fromTs, id',
+			market,
+		);
+	}
+
+	add(market: number, { firstId, lastId, fromTs, toTs }: Omit<Segment, 'id'>): number {
+		const { lastInsertRowid } = this.#db.run(
+			'INSERT INTO segments (market, firstId, lastId, fromTs, toTs) VALUES (?, ?, ?, ?, ?)',
+			...[market, firstId, lastId, fromTs, toTs],
+		);
+		return Number(lastInsertRowid);
+	}
+
+	extend(id: number, lastId: Trade['id'], toTs: number) {
+		this.#db.run('UPDATE segments SET lastId = ?, toTs = ? WHERE id = ?', lastId, toTs, id);
+	}
+
+	/** Joins two segments with nothing missing between them. The right one stays: live trades may be extending it. */
+	join(leftId: number, rightId: number) {
+		this.#db.transaction(() => {
+			this.#db.run(
+				'UPDATE segments SET (firstId, fromTs) = (SELECT firstId, fromTs FROM segments WHERE id = ?) WHERE id = ?',
+				...[leftId, rightId],
+			);
+			this.#db.run('DELETE FROM segments WHERE id = ?', leftId);
+		});
+	}
+}

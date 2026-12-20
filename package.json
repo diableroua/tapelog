@@ -10,8 +10,8 @@
 		"format": "prettier --write .",
 		"test": "vitest run",
 		"check": "prettier --check . && tsc && tsc -p apps/web",
-		"check-history": "node apps/service/src/check-history.ts",
-		"check-levels": "node apps/service/src/check-levels.ts"
+		"check-history": "node apps/research/src/check-history.ts",
+		"check-levels": "node apps/research/src/check-levels.ts"
 	},
 	"devDependencies": {
 		"@types/node": "^26.6.12",

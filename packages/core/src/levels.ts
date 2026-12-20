@@ -1,6 +1,8 @@
 import { toBps, type Side, type Tick } from './series.ts';
+import { HOUR } from './time.ts';
 
-const HOUR = 3600_000;
+/** Index of the price bucket. The small shift keeps prices on an edge from falling below it. */
+export const levelOf = (price: number, step: number) => Math.floor(price / step + 1e-9);
 
 export type Visit = { level: number; ts: number; price: number; approach: Side };
 
@@ -15,13 +17,8 @@ export class VisitDetector {
 		this.#step = step;
 	}
 
-	levelOf(price: number): number {
-		// The small shift keeps prices on a bucket edge from falling below it.
-		return Math.floor(price / this.#step + 1e-9);
-	}
-
 	push(trade: Tick): Visit | undefined {
-		const level = this.levelOf(trade.price);
+		const level = levelOf(trade.price, this.#step);
 		const previous = this.#level;
 		if (level === previous) return;
 		this.#level = level;

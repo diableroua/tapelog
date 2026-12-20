@@ -66,8 +66,9 @@ One column per exchange: levels on top, tape below. A summary column on the left
 ## Architecture
 
 ```
-exchanges → connectors → core → SQLite → local API → web
-            └──────── apps/service ────────────┘
+exchanges → packages/exchanges → feed → SQLite → local API → web
+                                  └────── apps/service ─────┘
+feed uses packages/core for every calculation
 ```
 
 - TypeScript, pnpm workspaces, Vitest. SQLite through the built-in `node:sqlite`.
@@ -75,7 +76,7 @@ exchanges → connectors → core → SQLite → local API → web
 - Storage sits behind an interface so that a server can be added later.
 - **Stored:** 1-second OHLC bars, a "minute × base step" summary, large series with labels, gap intervals. Raw trades are not stored in the database; daily archives can be downloaded again.
 - **Loading:** the live stream starts at once. Behind it, the last 8 days load from daily archives and the rest of today through REST (up to about 25 min per ticker late in the UTC day). Until that ends, live series have no efficiency or label.
-- **Gaps:** trade ids show every gap. After a disconnect or restart the missing trades load the same way. Volume at the joins is exact; one series at a join can be cut or lost.
+- **Gaps:** the connector tells which trades may be missing (Binance: by trade ids) and loads them. After a disconnect or restart the missing trades load the same way. Volume at the joins is exact; one series at a join can be cut or lost.
 - Updates reach the interface through server-sent events. Level queries run in a worker thread.
 - Choose Electron or Tauri packaging before stage 5.
 

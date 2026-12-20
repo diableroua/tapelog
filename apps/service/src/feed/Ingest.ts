@@ -1,0 +1,72 @@
+import type { Market, SeriesRow } from '@tapelog/contracts';
+import { Aggregator, DEFAULTS, SeriesBuilder, effectBin, sizeBin, type Series, type Trade } from '@tapelog/core';
+import type { Batch, RankEntry, Storage } from '../storage/index.ts';
+import { toRankFields, type MarketRanker } from './MarketRanker.ts';
+
+const UNRANKED = { sizeRank: null, efficiency: null, label: null };
+const NO_AFTERMATH = { ret10: null, ret60: null, ret300: null, revertedTs: null };
+
+type Options = {
+	storage: Pick<Storage, 'save'>;
+	market: Market;
+	/** Without a ranker all series are stored and wait for rankPending. */
+	ranker?: MarketRanker | undefined;
+	/** The stored segment these trades continue. */
+	segmentId?: number | undefined;
+};
+
+/** Turns consecutive trades of one market into stored rows. */
+export class Ingest {
+	ranker: MarketRanker | undefined;
+	#storage: Pick<Storage, 'save'>;
+	#market: Market;
+	#segmentId: number | undefined;
+	#builder = new SeriesBuilder(DEFAULTS.gapMs);
+	#aggregator: Aggregator;
+	#trades: Batch['trades'];
+	#series: SeriesRow[] = [];
+	#ranks: RankEntry[] = [];
+
+	constructor({ storage, market, ranker, segmentId }: Options) {
+		this.#storage = storage;
+		this.#market = market;
+		this.#aggregator = new Aggregator(market.baseStep);
+		this.#segmentId = segmentId;
+		this.ranker = ranker;
+	}
+
+	/** undefined until something is saved. */
+	get segmentId() {
+		return this.#segmentId;
+	}
+
+	push(trade: Trade) {
+		this.#trades ??= { firstId: trade.id, lastId: trade.id, fromTs: trade.ts, toTs: trade.ts };
+		this.#trades.lastId = trade.id;
+		this.#trades.toTs = trade.ts;
+		for (const series of this.#builder.push(trade)) this.#add(series);
+		this.#aggregator.push(trade);
+	}
+
+	/** Saves everything processed so far and returns the new series. `final` also closes the open ones. */
+	commit(final = false): SeriesRow[] {
+		if (final) for (const series of this.#builder.advance(Infinity)) this.#add(series);
+		if (!this.#trades && !this.#ranks.length) return [];
+		const series = this.#series;
+		const batch = { trades: this.#trades, ...this.#aggregator.drain(), series, ranks: this.#ranks };
+		this.#segmentId = this.#storage.save(this.#market.id, batch, this.#segmentId);
+		this.#trades = undefined;
+		this.#series = [];
+		this.#ranks = [];
+		return series;
+	}
+
+	#add({ side, startTs, knownTs, priceBefore, lastPrice, usd, trades, effectBps }: Series) {
+		const entry: RankEntry = { knownTs, side, size: sizeBin(usd), effect: effectBin(effectBps), sizeClass: null };
+		const ranks = this.ranker ? toRankFields(this.ranker.rank(entry), effectBps) : UNRANKED;
+		this.#ranks.push(entry);
+		if (!ranks) return;
+		const measured = { knownTs, side, startTs, priceBefore, lastPrice, usd, trades, effectBps };
+		this.#series.push({ market: this.#market.id, ...measured, ...ranks, ...NO_AFTERMATH });
+	}
+}

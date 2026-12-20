@@ -1,0 +1,9 @@
+{
+	"name": "@tapelog/exchanges",
+	"private": true,
+	"type": "module",
+	"exports": "./src/index.ts",
+	"dependencies": {
+		"@tapelog/core": "workspace:*"
+	}
+}

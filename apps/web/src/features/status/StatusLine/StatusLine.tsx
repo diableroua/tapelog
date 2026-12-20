@@ -23,7 +23,7 @@ export function StatusLine({ market, period }: { market: number; period: Period 
 	return (
 		<p class={styles.line}>
 			<span class={status.connected ? 'up' : 'error'}>
-				● {status.connected ? 'Live' : 'Binance disconnected'}
+				● {status.connected ? 'Live' : 'Exchange disconnected'}
 			</span>
 			{status.loadingTs !== null && <span>Loading history: {time(status.loadingTs, false)}</span>}
 			{gaps.length > 0 && (

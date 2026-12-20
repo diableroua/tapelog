@@ -6,10 +6,13 @@ A local trade-tape terminal: market orders, their size and price effect, and the
 - Exchange API behaviour: `docs/exchanges.md`. Read before working with exchange data.
 - Tested ideas and their results: `docs/hypotheses.md`.
 
-## Structure (created as stages progress)
+## Structure
 
 - `packages/core`: all calculations, pure TypeScript
-- `apps/service`: Node, exchange connections, SQLite, local API
+- `packages/contracts`: markets and API types shared by the service and the interface
+- `packages/exchanges`: the `Exchange` interface and one folder per exchange that implements it
+- `apps/service`: feeds, SQLite, local API
+- `apps/research`: tests of hypotheses on history
 - `apps/web`: interface, only displays service data
 
 ## Commands
@@ -29,6 +32,14 @@ A local trade-tape terminal: market orders, their size and price effect, and the
 - Show a data gap as a gap, never as zero.
 - Change metric parameters in `docs/spec.md` and code together.
 - Trading code is separate from analytics. Exchange keys never reach the repository, logs, browser or SQLite.
+
+## Service structure (`apps/service/src`)
+
+- `feed`: takes live trades, fills holes, ranks. `storage`: SQLite. `levels`, `marks`: what is read for the interface. `server`: HTTP only. `main.ts` is the only place that creates and connects them, and the only one that names an exchange.
+- Other folders are imported through their `index.ts`; tests may reach inside.
+- `storage` has one class per table group. SQL stays there. Change the schema only by adding an entry to `migrations.ts`.
+- Add an interface where there are or will be several implementations, not for every class.
+- `Feed` is tested with a fake `Exchange` and an in-memory database.
 
 ## Interface structure (`apps/web/src`)
 

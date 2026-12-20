@@ -1,0 +1,48 @@
+import type { Side } from '@tapelog/core';
+import type { Database } from './Database.ts';
+
+/** What ranking needs to know about a series of any size. sizeClass is null until it is ranked. */
+export type RankEntry = { knownTs: number; side: Side; size: number; effect: number; sizeClass: number | null };
+
+/** All series of the last days in rank form: they are what new series are compared with. */
+export class RankStore {
+	#db: Database;
+
+	constructor(db: Database) {
+		this.#db = db;
+	}
+
+	add(market: number, entries: RankEntry[]) {
+		for (const { knownTs, side, size, effect, sizeClass } of entries) {
+			this.#db.run(
+				'INSERT OR IGNORE INTO rankLog VALUES (?, ?, ?, ?, ?, ?)',
+				...[market, knownTs, side, size, effect, sizeClass],
+			);
+		}
+	}
+
+	/** In the order the series became known. */
+	range(market: number, fromTs: number, toTs = Number.MAX_SAFE_INTEGER): RankEntry[] {
+		return this.#db.all(
+			`SELECT knownTs, side, size, effect, sizeClass FROM rankLog
+       WHERE market = ? AND knownTs >= ? AND knownTs < ? ORDER BY knownTs`,
+			...[market, fromTs, toTs],
+		);
+	}
+
+	firstUnrankedTs(market: number): number | null {
+		const sql = 'SELECT min(knownTs) AS ts FROM rankLog WHERE market = ? AND sizeClass IS NULL';
+		return this.#db.get<{ ts: number | null }>(sql, market)?.ts ?? null;
+	}
+
+	saveClass(market: number, { knownTs, side, sizeClass }: RankEntry) {
+		this.#db.run(
+			'UPDATE rankLog SET sizeClass = ? WHERE market = ? AND knownTs = ? AND side = ?',
+			...[sizeClass, market, knownTs, side],
+		);
+	}
+
+	deleteBefore(market: number, ts: number) {
+		this.#db.run('DELETE FROM rankLog WHERE market = ? AND knownTs < ?', market, ts);
+	}
+}

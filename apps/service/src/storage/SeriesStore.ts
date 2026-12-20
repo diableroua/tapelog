@@ -1,0 +1,108 @@
+import type { SeriesRow } from '@tapelog/contracts';
+import type { Database } from './Database.ts';
+
+const FIELDS = `market, knownTs, side, startTs, priceBefore, lastPrice, usd, trades, effectBps,
+  sizeRank, efficiency, label, ret10, ret60, ret300, revertedTs`;
+const BY_KEY = 'WHERE market = ? AND knownTs = ? AND side = ?';
+const MAX_AT_LEVEL = 100;
+
+type Key = Pick<SeriesRow, 'market' | 'knownTs' | 'side'>;
+export type RankFields = Pick<SeriesRow, 'sizeRank' | 'efficiency' | 'label'>;
+/** settled: nothing about the series can change any more. */
+export type SettledRow = SeriesRow & { settled: boolean };
+export type LargestSeries = Pick<SeriesRow, 'usd' | 'side' | 'label'> & { level: number };
+
+export class SeriesStore {
+	#db: Database;
+
+	constructor(db: Database) {
+		this.#db = db;
+	}
+
+	add(rows: SeriesRow[]) {
+		for (const row of rows) {
+			this.#db.run(
+				`INSERT OR IGNORE INTO series (${FIELDS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				...[
+					row.market,
+					row.knownTs,
+					row.side,
+					row.startTs,
+					row.priceBefore,
+					row.lastPrice,
+					row.usd,
+					row.trades,
+				],
+				...[row.effectBps, row.sizeRank, row.efficiency, row.label],
+				...[row.ret10, row.ret60, row.ret300, row.revertedTs],
+			);
+		}
+	}
+
+	/** Newest first. */
+	newest(market: number, fromTs: number, toTs: number, minUsd: number, limit: number): SeriesRow[] {
+		return this.#db.all(
+			`SELECT ${FIELDS} FROM series WHERE market = ? AND knownTs >= ? AND knownTs < ? AND usd >= ?
+       ORDER BY knownTs DESC LIMIT ?`,
+			...[market, fromTs, toTs, minUsd, limit],
+		);
+	}
+
+	/** Oldest first. */
+	since(market: number, fromTs: number): SeriesRow[] {
+		return this.#db.all(
+			`SELECT ${FIELDS} FROM series WHERE market = ? AND knownTs >= ? ORDER BY knownTs`,
+			market,
+			fromTs,
+		);
+	}
+
+	/** The largest series of every level. SQLite takes the other columns from the row with max(usd). */
+	largestByLevel(market: number, fromTs: number, toTs: number, step: number): LargestSeries[] {
+		return this.#db.all(
+			`SELECT CAST(lastPrice / ? + 1e-9 AS INTEGER) AS level, max(usd) AS usd, side, label
+       FROM series WHERE market = ? AND knownTs >= ? AND knownTs < ? GROUP BY 1`,
+			...[step, market, fromTs, toTs],
+		);
+	}
+
+	/** The largest series that ended at prices from low to high. */
+	largestBetween(market: number, fromTs: number, toTs: number, low: number, high: number): SeriesRow[] {
+		return this.#db.all(
+			`SELECT ${FIELDS} FROM series WHERE market = ? AND knownTs >= ? AND knownTs < ?
+       AND lastPrice >= ? AND lastPrice <= ? ORDER BY usd DESC LIMIT ${MAX_AT_LEVEL}`,
+			...[market, fromTs, toTs, low, high],
+		);
+	}
+
+	unsettled(market: number, fromTs: number, toTs: number): SeriesRow[] {
+		return this.#db.all(
+			`SELECT ${FIELDS} FROM series WHERE market = ? AND settled = 0 AND knownTs >= ? AND knownTs < ? ORDER BY knownTs`,
+			...[market, fromTs, toTs],
+		);
+	}
+
+	saveAftermath(rows: SettledRow[]) {
+		this.#db.transaction(() => {
+			for (const row of rows) {
+				this.#db.run(
+					`UPDATE series SET ret10 = ?, ret60 = ?, ret300 = ?, revertedTs = ?, settled = ? ${BY_KEY}`,
+					...[row.ret10, row.ret60, row.ret300, row.revertedTs, Number(row.settled)],
+					...[row.market, row.knownTs, row.side],
+				);
+			}
+		});
+	}
+
+	/** A label decides whether a reversal is recorded, so the series is settled again. */
+	saveRanks({ market, knownTs, side }: Key, { sizeRank, efficiency, label }: RankFields) {
+		this.#db.run(
+			`UPDATE series SET sizeRank = ?, efficiency = ?, label = ?, settled = 0 ${BY_KEY}`,
+			...[sizeRank, efficiency, label, market, knownTs, side],
+		);
+	}
+
+	delete({ market, knownTs, side }: Key) {
+		this.#db.run(`DELETE FROM series ${BY_KEY}`, market, knownTs, side);
+	}
+}

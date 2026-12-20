@@ -1,35 +1,38 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { MARKETS } from './api.ts';
-import { LevelReader } from './level-worker.ts';
-import { openStream } from './binance.ts';
-import { Feed } from './feed.ts';
-import { startServer } from './server.ts';
-import { Storage } from './storage.ts';
+import { MARKETS } from '@tapelog/contracts';
+import { BinanceExchange } from '@tapelog/exchanges';
+import { Feed } from './feed/index.ts';
+import { LevelReader } from './levels/index.ts';
+import { startServer } from './server/index.ts';
+import { openStorage } from './storage/index.ts';
 
 const PORT = Number(process.env.TAPELOG_PORT ?? 8377);
 const DB = process.env.TAPELOG_DB ?? 'data/tapelog.db';
+const DEV_ORIGINS = ['http://127.0.0.1:5173', 'http://localhost:5173'];
 const FLUSH_MS = 500;
 
 mkdirSync('data', { recursive: true });
-const storage = new Storage(DB);
-const feeds = new Map(MARKETS.map((market) => [market.symbol, new Feed(storage, market)]));
+const storage = openStorage(DB);
+const levels = new LevelReader(DB);
+const exchange = new BinanceExchange('data/binance');
+const feeds = new Map(MARKETS.map((market) => [market.symbol, new Feed({ storage, market, exchange })]));
 const status = () => [...feeds.values()].map((feed) => feed.status());
+
 const server = startServer({
 	storage,
-	levels: new LevelReader(DB),
+	levels,
+	status,
 	port: PORT,
 	webRoot: resolve(import.meta.dirname, '../../web/dist'),
-	origins: process.env.TAPELOG_DEV ? ['http://127.0.0.1:5173', 'http://localhost:5173'] : [],
-	status,
+	origins: process.env.TAPELOG_DEV ? DEV_ORIGINS : [],
 });
-const closeStream = openStream(
-	[...feeds.keys()],
-	(symbol, trade) => feeds.get(symbol)?.push(trade),
-	(connected) => {
-		for (const feed of feeds.values()) feed.connected = connected;
+const closeStream = exchange.openStream([...feeds.keys()], {
+	onTrade: (symbol, trade, isNext) => feeds.get(symbol)?.push(trade, isNext),
+	onState: (isConnected) => {
+		for (const feed of feeds.values()) feed.isConnected = isConnected;
 	},
-);
+});
 const timer = setInterval(() => {
 	const series = [...feeds.values()].flatMap((feed) => feed.flush());
 	server.send({ status: status(), series });
@@ -44,4 +47,4 @@ const stop = () => {
 };
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
-console.log(`Tapelog: http://127.0.0.1:${PORT}`);
+server.server.on('listening', () => console.log(`Tapelog: http://127.0.0.1:${PORT}`));
