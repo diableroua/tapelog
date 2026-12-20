@@ -15,7 +15,7 @@ A local trade-tape terminal: market orders, their size and price effect, and the
 ## Commands
 
 - `pnpm test`, `pnpm typecheck`
-- `pnpm check-history BTCUSDT`: test labels on history. Do not add `--holdout` unless the user asks.
+- `pnpm check-history BTCUSDT`, `pnpm check-levels BTCUSDT`: test labels and levels on history. Do not add `--holdout` unless the user asks.
 
 ## Rules
 

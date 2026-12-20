@@ -8,7 +8,8 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc",
-    "check-history": "node apps/service/src/check-history.ts"
+    "check-history": "node apps/service/src/check-history.ts",
+    "check-levels": "node apps/service/src/check-levels.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

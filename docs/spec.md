@@ -44,6 +44,8 @@ Other participants also move the price after a series, so we say "what happened 
 
 The bounds are symmetric, so a random walk gives about 50% held. Always show the visit count next to the share.
 
+Level history is descriptive: on two months of data it did not predict the next reaction (hypothesis 2 in `docs/hypotheses.md`). The interface must not present levels or labels as signals.
+
 ## Screen
 
 One column per exchange: levels on top, tape below. A summary column on the left. Price scale, scrolling and highlighting are shared.
