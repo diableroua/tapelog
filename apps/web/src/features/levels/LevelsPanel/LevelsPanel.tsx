@@ -1,8 +1,9 @@
+import { levelOf } from '@tapelog/core';
 import { useCallback, useLayoutEffect, useRef } from 'preact/hooks';
 import { request, statusOf, type LevelRow as Level } from '../../../api';
 import { Panel } from '../../../components';
 import { useLive, usePolling } from '../../../hooks';
-import { inRange, levelOf, toParams } from '../helpers';
+import { inRange, toParams } from '../helpers';
 import { LevelRow } from '../LevelRow';
 import type { LevelQuery } from '../types';
 import styles from './LevelsPanel.module.css';

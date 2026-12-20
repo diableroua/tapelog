@@ -1,28 +1,33 @@
-import type { LevelDetail, Market } from '@tapelog/contracts';
-import { levelHistory, levelOf } from '@tapelog/core';
+import type { LevelDetail, Market, VisitRow } from '@tapelog/contracts';
+import { MAX_LAG_MS, levelHistory } from '@tapelog/core';
 import type { Storage } from '../storage/index.ts';
+import { readParts } from './readParts.ts';
 import type { LevelQuery } from './types.ts';
 
 /** Visits of one level, newest first, and its largest series. */
 export function levelDetail(
-	storage: Pick<Storage, 'bars' | 'series'>,
+	storage: Pick<Storage, 'bars' | 'series' | 'segments'>,
 	market: Market,
 	level: number,
 	{ fromTs, toTs, step, xBps, horizonMs }: LevelQuery,
 ): LevelDetail {
-	const { visits, reactions } = levelHistory(storage.bars.range(market.id, fromTs, toTs), step, xBps, horizonMs);
+	const { visits, reactions } = levelHistory(
+		readParts(storage, market.id, fromTs, toTs + horizonMs + MAX_LAG_MS),
+		step,
+		xBps,
+		horizonMs,
+	);
+	const lastTs = storage.segments.list(market.id).at(-1)?.toTs ?? 0;
 	return {
 		visits: visits
-			.filter((visit) => visit.level === level)
-			.map((visit) => ({
+			.filter((visit) => visit.level === level && visit.ts < toTs)
+			.map((visit): VisitRow => ({
 				ts: visit.ts,
 				price: visit.price,
 				approach: visit.approach,
-				result: reactions.get(visit)?.result ?? null,
+				result: reactions.get(visit)?.result ?? (visit.ts + horizonMs < lastTs ? 'unknown' : null),
 			}))
 			.reverse(),
-		series: storage.series
-			.largestBetween(market.id, fromTs, toTs, level * step, (level + 1) * step)
-			.filter((series) => levelOf(series.lastPrice, step) === level),
+		series: storage.series.largestAt(market.id, fromTs, toTs, step, level),
 	};
 }

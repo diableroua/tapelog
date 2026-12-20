@@ -5,6 +5,9 @@ const FIELDS = 'ts, open, high, low, close';
 
 export type LevelVolume = { level: number; buyUsd: number; sellUsd: number; trades: number; recentUsd: number };
 
+/** The second in which older trades meet stored newer ones. hasOpen: the older ones include its first trade. */
+export type Join = { ts: number; hasOpen: boolean };
+
 /** Prices by second and volume by minute and level. Parts of one second or minute are added up. */
 export class BarStore {
 	#db: Database;
@@ -13,12 +16,15 @@ export class BarStore {
 		this.#db = db;
 	}
 
-	add(market: number, bars: Bar[], cells: Cell[]) {
+	/** Bars normally come in time order. `join` marks the one whose later trades were stored first. */
+	add(market: number, bars: Bar[], cells: Cell[], join?: Join) {
 		for (const { ts, open, high, low, close } of bars) {
 			this.#db.run(
 				`INSERT INTO bars VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET
-          high = max(high, excluded.high), low = min(low, excluded.low), close = excluded.close`,
+          high = max(high, excluded.high), low = min(low, excluded.low),
+          open = iif(?, excluded.open, open), close = iif(?, close, excluded.close)`,
 				...[market, ts, open, high, low, close],
+				...[Number(ts === join?.ts && join.hasOpen), Number(ts === join?.ts)],
 			);
 		}
 		for (const { minute, level, buyUsd, sellUsd, trades } of cells) {

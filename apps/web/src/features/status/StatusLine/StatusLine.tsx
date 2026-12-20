@@ -25,6 +25,7 @@ export function StatusLine({ market, period }: { market: number; period: Period 
 		<p class={styles.line}>
 			<span class={status.connected ? 'up' : 'error'}>
 				● {status.connected ? 'Live' : 'Exchange disconnected'}
+				{!status.connected && status.lastTs !== null && `, no data since ${time(status.lastTs)}`}
 			</span>
 			{status.connected && status.lastTs === null && (
 				<span>Waiting for the first trade, history loads after it</span>

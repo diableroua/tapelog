@@ -1,6 +1,6 @@
 import type { SeriesRow } from '@tapelog/contracts';
 import type { Bar, Cell } from '@tapelog/core';
-import { BarStore } from './BarStore.ts';
+import { BarStore, type Join } from './BarStore.ts';
 import { Database } from './Database.ts';
 import { MarketStore } from './MarketStore.ts';
 import { MarkStore } from './MarkStore.ts';
@@ -16,6 +16,7 @@ export type Batch = {
 	cells: Cell[];
 	series: SeriesRow[];
 	ranks: RankEntry[];
+	join?: Join | undefined;
 };
 
 /** All stored data. Code that needs a part of it asks for that part: Pick<Storage, 'bars'>. */
@@ -51,7 +52,7 @@ export function openStorage(path: string): Storage {
 		save(market, { trades, ...batch }, segmentId) {
 			let id = segmentId;
 			db.transaction(() => {
-				bars.add(market, batch.bars, batch.cells);
+				bars.add(market, batch.bars, batch.cells, batch.join);
 				series.add(batch.series);
 				ranks.add(market, batch.ranks);
 				if (!trades) return;

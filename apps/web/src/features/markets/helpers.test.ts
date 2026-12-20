@@ -15,6 +15,7 @@ it('puts recorded tickers first, then matches from the start, then by volume', (
 	const found = findTickers(tickers, ['BTCUSDC'], ' btc');
 	expect(found.map((option) => option.value)).toEqual(['BTCUSDC', 'BTCUSD1', 'BTCUSDT', 'WBTCUSDT']);
 	expect(found[0]!.note).toBe('recording · 500 / 24h');
+	expect(findTickers([], ['BTCUSDC'], '')).toEqual([{ value: 'BTCUSDC', note: 'recording' }]);
 });
 
 it('keeps the coin when the type changes', () => {

@@ -54,6 +54,35 @@ describe('loadHole', () => {
 		expect(used).toEqual(['1970-01-02', '1970-01-03']);
 	});
 
+	it('refuses an archive that ends before the hole does', { timeout: 2000 }, async () => {
+		const { used, sources } = setup();
+		const broken = {
+			...sources,
+			readDay: async (day: string) => {
+				if (used.length > 10) throw new Error('reads the same archive without end');
+				return [...(await sources.readDay(day))!].filter((t) => t.id !== 112);
+			},
+		};
+		const hole = { after: point(11), fromTs: 0, before: point(13) };
+		await expect(load(hole, broken)).rejects.toThrow('Missing trades 112–112');
+		expect(used).toEqual(['1970-01-01']);
+	});
+
+	it('refuses a REST answer without the next trades', async () => {
+		const { sources } = setup();
+		const broken = { ...sources, tradesFrom: async () => all.slice(81) };
+		await expect(load({ after: point(79), fromTs: 0, before: point(81) }, broken)).rejects.toThrow(
+			'Missing trades',
+		);
+	});
+
+	it('asks for an unpublished archive only once', async () => {
+		const { used, sources } = setup(['1970-01-01']);
+		await load({ after: point(48), fromTs: 0, before: point(80) }, sources);
+		expect(used.filter((name) => name === '1970-01-03')).toHaveLength(1);
+		expect(used.filter((name) => name.startsWith('rest')).length).toBeGreaterThan(2);
+	});
+
 	it('uses REST when a day is not published yet', async () => {
 		const { used, sources } = setup(['1970-01-01']);
 		expect(await load({ after: point(20), fromTs: 0, before: point(50) }, sources)).toEqual(ids(21, 50));

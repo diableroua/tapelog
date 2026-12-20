@@ -1,6 +1,9 @@
 import { toBps, type Side, type Tick } from './series.ts';
 import { HOUR } from './time.ts';
 
+/** A price is not known when the first trade after a moment comes later than this. */
+export const MAX_LAG_MS = 10_000;
+
 /** Index of the price bucket. The small shift keeps prices on an edge from falling below it. */
 export const levelOf = (price: number, step: number) => Math.floor(price / step + 1e-9);
 
@@ -56,7 +59,7 @@ export class ReactionTracker<T extends Visit> {
 	#maxLagMs: number;
 	#lastPrice: number | undefined;
 
-	constructor(xBps: number, horizonMs: number, delayMs = 0, maxLagMs = 10_000) {
+	constructor(xBps: number, horizonMs: number, delayMs = 0, maxLagMs = MAX_LAG_MS) {
 		this.#xBps = xBps;
 		this.#horizonMs = horizonMs;
 		this.#delayMs = delayMs;
@@ -67,7 +70,10 @@ export class ReactionTracker<T extends Visit> {
 		this.#waiting.push(visit);
 	}
 
-	/** Reactions interrupted by a data hole longer than maxLagMs are dropped. */
+	/**
+	 * A reaction is dropped when the first trade after its horizon comes more than maxLagMs late.
+	 * A hole inside the horizon is not noticed here: the caller must start over after it.
+	 */
 	push(trade: Tick): Reaction<T>[] {
 		const done: Reaction<T>[] = [];
 		const expired = this.#active.length > 0 && this.#active[0]!.ts + this.#horizonMs <= trade.ts;

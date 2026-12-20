@@ -1,12 +1,17 @@
 import type { LevelRow, Market } from '@tapelog/contracts';
-import { levelHistory } from '@tapelog/core';
+import { MAX_LAG_MS, levelHistory } from '@tapelog/core';
 import type { Storage } from '../storage/index.ts';
+import { readParts } from './readParts.ts';
 import type { LevelQuery } from './types.ts';
 
 const NO_HISTORY = { visits: 0, held: 0, broken: 0, lastVisitTs: null, largest: null };
 
 /** Every level traded in the period, from the highest. */
-export function levelRows(storage: Pick<Storage, 'bars' | 'series'>, market: Market, query: LevelQuery): LevelRow[] {
+export function levelRows(
+	storage: Pick<Storage, 'bars' | 'series' | 'segments'>,
+	market: Market,
+	query: LevelQuery,
+): LevelRow[] {
 	const { fromTs, toTs, step, xBps, horizonMs } = query;
 	const factor = Math.round(step / market.baseStep);
 	const rows = new Map<number, LevelRow>();
@@ -14,8 +19,14 @@ export function levelRows(storage: Pick<Storage, 'bars' | 'series'>, market: Mar
 		const recentShare = recentUsd / (volume.buyUsd + volume.sellUsd);
 		rows.set(volume.level, { ...volume, price: volume.level * step, recentShare, ...NO_HISTORY });
 	}
-	const { visits, reactions } = levelHistory(storage.bars.range(market.id, fromTs, toTs), step, xBps, horizonMs);
+	const { visits, reactions } = levelHistory(
+		readParts(storage, market.id, fromTs, toTs + horizonMs + MAX_LAG_MS),
+		step,
+		xBps,
+		horizonMs,
+	);
 	for (const visit of visits) {
+		if (visit.ts >= toTs) break; // later bars only decide earlier visits
 		const row = rows.get(visit.level);
 		if (!row) continue;
 		row.visits++;

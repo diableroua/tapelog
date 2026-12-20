@@ -59,7 +59,13 @@ export type LevelRow = {
 	largest: { usd: number; side: 1 | -1; label: SeriesRow['label'] } | null;
 };
 
-export type VisitRow = { ts: number; price: number; approach: 1 | -1; result: 'held' | 'broken' | 'none' | null };
+export type VisitRow = {
+	ts: number;
+	price: number;
+	approach: 1 | -1;
+	/** null until it is decided, unknown when the needed trades are missing. */
+	result: 'held' | 'broken' | 'none' | 'unknown' | null;
+};
 
 export type Mark = {
 	id: number;

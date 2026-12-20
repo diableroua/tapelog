@@ -1,23 +1,30 @@
+import { setImmediate } from 'node:timers/promises';
 import type { Market, SeriesRow, Status } from '@tapelog/contracts';
-import { DAY, HOUR, dayStart, type Trade } from '@tapelog/core';
+import { DAY, HOUR, MINUTE, dayStart, type Trade } from '@tapelog/core';
 import type { Exchange } from '@tapelog/exchanges';
-import type { Storage } from '../storage/index.ts';
-import { findHole } from './findHole.ts';
+import type { Segment, Storage } from '../storage/index.ts';
 import { HistoryLoader } from './HistoryLoader.ts';
 import { Ingest } from './Ingest.ts';
-import { RANK_WINDOW_MS } from './MarketRanker.ts';
+import { RANK_WINDOW_MS, hasFullWindow } from './MarketRanker.ts';
 import { rankPending } from './rankPending.ts';
 import { SETTLE_LOOKBACK_MS, settle } from './settle.ts';
 
 /** 7 days for the interface and one day before them to rank series. */
 const HISTORY_DAYS = 8;
 const RETRY_MS = 30_000;
+/** The delay doubles with every failure up to this one: the exchange may never give the trades. */
+const MAX_RETRY_MS = 30 * MINUTE;
+/** How long loading has to fail before ranking starts without the missing trades. */
+const GIVE_UP_MS = HOUR;
+/** The hour may have passed in sleep, so it has to fail this many times too. */
+const GIVE_UP_FAILURES = 5;
 
 type Options = { storage: Storage; market: Market; exchange: Exchange };
 
 /**
  * Data of one market. Live trades are saved at once, without ranks while the 24 h before them are incomplete.
  * Meanwhile the loader fills holes behind them, and then the waiting series get their ranks.
+ * A hole that cannot be filled becomes permanent when 24 h after it are stored, see #canGiveUp and findHole.
  */
 export class Feed {
 	readonly market: Market;
@@ -27,8 +34,15 @@ export class Feed {
 	#live: Ingest;
 	#last: Trade | undefined;
 	#closing = new AbortController();
+	/** True when holes are filled or given up, and all series are ranked and settled. */
+	#isReady = false;
 	#isFilling = false;
+	#isRanking = false;
+	#failures = 0;
 	#retryAt = 0;
+	#failingSince: number | undefined;
+	/** What happened after series is known up to here. */
+	#settledTs: number | undefined;
 	#prunedTs = 0;
 	#saveError: string | null = null;
 	#loadError: string | null = null;
@@ -45,6 +59,7 @@ export class Feed {
 		if (!isNext) {
 			this.#save(() => this.#live.commit(true));
 			this.#live = this.#startLive();
+			this.#forgetFailures();
 		}
 		this.#last = trade;
 		this.#live.push(trade);
@@ -57,11 +72,14 @@ export class Feed {
 		const rows = this.#save(() => {
 			const added = this.#live.commit();
 			this.#prune(now);
-			return [...added, ...settle(this.#storage, this.market.id, now - SETTLE_LOOKBACK_MS, now)];
+			// Counted from the last time, not from now: a quiet ticker can be silent for longer than the lookback.
+			const changed = settle(this.#storage, this.market.id, (this.#settledTs ?? now) - SETTLE_LOOKBACK_MS, now);
+			this.#settledTs = now;
+			return [...added, ...changed];
 		});
 		if (
 			rows &&
-			!this.#live.ranker &&
+			!this.#isReady &&
 			!this.#isFilling &&
 			!this.#closing.signal.aborted &&
 			Date.now() >= this.#retryAt
@@ -83,13 +101,14 @@ export class Feed {
 			connected: this.isConnected,
 			lastTs: this.#last?.ts ?? null,
 			price: this.#last?.price ?? null,
-			loadingTs: this.#loader.loadingTs,
+			loadingTs: this.#loader.loadingTs ?? (this.#isRanking ? (this.#last?.ts ?? null) : null),
 			error: this.#saveError ?? this.#loadError,
 			loaded: this.#storage.segments.list(this.market.id).map(({ fromTs, toTs }) => ({ fromTs, toTs })),
 		};
 	}
 
 	#startLive() {
+		this.#isReady = false;
 		return new Ingest({ storage: this.#storage, market: this.market });
 	}
 
@@ -108,30 +127,87 @@ export class Feed {
 
 	async #fillHistory(startTs: number) {
 		this.#isFilling = true;
+		this.#loadError = null;
 		try {
-			await this.#loader.fillHoles(startTs);
-			this.#closing.signal.throwIfAborted();
-			this.#startRanking(startTs);
-			this.#loadError = null;
-		} catch (error) {
+			await this.#loader.fillHoles(startTs).catch((error: unknown) => this.#failLoading(error));
 			if (this.#closing.signal.aborted) return;
-			this.#loadError = this.#report('Cannot load history', error);
-			this.#retryAt = Date.now() + RETRY_MS;
+			const live = this.#live;
+			if (!live.ranker) {
+				// After an interruption the hole is not known until something after it is saved. The next flush does that.
+				const last = this.#storage.segments.list(this.market.id).at(-1);
+				if (last?.id !== live.segmentId) return;
+				if (this.#loader.findHole(startTs) && !this.#canGiveUp(last!)) {
+					await this.#settleHistory(); // later holes may be filled
+					return;
+				}
+				this.#loadError = null;
+				this.#isRanking = true;
+				if (!(await this.#startRanking(live))) return;
+			}
+			await this.#settleHistory();
+			if (live !== this.#live) return;
+			this.#isReady = true;
+			this.#forgetFailures();
+		} catch (error) {
+			this.#failLoading(error);
 		} finally {
 			this.#isFilling = false;
+			this.#isRanking = false;
 		}
 	}
 
-	/** Stays synchronous: live trades must not arrive between ranking the stored series and the switch. */
-	#startRanking(startTs: number) {
-		const { id } = this.market;
-		this.#live.commit();
-		const segments = this.#storage.segments.list(id);
-		// The stream may have been interrupted again: the next flush starts over.
-		if (findHole(segments, startTs) || segments.at(-1)?.id !== this.#live.segmentId) return;
-		this.#live.ranker = rankPending(this.#storage, id);
-		// Also covers series near the joins, whose later prices came from another segment.
-		settle(this.#storage, id, startTs, this.#last!.ts);
+	/**
+	 * Ranking makes the holes before it permanent. One error is not enough for that, even when 24 h after the hole
+	 * are stored already, and errors without a connection say nothing about the hole.
+	 */
+	#canGiveUp(last: Segment): boolean {
+		return (
+			this.isConnected &&
+			this.#failures >= GIVE_UP_FAILURES &&
+			this.#failingSince !== undefined &&
+			Date.now() - this.#failingSince >= GIVE_UP_MS &&
+			hasFullWindow(this.#storage, this.market.id, last)
+		);
+	}
+
+	/** Returns false when the stream was interrupted or saving failed meanwhile: the next flush starts over. */
+	async #startRanking(live: Ingest): Promise<boolean> {
+		const ranking = rankPending(this.#storage, this.market.id);
+		for (;;) {
+			if (live !== this.#live || this.#closing.signal.aborted) return false;
+			// No pause from here to the switch: a live series in between would stay without ranks.
+			if (!this.#save(() => live.commit())) return false;
+			const step = ranking.next();
+			if (step.done) {
+				live.ranker = step.value;
+				return true;
+			}
+			await setImmediate();
+		}
+	}
+
+	/** Series near the joins get their later prices from another segment, and new labels need a check for reversal. */
+	async #settleHistory() {
+		const startTs = this.#storage.series.firstUnsettledTs(this.market.id) ?? Infinity;
+		for (let fromTs = startTs; fromTs < this.#last!.ts; fromTs += HOUR) {
+			if (this.#closing.signal.aborted) return;
+			const now = this.#last!.ts;
+			settle(this.#storage, this.market.id, fromTs, now, Math.min(fromTs + HOUR, now));
+			await setImmediate();
+		}
+	}
+
+	#forgetFailures() {
+		this.#failures = 0;
+		this.#retryAt = 0;
+		this.#failingSince = undefined;
+	}
+
+	#failLoading(error: unknown) {
+		if (this.#closing.signal.aborted) return;
+		this.#failingSince ??= Date.now();
+		this.#loadError = this.#report('Cannot load history', error);
+		this.#retryAt = Date.now() + Math.min(MAX_RETRY_MS, RETRY_MS * 2 ** this.#failures++);
 	}
 
 	#prune(now: number) {

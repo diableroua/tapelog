@@ -23,7 +23,7 @@ The numbers are starting values. Tune them only on the training period.
 | Efficiency | Percentile of the effect (0–100) among series of the same size class over the past 24 h. Classes: size percentiles 0–90, 90–99, 99–100 |
 | Retention | Move from the price before the series to the price 10 s, 1 min and 5 min after the series became known |
 
-The first 24 h of data are warm-up and get no labels.
+The first 24 h of trades of a ticker are warm-up and get no percentiles or labels. The same applies to the 24 h after a hole that cannot be filled. Series that look large among those known so far are still shown.
 
 ### Labels
 
@@ -44,7 +44,7 @@ The tape shows series at or above the 90th size percentile. Level volume include
 
 - **Level:** a price bucket. The base step is about 0.02% of price, rounded to 1, 2 or 5 times a power of ten that the tick size allows (BTC: $10). It is fixed when a ticker is first recorded, because stored levels are counted in it. The interface can use a larger step.
 - **Visit:** price entered the bucket. A new visit counts only after price has moved at least one step away.
-- **Reaction:** which comes first from the entry price: X in the direction of travel (**broken**) or X against it (**held**). X is at least one step. If neither happens within the horizon (5, 15 or 60 min): **no reaction**.
+- **Reaction:** which comes first from the entry price: X in the direction of travel (**broken**) or X against it (**held**). X is at least one step. If neither happens within the horizon (5, 15 or 60 min): **no reaction**. Prices after a data gap never decide a visit made before it: its result is **unknown**.
 
 The bounds are symmetric, so a random walk gives about 50% held. Always show the visit count next to the share.
 
@@ -79,6 +79,8 @@ feed uses packages/core for every calculation
 - **Stored:** 1-second OHLC bars, a "minute × base step" summary, large series with labels, gap intervals. Raw trades are not stored in the database; daily archives can be downloaded again.
 - **Loading:** the live stream starts at once. Behind it, the last 8 days load from daily archives and the rest of today through REST (up to about 25 min per ticker late in the UTC day). Until that ends, live series have no efficiency or label.
 - **Quiet and new tickers:** history starts loading after the first live trade. A ticker listed less than 8 days ago starts from its first trade. If the exchange has no data for a part of the history, the terminal shows an error and does not treat that part as empty.
+- **Holes that cannot be filled** do not stop the others from loading. The terminal shows the error and tries again less and less often, at least every 30 min. When loading has failed for an hour, at least 5 times, and 24 h after such a hole are stored, it becomes permanent: it stays visible as missing data, and ranking starts without it.
+- **One writer:** a database is locked by the process that records into it; a second one refuses to start.
 - **Gaps:** the connector tells which trades may be missing (Binance: by trade ids) and loads them. After a disconnect or restart the missing trades load the same way. Volume at the joins is exact; one series at a join can be cut or lost.
 - Updates reach the interface through server-sent events. Level queries run in a worker thread.
 - Choose Electron or Tauri packaging before stage 5.
@@ -104,7 +106,7 @@ feed uses packages/core for every calculation
 
 ### Groundwork for trading
 
-For now, only keep price step, minimum lot and contract size for each ticker. Requirements for stage 5:
+For now, only keep price step and contract size for each ticker. Requirements for stage 5:
 
 - execution in a separate module; the exchange is the source of truth for orders and positions;
 - stop and take-profit orders live on the exchange;

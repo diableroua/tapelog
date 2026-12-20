@@ -8,7 +8,7 @@ import { market } from './market.ts';
 /** A database in memory with all trades processed in one pass. */
 export function storeAll(trades: Trade[]) {
 	const storage = openStorage(':memory:');
-	const ingest = new Ingest({ storage, market, ranker: new MarketRanker(0) });
+	const ingest = new Ingest({ storage, market, ranker: new MarketRanker() });
 	for (const trade of trades) ingest.push(trade);
 	ingest.commit(true);
 	settle(storage, 0, 0, trades.at(-1)!.ts);

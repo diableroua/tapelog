@@ -1,6 +1,6 @@
 import type { SeriesRow } from '@tapelog/contracts';
-import { aftermath, type Bar } from '@tapelog/core';
-import type { Storage } from '../storage/index.ts';
+import { HOUR, SECOND, aftermath, type Bar } from '@tapelog/core';
+import type { SettledRow, Storage } from '../storage/index.ts';
 
 /** After this time nothing about a series can change. */
 const SETTLE_MS = 301_000;
@@ -11,12 +11,30 @@ const LEAD_MS = 11_000;
 
 type Stores = Pick<Storage, 'series' | 'bars'>;
 
-/** Fills in what happened after series, as known by `now`. Returns the changed rows. */
-export function settle(storage: Stores, market: number, fromTs: number, now: number): SeriesRow[] {
-	const rows = storage.series.unsettled(market, fromTs, now);
-	if (!rows.length) return [];
-	const bars = storage.bars.range(market, rows[0]!.knownTs - LEAD_MS, now);
-	const changed = [];
+/** Series further apart than this are settled with separate reads, so that old ones do not read all bars between. */
+const MAX_GROUP_MS = HOUR;
+
+/** Fills in what happened after series of [fromTs, toTs), as known by `now`. Returns the changed rows. */
+export function settle(storage: Stores, market: number, fromTs: number, now: number, toTs = now): SeriesRow[] {
+	const changed: SettledRow[] = [];
+	let group: SeriesRow[] = [];
+	const finish = () => {
+		if (group.length) changed.push(...settleGroup(storage, market, group, now));
+		group = [];
+	};
+	for (const row of storage.series.unsettled(market, fromTs, toTs)) {
+		if (group.length && row.knownTs - group[0]!.knownTs > MAX_GROUP_MS) finish();
+		group.push(row);
+	}
+	finish();
+	if (changed.length) storage.series.saveAftermath(changed);
+	return changed.map(({ settled: _, ...row }) => row);
+}
+
+function settleGroup({ bars: store }: Stores, market: number, rows: SeriesRow[], now: number): SettledRow[] {
+	const toTs = Math.min(now, rows.at(-1)!.knownTs + SETTLE_MS + SECOND);
+	const bars = store.range(market, rows[0]!.knownTs - LEAD_MS, toTs);
+	const changed: SettledRow[] = [];
 	let start = 0;
 	for (const row of rows) {
 		while (start < bars.length && bars[start]!.ts < row.knownTs - LEAD_MS) start++;
@@ -26,8 +44,7 @@ export function settle(storage: Stores, market: number, fromTs: number, now: num
 		const settled = now >= row.knownTs + SETTLE_MS;
 		if (settled || isChanged(row, next)) changed.push({ ...next, settled });
 	}
-	storage.series.saveAftermath(changed);
-	return changed.map(({ settled: _, ...row }) => row);
+	return changed;
 }
 
 function withAftermath(row: SeriesRow, bars: Bar[], now: number): SeriesRow {

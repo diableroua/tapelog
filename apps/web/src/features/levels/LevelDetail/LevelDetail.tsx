@@ -7,7 +7,7 @@ import type { LevelQuery } from '../types';
 import styles from './LevelDetail.module.css';
 
 const REFRESH_MS = 15_000;
-const RESULTS = { held: 'held', broken: 'broken', none: 'no reaction' };
+const RESULTS = { held: 'held', broken: 'broken', none: 'no reaction', unknown: 'unknown' };
 
 type Props = { query: LevelQuery; level: number; onClose: () => void };
 

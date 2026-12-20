@@ -23,7 +23,9 @@ export const LevelRow = memo(({ row, step, maxUsd, isCurrent, isSelected, onClic
 		<tr
 			class={[styles.row, isCurrent && styles.current, isSelected && styles.selected].filter(Boolean).join(' ')}
 			aria-current={isCurrent || undefined}
+			tabIndex={0}
 			onClick={() => onClick(row.level)}
+			onKeyDown={(event) => event.key === 'Enter' && onClick(row.level)}
 		>
 			<td class={styles.price}>{exactPrice(row.price, step)}</td>
 			<td class={styles.volume}>

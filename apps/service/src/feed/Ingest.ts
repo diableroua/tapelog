@@ -1,9 +1,8 @@
 import type { Market, SeriesRow } from '@tapelog/contracts';
 import { Aggregator, DEFAULTS, SeriesBuilder, effectBin, sizeBin, type Series, type Trade } from '@tapelog/core';
-import type { Batch, RankEntry, Storage } from '../storage/index.ts';
-import { toRankFields, type MarketRanker } from './MarketRanker.ts';
+import type { Batch, Join, RankEntry, Storage } from '../storage/index.ts';
+import { UNRANKED, type MarketRanker } from './MarketRanker.ts';
 
-const UNRANKED = { sizeRank: null, efficiency: null, label: null };
 const NO_AFTERMATH = { ret10: null, ret60: null, ret300: null, revertedTs: null };
 
 type Options = {
@@ -26,6 +25,7 @@ export class Ingest {
 	#trades: Batch['trades'];
 	#series: SeriesRow[] = [];
 	#ranks: RankEntry[] = [];
+	#hasLost = false;
 
 	constructor({ storage, market, ranker, segmentId }: Options) {
 		this.#storage = storage;
@@ -48,13 +48,19 @@ export class Ingest {
 		this.#aggregator.push(trade);
 	}
 
-	/** Saves everything processed so far and returns the new series. `final` also closes the open ones. */
-	commit(final = false): SeriesRow[] {
+	/**
+	 * Saves everything processed so far and returns the new series. `final` also closes the open ones.
+	 * After an error the unsaved trades are lost for this object, and it refuses to save anything more.
+	 */
+	commit(final = false, join?: Join): SeriesRow[] {
+		if (this.#hasLost) throw new Error('Trades before these were not saved');
 		if (final) for (const series of this.#builder.advance(Infinity)) this.#add(series);
 		if (!this.#trades && !this.#ranks.length) return [];
 		const series = this.#series;
-		const batch = { trades: this.#trades, ...this.#aggregator.drain(), series, ranks: this.#ranks };
+		const batch = { trades: this.#trades, ...this.#aggregator.drain(), series, ranks: this.#ranks, join };
+		this.#hasLost = true;
 		this.#segmentId = this.#storage.save(this.#market.id, batch, this.#segmentId);
+		this.#hasLost = false;
 		this.#trades = undefined;
 		this.#series = [];
 		this.#ranks = [];
@@ -63,7 +69,7 @@ export class Ingest {
 
 	#add({ side, startTs, knownTs, priceBefore, lastPrice, usd, trades, effectBps }: Series) {
 		const entry: RankEntry = { knownTs, side, size: sizeBin(usd), effect: effectBin(effectBps), sizeClass: null };
-		const ranks = this.ranker ? toRankFields(this.ranker.rank(entry), effectBps) : UNRANKED;
+		const ranks = this.ranker ? this.ranker.rank(entry, effectBps) : UNRANKED;
 		this.#ranks.push(entry);
 		if (!ranks) return;
 		const measured = { knownTs, side, startTs, priceBefore, lastPrice, usd, trades, effectBps };

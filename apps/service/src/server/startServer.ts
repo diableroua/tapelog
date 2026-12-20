@@ -35,7 +35,9 @@ export function startServer({ webRoot, port, origins = [], ...services }: Option
 
 	const server = createServer((req, res) => {
 		if (!isAllowed(req)) return void res.writeHead(403).end();
-		const { pathname, searchParams } = new URL(req.url ?? '/', `http://${req.headers.host}`);
+		const url = URL.parse(req.url ?? '/', `http://${req.headers.host}`);
+		if (!url) return void res.writeHead(400).end();
+		const { pathname, searchParams } = url;
 		if (pathname === '/api/stream') stream.add(res);
 		else if (pathname.startsWith('/api/')) void answer(`${req.method} ${pathname}`, searchParams, res);
 		else void sendFile(webRoot, pathname, res);

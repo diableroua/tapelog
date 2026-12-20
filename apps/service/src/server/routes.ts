@@ -63,7 +63,7 @@ export const createRoutes = ({ storage, levels, recorder }: Services): Routes =>
 			if (direction !== 1 && direction !== -1) throw new BadRequest('Invalid direction');
 			const live = recorder.status().find((item) => item.market === market);
 			if (!live?.connected || live.lastTs === null || live.price === null) throw new BadRequest('No live price');
-			storage.marks.add({ market, ts: live.lastTs, price: live.price, direction });
+			storage.marks.add({ market, ts: Math.max(live.lastTs, Date.now()), price: live.price, direction });
 			return listMarks(storage, market);
 		},
 

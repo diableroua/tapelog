@@ -50,6 +50,13 @@ it('lets in only its own pages', () => {
 	expect(check('POST', '127.0.0.1:1')).toBe(false);
 	expect(check('GET', 'evil.com')).toBe(false);
 	expect(check('GET', '127.0.0.1:1', 'http://evil.com')).toBe(false);
+	const crossSite = (mode: string) =>
+		isAllowed({
+			method: 'GET',
+			headers: { host: '127.0.0.1:1', 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': mode },
+		});
+	expect(crossSite('no-cors')).toBe(false);
+	expect(crossSite('navigate')).toBe(true);
 });
 
 it('answers requests and explains bad ones', async () => {
@@ -75,6 +82,11 @@ it('answers requests and explains bad ones', async () => {
 	expect((await call('GET', '/api/status', { origin: 'http://evil.com' })).code).toBe(403);
 });
 
+it('survives an address that cannot be parsed', async () => {
+	expect((await call('GET', '//')).code).toBe(400);
+	expect((await call('GET', '/api/status')).code).toBe(200);
+});
+
 it('adds and stops tickers', async () => {
 	expect(JSON.parse((await call('GET', '/api/tickers?type=spot')).body)).toEqual([ticker]);
 	expect(JSON.parse((await call('POST', '/api/markets?type=usdm&symbol=ETHUSDT', own)).body)).toEqual(eth);
@@ -88,7 +100,10 @@ it('adds and stops tickers', async () => {
 
 it('adds and deletes marks', async () => {
 	const added = JSON.parse((await call('POST', '/api/marks?market=0&direction=1', own)).body);
-	expect(added).toMatchObject([{ market: 0, ts: 5000, price: 100, direction: 1, moves: [null, null, null] }]);
+	expect(added[0].ts).toBeGreaterThan(Date.now() - 5000); // not the last trade at 5000
+	expect(added).toMatchObject([
+		{ market: 0, ts: expect.any(Number), price: 100, direction: 1, moves: [null, null, null] },
+	]);
 	expect((await call('DELETE', `/api/marks?market=0&id=${added[0].id}`, own)).body).toBe('[]');
 });
 

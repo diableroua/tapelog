@@ -1,28 +1,54 @@
 import type { RankEntry, Storage } from '../storage/index.ts';
-import { MarketRanker, RANK_WINDOW_MS, toRankFields } from './MarketRanker.ts';
+import { MarketRanker, RANK_WINDOW_MS, coveredFrom } from './MarketRanker.ts';
+
+/** Takes about 0.1 s. */
+const BATCH = 10_000;
 
 const keyOf = ({ knownTs, side }: Pick<RankEntry, 'knownTs' | 'side'>) => `${knownTs}:${side}`;
 
 /**
- * Ranks series of the last segment that were stored without ranks, in time order.
- * Returns a ranker that can continue with live series.
+ * Ranks series that were stored without ranks, in time order. Pauses after every batch to let live trades in.
+ * The ranker it returns continues with live series: everything stored before the last step is included.
  */
-export function rankPending(storage: Storage, market: number): MarketRanker {
-	const segment = storage.segments.list(market).at(-1);
-	if (!segment) throw new Error('Nothing to rank');
-	const firstTs = storage.ranks.firstUnrankedTs(market) ?? segment.toTs + 1;
-	const ranker = new MarketRanker(segment.fromTs, storage.ranks.range(market, firstTs - RANK_WINDOW_MS, firstTs));
-	storage.transaction(() => {
-		const rows = new Map(storage.series.since(market, firstTs).map((row) => [keyOf(row), row]));
-		for (const entry of storage.ranks.range(market, firstTs)) {
-			const ranks = ranker.rank(entry);
-			storage.ranks.saveClass(market, entry);
-			const row = rows.get(keyOf(entry));
-			if (!row) continue;
-			const fields = toRankFields(ranks, row.effectBps);
-			if (fields) storage.series.saveRanks(row, fields);
-			else storage.series.delete(row);
+export function* rankPending(storage: Storage, market: number): Generator<void, MarketRanker> {
+	const segments = storage.segments.list(market);
+	if (!segments.length) throw new Error('Nothing to rank');
+	let fromTs = storage.ranks.firstUnrankedTs(market) ?? segments.at(-1)!.toTs + 1;
+	// Every segment after a hole has its own warm-up.
+	let index = Math.max(
+		0,
+		segments.findLastIndex((segment) => segment.fromTs <= fromTs),
+	);
+	const startRanker = () =>
+		new MarketRanker(
+			coveredFrom(storage, market, segments[index]!),
+			storage.ranks.range(market, fromTs - RANK_WINDOW_MS, fromTs),
+		);
+	let ranker = startRanker();
+	for (;;) {
+		const entries = storage.ranks.next(market, fromTs, BATCH);
+		// Both sides can have a series known at the same moment, so the last moment goes to the next batch.
+		const batchEnd = entries.length < BATCH ? Number.MAX_SAFE_INTEGER : entries.at(-1)!.knownTs;
+		const segmentEnd = segments[index + 1]?.fromTs ?? Number.MAX_SAFE_INTEGER;
+		const toTs = Math.min(batchEnd, segmentEnd);
+		storage.transaction(() => {
+			const rows = new Map(storage.series.between(market, fromTs, toTs).map((row) => [keyOf(row), row]));
+			for (const entry of entries) {
+				if (entry.knownTs >= toTs) break;
+				const row = rows.get(keyOf(entry));
+				const fields = ranker.rank(entry, row?.effectBps ?? 0);
+				storage.ranks.saveClass(market, entry);
+				if (!row) continue;
+				if (fields) storage.series.saveRanks(row, fields);
+				else storage.series.delete(row);
+			}
+		});
+		if (toTs === Number.MAX_SAFE_INTEGER) return ranker;
+		fromTs = toTs;
+		if (toTs === segmentEnd) {
+			index++;
+			ranker = startRanker();
 		}
-	});
-	return ranker;
+		yield;
+	}
 }

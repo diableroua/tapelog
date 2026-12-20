@@ -7,7 +7,7 @@ Takes trades, stores results in SQLite, answers the interface. Path of a trade: 
 - Creating and connecting everything: `src/main.ts`, the only file that names an exchange
 - Starting and stopping tickers: `feed/Recorder.ts`
 - Live trades, retries, the order of loading and ranking: `feed/Feed.ts`
-- Finding and filling holes: `feed/findHole.ts`, `feed/HistoryLoader.ts`
+- Finding and filling holes: `feed/findHole.ts`, `feed/HistoryLoader.ts`, `feed/HoleWriter.ts`
 - Trades into rows: `feed/Ingest.ts`. Percentiles and labels: `feed/MarketRanker.ts`, `feed/rankPending.ts`
 - Retention and reversal: `feed/settle.ts`
 - Tables: `storage/migrations.ts` and one class per table group next to it
@@ -26,7 +26,11 @@ Takes trades, stores results in SQLite, answers the interface. Path of a trade: 
 - A segment means "every trade in this time is processed". Its trades are never added again: volumes would double.
 - `fromTs` of a segment can be earlier than its first trade, when it is known that nothing was traded before.
 - A ticker's id and base step never change: stored levels are counted in them.
-- Steps marked as synchronous in `feed/Feed.ts` must stay so: a live trade in between would be lost or counted twice.
+- In `feed/Feed.ts` nothing may wait between the last step of ranking and the switch to the new ranker: live series in between would stay without ranks.
+- After a failed save an `Ingest` has lost its unsaved trades: drop it, so that they become a hole. `Feed` does this in `#save`.
+- History is stored after the live trades that follow it, so the bar of the shared second is joined in a special way (`Join`).
+- A hole before any ranked series is never filled later (`feed/findHole.ts`), so nothing after a hole may be ranked while it can still be filled. Ranks after it are final, small series after it are not stored, and old rank entries are deleted, so a late fill would give wrong labels.
+- `settle` must start from where it stopped, not from now: a quiet ticker can be silent for longer than its lookback.
 - The database can be in use by the user's running terminal. Test with `TAPELOG_PORT` and `TAPELOG_DB` on a separate port and file, and stop only what you started.
 - `pnpm start` rebuilds the interface files that a running terminal serves.
 

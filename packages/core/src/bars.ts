@@ -1,4 +1,5 @@
-import { ReactionTracker, VisitDetector, levelOf, type Reaction, type Visit } from './levels.ts';
+import { DEFAULTS } from './labels.ts';
+import { MAX_LAG_MS, ReactionTracker, VisitDetector, levelOf, type Reaction, type Visit } from './levels.ts';
 import { toBps, type Series, type Tick, type Trade } from './series.ts';
 import { MINUTE, SECOND } from './time.ts';
 
@@ -45,8 +46,6 @@ export class Aggregator {
 }
 
 export const RETENTION_SEC = [10, 60, 300] as const;
-const REVERT_MS = 60_000;
-const MAX_LAG_MS = 10_000;
 
 export type Aftermath = {
 	/** Move from the price before the series after 10 s, 1 min and 5 min, null if not known. */
@@ -68,12 +67,12 @@ export function aftermath(
 		const bar = bars.findLast((b) => b.ts + SECOND <= at);
 		return bar && at - bar.ts <= MAX_LAG_MS ? toBps(priceBefore, bar.close, side) : null;
 	});
-	const half = (priceBefore + lastPrice) / 2;
+	const limit = lastPrice - (lastPrice - priceBefore) * DEFAULTS.revertShare;
 	const reverted = bars.find(
 		(b) =>
 			b.ts >= knownTs &&
-			b.ts + SECOND <= Math.min(knownTs + REVERT_MS, now) &&
-			(side === 1 ? b.low <= half : b.high >= half),
+			b.ts + SECOND <= Math.min(knownTs + DEFAULTS.revertMs, now) &&
+			(side === 1 ? b.low <= limit : b.high >= limit),
 	);
 	return { retention, revertedTs: (lastPrice - priceBefore) * side > 0 && reverted ? reverted.ts + SECOND : null };
 }
@@ -88,19 +87,24 @@ function* ticks(bars: Iterable<Bar>): Generator<Tick> {
 	}
 }
 
-/** All visits and the finished reactions among them. */
-export function levelHistory(bars: Iterable<Bar>, step: number, xBps: number, horizonMs: number) {
-	const detector = new VisitDetector(step);
-	const tracker = new ReactionTracker<Visit>(xBps, horizonMs);
+/**
+ * All visits and the finished reactions among them. Each part is a stretch of time without missing data:
+ * what price did between the parts is unknown, so nothing is carried over.
+ */
+export function levelHistory(parts: Iterable<Bar>[], step: number, xBps: number, horizonMs: number) {
 	const visits: Visit[] = [];
 	const reactions = new Map<Visit, Reaction<Visit>>();
-	for (const tick of ticks(bars)) {
-		const visit = detector.push(tick);
-		if (visit) {
-			visits.push(visit);
-			tracker.add(visit);
+	for (const bars of parts) {
+		const detector = new VisitDetector(step);
+		const tracker = new ReactionTracker<Visit>(xBps, horizonMs);
+		for (const tick of ticks(bars)) {
+			const visit = detector.push(tick);
+			if (visit) {
+				visits.push(visit);
+				tracker.add(visit);
+			}
+			for (const reaction of tracker.push(tick)) reactions.set(reaction.visit, reaction);
 		}
-		for (const reaction of tracker.push(tick)) reactions.set(reaction.visit, reaction);
 	}
 	return { visits, reactions };
 }

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
+import { lockDatabase } from './lockDatabase.ts';
 import { openStorage } from './Storage.ts';
 
 function withFile(test: (path: string) => void) {
@@ -58,4 +59,43 @@ it('saves a batch completely or not at all', () => {
 	expect(storage.bars.range(0, 0, 10)).toEqual([]);
 	expect(storage.segments.list(0)).toEqual([]);
 	storage.close();
+});
+
+it('lets only one process use a database', () =>
+	withFile((path) => {
+		const unlock = lockDatabase(path);
+		expect(() => lockDatabase(path)).toThrow('already using');
+		unlock();
+		lockDatabase(path)();
+	}));
+
+it('finds series exactly on the edge of a level', () => {
+	const storage = openStorage(':memory:');
+	const base = { market: 0, side: 1 as const, startTs: 0, priceBefore: 1, usd: 5, trades: 1, effectBps: 0 };
+	const unknown = {
+		sizeRank: null,
+		efficiency: null,
+		label: null,
+		ret10: null,
+		ret60: null,
+		ret300: null,
+		revertedTs: null,
+	};
+	const prices = [1.14, 1.15, 1.16]; // 115 * 0.01 is a little more than 1.15
+	storage.series.add(prices.map((lastPrice, i) => ({ ...base, ...unknown, knownTs: i, lastPrice })));
+	for (const { level } of storage.series.largestByLevel(0, 0, 10, 0.01)) {
+		expect(storage.series.largestAt(0, 0, 10, 0.01, level).map((row) => row.lastPrice)).toEqual([level / 100]);
+	}
+	storage.close();
+});
+
+it('reads series known at the same moment in the order in which they are ranked live', () => {
+	const { ranks } = openStorage(':memory:');
+	const entry = { knownTs: 1, size: 1, effect: 1, sizeClass: null };
+	ranks.add(0, [
+		{ ...entry, side: 1 },
+		{ ...entry, side: -1 },
+	]);
+	expect(ranks.range(0, 0).map((row) => row.side)).toEqual([1, -1]);
+	expect(ranks.next(0, 0, 10).map((row) => row.side)).toEqual([1, -1]);
 });

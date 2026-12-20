@@ -4,7 +4,7 @@ import { BinanceExchange } from '@tapelog/exchanges';
 import { Recorder } from './feed/index.ts';
 import { LevelReader } from './levels/index.ts';
 import { startServer } from './server/index.ts';
-import { openStorage } from './storage/index.ts';
+import { lockDatabase, openStorage } from './storage/index.ts';
 
 const PORT = Number(process.env.TAPELOG_PORT ?? 8377);
 const DB = process.env.TAPELOG_DB ?? 'data/tapelog.db';
@@ -12,6 +12,7 @@ const DEV_ORIGINS = ['http://127.0.0.1:5173', 'http://localhost:5173'];
 const FLUSH_MS = 500;
 
 mkdirSync('data', { recursive: true });
+const unlock = lockDatabase(DB);
 const storage = openStorage(DB);
 const levels = new LevelReader(DB);
 const recorder = new Recorder({
@@ -40,6 +41,7 @@ const stop = () => {
 	clearInterval(timer);
 	recorder.close();
 	server.close();
+	unlock();
 	process.exit(0);
 };
 process.on('SIGINT', stop);

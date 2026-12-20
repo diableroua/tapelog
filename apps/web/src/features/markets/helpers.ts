@@ -3,17 +3,24 @@ import { usd } from '../../lib';
 
 const MAX_OPTIONS = 50;
 
-/** Tickers containing the text: recorded ones first, then those starting with it, then by volume. */
-export function findTickers(tickers: Ticker[], recorded: string[], text: string) {
+/**
+ * Tickers containing the text: recorded ones first, then those starting with it, then by volume.
+ * Recorded ones are offered even when the exchange does not list them or does not answer.
+ */
+export function findTickers(tickers: Pick<Ticker, 'symbol' | 'volumeUsd'>[], recorded: string[], text: string) {
 	const query = text.trim().toUpperCase();
-	const rank = ({ symbol }: Ticker) => (recorded.includes(symbol) ? 0 : symbol.startsWith(query) ? 1 : 2);
-	return tickers
+	const listed = new Set(tickers.map(({ symbol }) => symbol));
+	const unlisted = recorded.filter((symbol) => !listed.has(symbol)).map((symbol) => ({ symbol, volumeUsd: null }));
+	const rank = (symbol: string) => (recorded.includes(symbol) ? 0 : symbol.startsWith(query) ? 1 : 2);
+	return [...tickers, ...unlisted]
 		.filter(({ symbol }) => symbol.includes(query))
-		.sort((a, b) => rank(a) - rank(b) || b.volumeUsd - a.volumeUsd)
+		.sort((a, b) => rank(a.symbol) - rank(b.symbol) || (b.volumeUsd ?? 0) - (a.volumeUsd ?? 0))
 		.slice(0, MAX_OPTIONS)
 		.map(({ symbol, volumeUsd }) => ({
 			value: symbol,
-			note: `${recorded.includes(symbol) ? 'recording · ' : ''}${usd(volumeUsd)} / 24h`,
+			note: [recorded.includes(symbol) && 'recording', volumeUsd !== null && `${usd(volumeUsd)} / 24h`]
+				.filter(Boolean)
+				.join(' · '),
 		}));
 }
 

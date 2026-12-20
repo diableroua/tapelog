@@ -1,5 +1,8 @@
 import type { ServerResponse } from 'node:http';
 
+/** A page that stopped reading is dropped. It reconnects by itself when it wakes up. */
+const MAX_BUFFER = 8 * 1024 * 1024;
+
 /** Sends the same updates to every open page. */
 export class EventStream<T> {
 	#clients = new Set<ServerResponse>();
@@ -14,7 +17,10 @@ export class EventStream<T> {
 	send(update: T) {
 		if (!this.#clients.size) return;
 		const message = `data: ${JSON.stringify(update)}\n\n`;
-		for (const client of this.#clients) client.write(message);
+		for (const client of this.#clients) {
+			if (client.writableLength > MAX_BUFFER) client.destroy();
+			else client.write(message);
+		}
 	}
 
 	close() {

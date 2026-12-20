@@ -4,6 +4,8 @@ import type { Database } from './Database.ts';
 const FIELDS = `market, knownTs, side, startTs, priceBefore, lastPrice, usd, trades, effectBps,
   sizeRank, efficiency, label, ret10, ret60, ret300, revertedTs`;
 const BY_KEY = 'WHERE market = ? AND knownTs = ? AND side = ?';
+/** Same rule as levelOf in core. */
+const LEVEL = 'CAST(lastPrice / ? + 1e-9 AS INTEGER)';
 const MAX_AT_LEVEL = 100;
 
 type Key = Pick<SeriesRow, 'market' | 'knownTs' | 'side'>;
@@ -49,30 +51,38 @@ export class SeriesStore {
 	}
 
 	/** Oldest first. */
-	since(market: number, fromTs: number): SeriesRow[] {
+	between(market: number, fromTs: number, toTs: number): SeriesRow[] {
 		return this.#db.all(
-			`SELECT ${FIELDS} FROM series WHERE market = ? AND knownTs >= ? ORDER BY knownTs`,
-			market,
-			fromTs,
+			`SELECT ${FIELDS} FROM series WHERE market = ? AND knownTs >= ? AND knownTs < ? ORDER BY knownTs`,
+			...[market, fromTs, toTs],
 		);
+	}
+
+	since(market: number, fromTs: number): SeriesRow[] {
+		return this.between(market, fromTs, Number.MAX_SAFE_INTEGER);
 	}
 
 	/** The largest series of every level. SQLite takes the other columns from the row with max(usd). */
 	largestByLevel(market: number, fromTs: number, toTs: number, step: number): LargestSeries[] {
 		return this.#db.all(
-			`SELECT CAST(lastPrice / ? + 1e-9 AS INTEGER) AS level, max(usd) AS usd, side, label
+			`SELECT ${LEVEL} AS level, max(usd) AS usd, side, label
        FROM series WHERE market = ? AND knownTs >= ? AND knownTs < ? GROUP BY 1`,
 			...[step, market, fromTs, toTs],
 		);
 	}
 
-	/** The largest series that ended at prices from low to high. */
-	largestBetween(market: number, fromTs: number, toTs: number, low: number, high: number): SeriesRow[] {
+	/** The largest series that ended at a level. */
+	largestAt(market: number, fromTs: number, toTs: number, step: number, level: number): SeriesRow[] {
 		return this.#db.all(
 			`SELECT ${FIELDS} FROM series WHERE market = ? AND knownTs >= ? AND knownTs < ?
-       AND lastPrice >= ? AND lastPrice <= ? ORDER BY usd DESC LIMIT ${MAX_AT_LEVEL}`,
-			...[market, fromTs, toTs, low, high],
+       AND ${LEVEL} = ? ORDER BY usd DESC LIMIT ${MAX_AT_LEVEL}`,
+			...[market, fromTs, toTs, step, level],
 		);
+	}
+
+	firstUnsettledTs(market: number): number | null {
+		const sql = 'SELECT min(knownTs) AS ts FROM series WHERE market = ? AND settled = 0';
+		return this.#db.get<{ ts: number | null }>(sql, market)?.ts ?? null;
 	}
 
 	unsettled(market: number, fromTs: number, toTs: number): SeriesRow[] {
@@ -92,6 +102,14 @@ export class SeriesStore {
 				);
 			}
 		});
+	}
+
+	/** Makes series count as not final, so that they are settled again. */
+	unsettle(market: number, fromTs: number, toTs: number) {
+		this.#db.run(
+			'UPDATE series SET settled = 0 WHERE market = ? AND knownTs >= ? AND knownTs <= ?',
+			...[market, fromTs, toTs],
+		);
 	}
 
 	/** A label decides whether a reversal is recorded, so the series is settled again. */
