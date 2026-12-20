@@ -1,33 +1,7 @@
-/** Aggressor side: 1 buy, -1 sell. */
-export type Side = 1 | -1;
-
-export type Trade = {
-	/** Unique within a market. Its form depends on the exchange. */
-	id: number | string;
-	ts: number;
-	price: number;
-	qty: number;
-	side: Side;
-};
-
-/** A price at a moment: a trade or a point of a bar. */
-export type Tick = Pick<Trade, 'ts' | 'price'>;
-
-export type Series = {
-	side: Side;
-	startTs: number;
-	lastTs: number;
-	knownTs: number;
-	priceBefore: number;
-	lastPrice: number;
-	usd: number;
-	trades: number;
-	effectBps: number;
-};
+import { toBps } from './toBps.ts';
+import type { Series, Trade } from './types.ts';
 
 type Open = Omit<Series, 'knownTs' | 'effectBps'>;
-
-export const toBps = (from: number, to: number, side: Side) => (to / from - 1) * 10_000 * side;
 
 /** Builds series for one ticker on one exchange. */
 export class SeriesBuilder {

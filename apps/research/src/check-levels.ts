@@ -1,22 +1,13 @@
 // Tests level history as a predictor: pnpm check-levels BTCUSDT [--to D] [--holdout]
 import { mkdir, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import {
-	Labeler,
-	LevelCounter,
-	LevelVolume,
-	ReactionTracker,
-	VisitDetector,
-	blockBootstrap,
-	dropOverlaps,
-	mean,
-	type Reaction,
-	type Visit,
-	DAY,
-	levelOf,
-	isoDay,
-} from '@tapelog/core';
+import { DAY, ReactionTracker, VisitDetector, isoDay, levelOf, type Reaction, type Visit } from '@tapelog/core';
+import { Labeler } from './labels/Labeler.ts';
+import { LevelCounter } from './levels/LevelCounter.ts';
+import { LevelVolume } from './levels/LevelVolume.ts';
+import { dropOverlaps } from './outcomes/dropOverlaps.ts';
 import { FEE_BPS, fixed, groupBy, replay } from './replay.ts';
+import { blockBootstrap, mean } from './stats/stats.ts';
 
 const STEPS: Record<string, number> = { BTCUSDT: 50, ETHUSDT: 2 };
 const X_BPS = [20, 40];

@@ -1,6 +1,7 @@
 import { deflateRawSync } from 'node:zlib';
 import { expect, it } from 'vitest';
-import { parseAggTrades, unzipSingle } from './archive.ts';
+import { parseAggTrades } from './parseAggTrades.ts';
+import { unzipSingle } from './unzipSingle.ts';
 
 const HEADER = 'agg_trade_id,price,quantity,first_trade_id,last_trade_id,transact_time,is_buyer_maker\n';
 // The first row comes from the 2026-12-18 archive.

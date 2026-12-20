@@ -1,4 +1,4 @@
-import { toBps, type Side, type Trade } from './series.ts';
+import { MAX_LAG_MS, toBps, type Side, type Trade } from '@tapelog/core';
 
 export type Outcome<T> = {
 	event: T;
@@ -21,7 +21,7 @@ export class OutcomeTracker<T extends Signal> {
 	#delayMs: number;
 	#maxLagMs: number;
 
-	constructor(delayMs: number, horizonsMs: number[], maxLagMs = 10_000) {
+	constructor(delayMs: number, horizonsMs: number[], maxLagMs = MAX_LAG_MS) {
 		this.#delayMs = delayMs;
 		this.#entries = horizonsMs.map((horizonMs) => ({ horizonMs, queue: [] }));
 		this.#maxLagMs = maxLagMs;
@@ -57,14 +57,4 @@ export class OutcomeTracker<T extends Signal> {
 		}
 		return done;
 	}
-}
-
-/** Keeps the first case of each group overlapping in time. */
-export function dropOverlaps<T extends { entryTs: number; exitTs: number }>(sorted: T[]): T[] {
-	let busyUntil = -Infinity;
-	return sorted.filter((o) => {
-		if (o.entryTs < busyUntil) return false;
-		busyUntil = o.exitTs;
-		return true;
-	});
 }

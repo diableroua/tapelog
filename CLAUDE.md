@@ -8,7 +8,7 @@ A local trade-tape terminal: market orders, their size and price effect, and the
 
 ## Structure
 
-- `packages/core/` (guide): all calculations, pure TypeScript
+- `packages/core/` (guide): calculations of the terminal, pure TypeScript, also used by research
 - `packages/contracts/`: markets and API types shared by the service and the interface
 - `packages/exchanges/` (guide): the `Exchange` interface and one folder per exchange that implements it
 - `apps/service/` (guide): feeds, SQLite, local API

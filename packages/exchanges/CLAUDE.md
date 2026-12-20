@@ -9,7 +9,7 @@ Everything that differs between exchanges: addresses, limits, formats, units of 
 - Binance addresses, limits and REST depth by market type: `binance/endpoints.ts`
 - Which tickers are offered: `binance/tickers.ts`
 - Choice between archive and REST, check for missing trades: `binance/loadHole.ts`
-- Formats: `binance/rest.ts` (also used for the stream), `binance/archive.ts`
+- Formats: `binance/rest.ts` (also used for the stream), `binance/archive/`
 
 ## Rules
 

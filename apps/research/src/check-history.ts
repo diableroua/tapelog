@@ -1,21 +1,12 @@
 // Tests labels on history: pnpm check-history BTCUSDT [--from D] [--to D] [--split D] [--slippage BPS] [--holdout]
 import { mkdir, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import {
-	Labeler,
-	OutcomeTracker,
-	blockBootstrap,
-	dropOverlaps,
-	mean,
-	median,
-	type Label,
-	type LabelEvent,
-	type Outcome,
-	type Side,
-	DAY,
-	isoDay,
-} from '@tapelog/core';
+import { DAY, isoDay, type Side } from '@tapelog/core';
+import { Labeler, type Label, type LabelEvent } from './labels/Labeler.ts';
+import { OutcomeTracker, type Outcome } from './outcomes/OutcomeTracker.ts';
+import { dropOverlaps } from './outcomes/dropOverlaps.ts';
 import { FEE_BPS, fixed as f, groupBy, replay } from './replay.ts';
+import { blockBootstrap, mean, median } from './stats/stats.ts';
 
 const HORIZONS = [5, 15, 60].map((min) => min * 60_000);
 /** Trade direction relative to the series side, see docs/hypotheses.md. */

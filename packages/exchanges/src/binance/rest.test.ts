@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { parseAggTrades } from './archive.ts';
+import { parseAggTrades } from './archive/parseAggTrades.ts';
 import { parseTrade } from './rest.ts';
 
 it('reads the same spot trade from REST and the archive', () => {

@@ -1,7 +1,7 @@
 import type { Instrument, MarketType } from '@tapelog/contracts';
 import type { Exchange, Hole, StreamHandlers } from '../types.ts';
 import { openSocket } from '../openSocket.ts';
-import { readArchiveDay } from './archive.ts';
+import { readArchiveDay } from './archive/readArchiveDay.ts';
 import { ENDPOINTS } from './endpoints.ts';
 import { loadHole } from './loadHole.ts';
 import { BinanceRest, parseTrade, type RawTrade } from './rest.ts';
