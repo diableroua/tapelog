@@ -1,6 +1,8 @@
 {
-  "name": "@tapelog/service",
-  "private": true,
-  "type": "module",
-  "dependencies": { "@tapelog/core": "workspace:*" }
+	"name": "@tapelog/service",
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"@tapelog/core": "workspace:*"
+	}
 }

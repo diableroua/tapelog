@@ -1,0 +1,15 @@
+.volume {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 130px;
+}
+.bar {
+	height: 9px;
+	min-width: 1px;
+	background: var(--down);
+}
+.buys {
+	height: 100%;
+	background: var(--up);
+}

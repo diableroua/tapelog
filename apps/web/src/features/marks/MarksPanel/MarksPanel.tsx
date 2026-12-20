@@ -1,0 +1,49 @@
+import { Panel } from '../../../components';
+import { HORIZONS } from '../constants';
+import { MarkRow } from '../MarkRow';
+import { MarksSummary } from '../MarksSummary';
+import { useMarkKeys } from '../useMarkKeys';
+import { useMarks } from '../useMarks';
+
+/** Records what the user expects and shows what happened. */
+export function MarksPanel({ market }: { market: number }) {
+	const { marks, error, add, remove } = useMarks(market);
+	useMarkKeys(add);
+	return (
+		<Panel
+			title={
+				<>
+					Marks
+					<button class="up" onClick={() => add(1)}>
+						Expect up (U)
+					</button>
+					<button class="down" onClick={() => add(-1)}>
+						Expect down (D)
+					</button>
+				</>
+			}
+			empty={!marks.length && 'Press U or D when you expect a move. The result appears here.'}
+			error={error}
+		>
+			<table>
+				<thead>
+					<tr>
+						<th>Time</th>
+						<th>Expect</th>
+						<th>Price</th>
+						{HORIZONS.map((horizon) => (
+							<th key={horizon}>{horizon}</th>
+						))}
+						<th />
+					</tr>
+					<MarksSummary marks={marks} />
+				</thead>
+				<tbody>
+					{marks.map((mark) => (
+						<MarkRow key={mark.id} mark={mark} onRemove={remove} />
+					))}
+				</tbody>
+			</table>
+		</Panel>
+	);
+}

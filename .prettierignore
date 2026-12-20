@@ -1,0 +1,5 @@
+# Tables and wrapping in documents are kept as written.
+*.md
+pnpm-lock.yaml
+dist/
+data/

@@ -1,3 +1,4 @@
+export * from './bars.ts';
 export * from './labels.ts';
 export * from './levels.ts';
 export * from './outcome.ts';

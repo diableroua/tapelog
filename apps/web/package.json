@@ -1,0 +1,5 @@
+{
+	"name": "@tapelog/web",
+	"private": true,
+	"type": "module"
+}

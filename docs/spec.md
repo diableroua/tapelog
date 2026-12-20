@@ -5,6 +5,7 @@
 ## Goal
 
 Quickly see which market orders move the price, which get absorbed, and what happened at these prices before.
+The terminal shows facts about aggression and its result, not signals. Later it becomes a platform for testing statistical algorithms and strategies.
 Labels describe the past. A label is called a signal only after it passes a test on history.
 
 **Out of scope:** charts, indicators, order book and limit orders, server database, accounts.
@@ -36,6 +37,9 @@ Only for series at or above the 99th size percentile.
 
 Other participants also move the price after a series, so we say "what happened after", not "what the order caused".
 
+In the terminal, retention and reversal come from 1-second bars, so they are accurate to one second.
+The tape shows series at or above the 90th size percentile. Level volume includes every trade.
+
 ### Levels
 
 - **Level:** a price bucket. The base step is about 0.02% of price, rounded to a convenient number (BTC: $10). The interface can use a larger step.
@@ -50,10 +54,12 @@ Level history is descriptive: on two months of data it did not predict the next 
 
 One column per exchange: levels on top, tape below. A summary column on the left. Price scale, scrolling and highlighting are shared.
 
-- **Filters:** ticker, period (1h, 4h, 24h, 7d, custom), price step, minimum size, reaction horizon.
+- **Filters:** ticker, period (1h, 4h, 24h, 7d, custom), price step, range around the current price, minimum size, reaction size and horizon.
+- The tape stands still while the pointer is over it and shows how many new rows are waiting.
 - **Tape row:** time, side, size, effect, efficiency, retention, label. Retention fills in as it becomes known.
 - **Level row:** price, buys, sells, delta, trade count, visits, held/broken, largest series, last visit, comparison of the two halves of the period. Click to list large series and visits.
 - **Summary:** levels of all exchanges aligned by the median price difference over the period. Shows how many exchanges confirm a level.
+- **Marks:** the U and D keys record that the user expects a move up or down. The terminal shows the move after 5, 15 and 60 min, entering 1 s later, and the mean after fees. This measures whether the user's own reading has an edge.
 - Data gaps and the state of every connection are visible.
 - The layout is stored as configuration.
 
@@ -68,7 +74,9 @@ exchanges → connectors → core → SQLite → local API → web
 - Only the service connects to exchanges. It listens only on `127.0.0.1` and checks `Origin`.
 - Storage sits behind an interface so that a server can be added later.
 - **Stored:** 1-second OHLC bars, a "minute × base step" summary, large series with labels, gap intervals. Raw trades are not stored in the database; daily archives can be downloaded again.
-- **Loading a period:** closed days from the archive, the rest through REST, then the live stream. No duplicates or holes at the joins.
+- **Loading:** the live stream starts at once. Behind it, the last 8 days load from daily archives and the rest of today through REST (up to about 25 min per ticker late in the UTC day). Until that ends, live series have no efficiency or label.
+- **Gaps:** trade ids show every gap. After a disconnect or restart the missing trades load the same way. Volume at the joins is exact; one series at a join can be cut or lost.
+- Updates reach the interface through server-sent events. Level queries run in a worker thread.
 - Choose Electron or Tauri packaging before stage 5.
 
 ## Testing on history
@@ -84,7 +92,7 @@ exchanges → connectors → core → SQLite → local API → web
 
 1. **Test the idea (done).** Binance BTCUSDT and ETHUSDT archive for 3 months → series → labels → command-line result.
    Done when: a hand-checked example matches the calculation, and conclusions for pushed, absorbed and reverted are recorded at 5, 15 and 60 min.
-2. **Binance terminal.** Service, tape, level table.
+2. **Binance terminal (built, waiting for the full-day check).** Service, tape, level table, marks.
    Done when: a full day has no unexplained gaps; the same stream gives identical results in a batch and trade by trade.
 3. **More exchanges.** OKX, columns and summary, then Bybit and Hyperliquid.
 4. **Convenience.** Any ticker, draggable windows, alerts.

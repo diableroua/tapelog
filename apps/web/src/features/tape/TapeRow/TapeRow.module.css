@@ -1,0 +1,22 @@
+.large {
+	background: #1a2027;
+}
+.size {
+	font-weight: 600;
+}
+.large .size {
+	color: #fff;
+}
+td.labels {
+	text-align: left;
+	min-width: 112px;
+}
+.labels span {
+	margin-right: 6px;
+}
+.pushed {
+	color: var(--accent);
+}
+.absorbed {
+	color: var(--warn);
+}

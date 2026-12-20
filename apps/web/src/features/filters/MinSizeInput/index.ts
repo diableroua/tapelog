@@ -1,0 +1,1 @@
+export { MinSizeInput } from './MinSizeInput';

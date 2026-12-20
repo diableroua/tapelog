@@ -33,7 +33,7 @@ Archive paths:
 
 ## Quirks
 
-- **Binance:** `m = true` means the aggressor sold. aggTrade merges trades by price and side over 100 ms (per the docs). Archive time is in ms. The archive had no missing ids for BTC and ETH from 2026-09-20 to 2026-11-21.
+- **Binance:** `m = true` means the aggressor sold. aggTrade merges trades by price and side over 100 ms (per the docs). Archive time is in ms. Trade ids are consecutive in the stream, REST and archive, so a jump means a gap. Minute volumes can differ from candles in neighbouring minutes because a merged trade can span the boundary; totals match. The archive had no missing ids for BTC and ETH from 2026-09-20 to 2026-11-21.
 - **OKX:** `sz` is in contracts, `ctVal = 0.01` for BTC. `side` is the taker side (per the docs).
 - **Bybit:** every execution is separate, `S` is the taker side (per the docs). Has `BT` (block trade) and `RPI` flags.
 - **Hyperliquid:** `side` is `B` or `A`. Whether it is the aggressor side still needs checking.

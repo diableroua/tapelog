@@ -1,0 +1,9 @@
+.ticker {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+}
+.ticker strong {
+	font-size: 18px;
+	min-width: 76px;
+}

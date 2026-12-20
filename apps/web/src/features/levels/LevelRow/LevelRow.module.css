@@ -1,0 +1,15 @@
+.row {
+	cursor: pointer;
+}
+.row.current {
+	background: #20303f;
+}
+.row.selected {
+	box-shadow: inset 2px 0 var(--accent);
+}
+.price {
+	font-weight: 600;
+}
+.volume {
+	width: 32%;
+}

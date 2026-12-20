@@ -14,7 +14,9 @@ A local trade-tape terminal: market orders, their size and price effect, and the
 
 ## Commands
 
-- `pnpm test`, `pnpm typecheck`
+- `pnpm start`: build the interface and run the terminal at http://127.0.0.1:8377
+- Interface development: `TAPELOG_DEV=1 node apps/service/src/main.ts` and `pnpm exec vite apps/web`
+- `pnpm test`, `pnpm check` (formatting and types), `pnpm format`
 - `pnpm check-history BTCUSDT`, `pnpm check-levels BTCUSDT`: test labels and levels on history. Do not add `--holdout` unless the user asks.
 
 ## Rules
@@ -28,7 +30,17 @@ A local trade-tape terminal: market orders, their size and price effect, and the
 - Change metric parameters in `docs/spec.md` and code together.
 - Trading code is separate from analytics. Exchange keys never reach the repository, logs, browser or SQLite.
 
+## Interface structure (`apps/web/src`)
+
+- `components`: universal, know nothing about trading. `features`: one folder per independent part. `hooks`, `lib`, `api`: shared code. `app` puts features together.
+- Dependencies go one way: `app` → `features` → `components`, `hooks` → `lib`, `api`. A feature never imports another feature.
+- One component per `.tsx` file, in a folder of its own with `index.ts` and, when needed, `Name.module.css`.
+- `types.ts`, `constants.ts`, `helpers.ts` and hooks sit next to the components that share them. Helpers have tests.
+- Live data arrives twice a second. Subscribe with `useLive` in the component that shows it, not in `App`.
+- Text fields use `DraftInput`: a plain controlled input loses unfinished text when something redraws it.
+
 ## Style
 
+- Indent with tabs, width 4. Prettier decides the rest: run `pnpm format` after editing.
 - Minimal code and dependencies, nothing built ahead of the spec.
 - One task, one branch. Commit and push only when asked.
