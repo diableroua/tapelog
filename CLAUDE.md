@@ -8,12 +8,12 @@ A local trade-tape terminal: market orders, their size and price effect, and the
 
 ## Structure
 
-- `packages/core`: all calculations, pure TypeScript
-- `packages/contracts`: markets and API types shared by the service and the interface
-- `packages/exchanges`: the `Exchange` interface and one folder per exchange that implements it
-- `apps/service`: feeds, SQLite, local API
-- `apps/research`: tests of hypotheses on history
-- `apps/web`: interface, only displays service data
+- `packages/core/` (guide): all calculations, pure TypeScript
+- `packages/contracts/`: markets and API types shared by the service and the interface
+- `packages/exchanges/` (guide): the `Exchange` interface and one folder per exchange that implements it
+- `apps/service/` (guide): feeds, SQLite, local API
+- `apps/research/` (guide): tests of hypotheses on history
+- `apps/web/` (guide): interface, only displays service data
 
 ## Commands
 
@@ -28,30 +28,22 @@ A local trade-tape terminal: market orders, their size and price effect, and the
 - History and live data go through the same `core` code.
 - A calculation at time t never uses data after t. A label exists from the moment it became known.
 - Exchange quirks stay inside that exchange's connector.
-- Every `core` change comes with a test. Check new formulas against a hand-calculated example.
 - Show a data gap as a gap, never as zero.
 - Change metric parameters in `docs/spec.md` and code together.
 - Trading code is separate from analytics. Exchange keys never reach the repository, logs, browser or SQLite.
 
-## Service structure (`apps/service/src`)
+## Module guides
 
-- `feed`: takes live trades, fills holes, ranks. `storage`: SQLite. `levels`, `marks`: what is read for the interface. `server`: HTTP only. `main.ts` is the only place that creates and connects them, and the only one that names an exchange. `Recorder` in `feed` starts and stops a `Feed` for every ticker the user chose.
-- Other folders are imported through their `index.ts`; tests may reach inside.
-- `storage` has one class per table group. SQL stays there. Change the schema only by adding an entry to `migrations.ts`.
-- Add an interface where there are or will be several implementations, not for every class.
-- `Feed` is tested with a fake `Exchange` and an in-memory database.
+Each module marked above has its own `CLAUDE.md`: where to look for a task, what the code does not show, what to check after a change.
 
-## Interface structure (`apps/web/src`)
-
-- `components`: universal, know nothing about trading. `features`: one folder per independent part. `hooks`, `lib`, `api`: shared code. `app` puts features together.
-- Dependencies go one way: `app` → `features` → `components`, `hooks` → `lib`, `api`. A feature never imports another feature.
-- One component per `.tsx` file, in a folder of its own with `index.ts` and, when needed, `Name.module.css`.
-- `types.ts`, `constants.ts`, `helpers.ts` and hooks sit next to the components that share them. Helpers have tests.
-- Live data arrives twice a second. Subscribe with `useLive` in the component that shows it, not in `App`.
-- Text fields use `DraftInput`: a plain controlled input loses unfinished text when something redraws it.
+- Read the guide of a module before its code, then open only the files the task needs. A guide never replaces reading the code you are about to change.
+- When a guide and the code disagree, the code is right: fix the guide.
+- Update a guide in the same commit when a boundary, a rule or a location changes, not after every edit. Do not retell the code: keep a guide under 40 lines. `guides.test.ts` checks that the paths in guides exist.
 
 ## Style
 
 - Indent with tabs, width 4. Prettier decides the rest: run `pnpm format` after editing.
 - Minimal code and dependencies, nothing built ahead of the spec.
+- Add an interface where there are or will be several implementations, not for every class.
+- Everything committed is in English.
 - One task, one branch. Commit and push only when asked.

@@ -13,5 +13,5 @@
 		"erasableSyntaxOnly": true,
 		"verbatimModuleSyntax": true
 	},
-	"include": ["packages/*/src", "apps/research/src", "apps/service/src"]
+	"include": ["guides.test.ts", "packages/*/src", "apps/research/src", "apps/service/src"]
 }
