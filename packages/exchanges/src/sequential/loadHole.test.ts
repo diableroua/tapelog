@@ -17,7 +17,7 @@ function setup(published = ['1970-01-01', '1970-01-02', '1970-01-03']) {
 	const sources: Sources = {
 		readDay: async (day) => {
 			used.push(day);
-			return published.includes(day) ? all.filter((t) => isoDay(t.ts) === day) : undefined;
+			return published.includes(day) ? [all.filter((t) => isoDay(t.ts) === day)] : undefined;
 		},
 		tradesFrom: async (id) => {
 			used.push(`rest ${id}`);
@@ -61,7 +61,8 @@ describe('loadHole', () => {
 			...sources,
 			readDay: async (day: string) => {
 				if (used.length > 10) throw new Error('reads the same archive without end');
-				return [...(await sources.readDay(day))!].filter((t) => t.id !== 112);
+				const [trades] = (await sources.readDay(day)) as SequentialTrade[][];
+				return [trades!.filter((t) => t.id !== 112)];
 			},
 		};
 		const hole = { after: point(11), fromTs: 0, before: point(13) };
@@ -108,7 +109,7 @@ describe('loadHole', () => {
 		const listing = (trades: SequentialTrade[], published: string[], restDepthMs = 2 * DAY) => ({
 			...setup().sources,
 			readDay: async (day: string) =>
-				published.includes(day) ? trades.filter((t) => isoDay(t.ts) === day) : undefined,
+				published.includes(day) ? [trades.filter((t) => isoDay(t.ts) === day)] : undefined,
 			tradesFrom: async (id: number) => trades.filter((t) => t.id >= id).slice(0, 10),
 			tradesSince: async (ts: number) => trades.filter((t) => t.ts >= ts).slice(0, 10),
 			restDepthMs,
@@ -135,7 +136,7 @@ describe('loadHole', () => {
 
 	it('refuses data with missing trades', async () => {
 		const { sources } = setup();
-		const broken = { ...sources, readDay: async () => all.filter((t) => t.id !== 110) };
+		const broken = { ...sources, readDay: async () => [all.filter((t) => t.id !== 110)] };
 		await expect(load({ after: undefined, fromTs: 0, before: point(50) }, broken)).rejects.toThrow(
 			'Missing trades 110–110',
 		);
@@ -149,7 +150,7 @@ describe('loadHole', () => {
 			const { used, sources } = setup();
 			const readDay = async (day: string) => {
 				used.push(day);
-				return published.includes(day) ? all.filter((t) => isoDay(t.ts - offset) === day) : undefined;
+				return published.includes(day) ? [all.filter((t) => isoDay(t.ts - offset) === day)] : undefined;
 			};
 			return { used, sources: { ...sources, readDay } };
 		};
@@ -187,7 +188,7 @@ describe('loadHole', () => {
 		const listing = (published: string[]) => ({
 			...setup().sources,
 			readDay: async (day: string) =>
-				published.includes(day) ? listed.filter((t) => isoDay(t.ts) === day) : undefined,
+				published.includes(day) ? [listed.filter((t) => isoDay(t.ts) === day)] : undefined,
 			tradesSince: async (ts: number) => listed.filter((t) => t.ts >= ts).slice(0, 10),
 		});
 		const hole = { after: undefined, fromTs: 0, before: listed[30]! };

@@ -33,10 +33,9 @@ export interface Exchange {
 	/** Tickers that trade now, quoted in dollars or dollar stablecoins, the most traded first. */
 	listTickers(): Promise<Ticker[]>;
 	/**
-	 * Keeps a live stream open until the returned function is called. `after` is the last stored trade. A connector
-	 * whose stream starts with past trades (a subscription snapshot or a REST bridge) must not pass that trade or
-	 * the ones before it again, and may pass the first new trade as next when its list reaches back past `after`.
-	 * Connectors with consecutive ids can ignore it: the first trade is never next there.
+	 * Keeps a live stream open until the returned function is called. `after` is the last stored trade: the stream
+	 * must not pass it or the ones before it again, and passes the first new trade as next only when it is certain
+	 * that nothing was missed since `after` (consecutive ids, or a list of latest trades that reaches back past it).
 	 */
 	openStream(instrument: Instrument, handlers: StreamHandlers, after?: TradePoint): () => void;
 	/** All trades of the hole in order, in batches. Throws when any of them cannot be loaded. */

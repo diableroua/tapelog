@@ -1,5 +1,5 @@
 import type { Instrument } from '@tapelog/contracts';
-import { DAY, dayStart, type Trade } from '@tapelog/core';
+import { DAY, dayStart, isoTime, type Trade } from '@tapelog/core';
 import { HoleCursor, recentTrades, type HolePosition } from '../HoleCursor.ts';
 import { openSocket } from '../openSocket.ts';
 import { RecentIds } from '../RecentIds.ts';
@@ -15,17 +15,27 @@ const PING = '{"op":"ping"}';
 /** A stream message: the answer to subscribe or ping, or trades of a topic. */
 type Message = { op?: string; success?: boolean; ret_msg?: string; topic?: string; data?: RawStreamTrade[] };
 
-const iso = (ts: number) => new Date(ts).toISOString();
+const parse = (text: string) => JSON.parse(text) as Message;
+const isSubscribed = (text: string) => {
+	const { op, success } = parse(text);
+	return op === 'subscribe' && success === true;
+};
 
 /** The error of a hole whose part in today the latest trades do not reach. */
 const noToday = (latest: Trade[]) =>
 	new Error(
-		`Bybit has trades of today only since ${latest[0] ? iso(latest[0].ts) : 'never'}, and no archive of today yet`,
+		`Bybit has trades of today only since ${latest[0] ? isoTime(latest[0].ts) : 'never'}, and no archive of today yet`,
 	);
 
 /** True when the latest trades, oldest first, have every trade after the position. Their oldest ms may be cut. */
 const reaches = (latest: Trade[], { id, ts }: HolePosition) =>
 	id === undefined ? latest.length > 0 && latest[0]!.ts + 1 <= ts : latest.some((trade) => trade.id === id);
+
+/**
+ * True when the latest trades reach the first live trade, so that no trade between them can be missing. A list
+ * that ends in the trade's millisecond without the trade may be cut inside it, so only a later trade counts.
+ */
+const reachesLive = (latest: Trade[], { id, ts }: Trade) => latest.some((trade) => trade.id === id || trade.ts > ts);
 
 /**
  * Linear perpetuals settled in USDT. Trade ids are not ordered, and a subscription sends no past trades, so every
@@ -58,12 +68,15 @@ export class BybitExchange implements Exchange {
 
 		/** Starts the connection with the latest trades, then passes the trades held meanwhile. */
 		const bridge = async (current: number) => {
-			const latest = await this.#rest.recentTrades(symbol).catch((error: unknown) => {
+			// The list reaches back only 20-60 s, so a later answer would rarely reach the last trade: one attempt.
+			const latest = await this.#rest.recentTrades(symbol, 1).catch((error: unknown) => {
 				console.error(`Bybit ${symbol}: no latest trades for a new connection`, error);
 			});
 			if (current !== connection) return;
+			const first = held![0];
 			if (latest) recent.snapshot(latest);
-			else recent.reconnect();
+			// REST can lag behind the stream: then trades between its list and the held ones may be missing.
+			if (!latest || (first && !reachesLive(latest, first))) recent.reconnect();
 			for (const trade of held!) recent.push(trade);
 			held = undefined;
 		};
@@ -71,16 +84,18 @@ export class BybitExchange implements Exchange {
 		const close = openSocket(STREAM, {
 			onState,
 			ping: PING,
+			isSubscribed,
 			onOpen: (send) => {
 				connection++;
 				held = [];
 				send(JSON.stringify({ op: 'subscribe', args: [topic] }));
 			},
 			onMessage: (text) => {
-				const message = JSON.parse(text) as Message;
+				const message = parse(text);
 				if (message.op === 'subscribe') {
-					if (message.success) void bridge(connection);
-					else console.error(`Bybit ${symbol}: subscribe failed: ${message.ret_msg}`);
+					// Thrown, it restarts the socket, which subscribes again.
+					if (!message.success) throw new Error(`Bybit ${symbol}: subscribe failed: ${message.ret_msg}`);
+					void bridge(connection);
 					return;
 				}
 				if (message.topic !== topic) return;

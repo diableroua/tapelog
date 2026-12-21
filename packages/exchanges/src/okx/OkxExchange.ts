@@ -2,7 +2,8 @@ import type { Instrument } from '@tapelog/contracts';
 import { DAY, HOUR } from '@tapelog/core';
 import { openSocket } from '../openSocket.ts';
 import { loadHole, type SequentialTrade } from '../sequential/loadHole.ts';
-import type { Exchange, Hole, StreamHandlers } from '../types.ts';
+import { passNew } from '../sequential/passNew.ts';
+import type { Exchange, Hole, StreamHandlers, TradePoint } from '../types.ts';
 import { readArchiveDay } from './archive.ts';
 import { OkxRest } from './rest.ts';
 import { toTickers, type RawInstrument, type RawTicker } from './tickers.ts';
@@ -18,7 +19,10 @@ const REST_DEPTH_MS = 85 * DAY;
 /** OKX numbers the trades of an instrument from 1. */
 const isFirstTrade = (trade: SequentialTrade) => trade.id === 1;
 
-type Message = { event?: string; msg?: string; data?: RawTrade[] };
+type Message = { event?: string; code?: string; msg?: string; data?: RawTrade[] };
+
+/** The pong is plain text. */
+const parse = (text: string): Message => (text === 'pong' ? {} : (JSON.parse(text) as Message));
 
 /** OKX swaps settled in USDT. Daily archives are kept in archiveDir. */
 export class OkxExchange implements Exchange {
@@ -40,26 +44,20 @@ export class OkxExchange implements Exchange {
 		return toTickers(instruments, tickers);
 	}
 
-	openStream(instrument: Instrument, { onTrade, onState }: StreamHandlers) {
+	openStream(instrument: Instrument, { onTrade, onState }: StreamHandlers, after?: TradePoint) {
 		const contract = contractOf(instrument);
 		const args = [{ channel: 'trades-all', instId: instrument.symbol }];
-		let lastId: number | undefined;
+		const pass = passNew(onTrade, after);
 		return openSocket(STREAM, {
 			onState,
 			ping: 'ping',
 			onOpen: (send) => send(JSON.stringify({ op: 'subscribe', args })),
+			isSubscribed: (text) => parse(text).event === 'subscribe',
 			onMessage: (text) => {
-				// The pong is plain text. The subscription ack and notices have no data.
-				if (text === 'pong') return;
-				const { event, msg, data = [] } = JSON.parse(text) as Message;
-				if (event === 'error') console.error(`OKX ${instrument.symbol}: ${msg}`);
-				for (const raw of data) {
-					const trade = parseTrade(raw, contract);
-					if (lastId !== undefined && trade.id <= lastId) continue;
-					const isNext = lastId !== undefined && trade.id === lastId + 1;
-					lastId = trade.id;
-					onTrade(trade, isNext);
-				}
+				// The subscription ack and notices have no data. An error, a failed subscription too, restarts the socket.
+				const { event, code, msg, data = [] } = parse(text);
+				if (event === 'error') throw new Error(`OKX ${instrument.symbol}: ${code} ${msg}`);
+				for (const raw of data) pass(parseTrade(raw, contract));
 			},
 		});
 	}

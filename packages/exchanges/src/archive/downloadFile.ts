@@ -4,6 +4,7 @@ import { mkdir, rename, rm } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { retry } from '../retry.ts';
 
 const ATTEMPTS = 4;
 /** A download fails when nothing arrives for this long, however long the whole file takes. */
@@ -19,20 +20,6 @@ type Options = {
 
 /** Reads a response, calling progress whenever data arrives, and stops at the signal. */
 type Reader<T> = (response: Response, progress: () => void, signal: AbortSignal) => Promise<T>;
-
-// A promise around the global timer, so that tests can skip the waiting with fake timers.
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function retry<T>(run: () => Promise<T>): Promise<T> {
-	for (let attempt = 1; ; attempt++) {
-		try {
-			return await run();
-		} catch (error) {
-			if (attempt === ATTEMPTS) throw error;
-			await sleep(1000 * 2 ** attempt);
-		}
-	}
-}
 
 /** The response read by `read`, undefined when the file does not exist. Aborts when nothing arrives for stallMs. */
 async function request<T>(url: string, name: string, stallMs: number, read: Reader<T>): Promise<T | undefined> {
@@ -85,17 +72,21 @@ export async function downloadFile(
 ): Promise<boolean> {
 	if (existsSync(path)) return true;
 	const checksum =
-		sha256Url === undefined ? null : await retry(() => request(sha256Url, name, stallMs, (r) => r.text()));
+		sha256Url === undefined
+			? null
+			: await retry(ATTEMPTS, () => request(sha256Url, name, stallMs, (r) => r.text()));
 	// A file without its published checksum is not complete yet.
 	if (checksum === undefined) return false;
 
 	const part = `${path}.part`;
-	const sha256 = await retry(() => request(url, name, stallMs, saveTo(part)));
-	if (sha256 === undefined) return false;
-	if (checksum !== null && sha256 !== checksum.split(/\s/)[0]) {
+	try {
+		const sha256 = await retry(ATTEMPTS, () => request(url, name, stallMs, saveTo(part)));
+		if (sha256 === undefined) return false;
+		if (checksum !== null && sha256 !== checksum.split(/\s/)[0]) throw new Error(`Checksum mismatch: ${url}`);
+		await rename(part, path);
+		return true;
+	} finally {
+		// Nothing is left of a failed download: a part of an archive takes space and is never read.
 		await rm(part, { force: true });
-		throw new Error(`Checksum mismatch: ${url}`);
 	}
-	await rename(part, path);
-	return true;
 }

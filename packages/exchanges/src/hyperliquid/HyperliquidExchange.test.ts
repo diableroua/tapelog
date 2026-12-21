@@ -1,5 +1,6 @@
 import { DAY, type Trade } from '@tapelog/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { settle } from '../fakeTime.ts';
 import { openSocket } from '../openSocket.ts';
 import type { Hole, TradePoint } from '../types.ts';
 import { readFixture } from './fixtures/readFixture.ts';
@@ -47,6 +48,15 @@ it('subscribes to the trades of the coin on every connection and pings', () => {
 	connect();
 	const subscribe = '{"method":"subscribe","subscription":{"type":"trades","coin":"ETH"}}';
 	expect(sent).toEqual([subscribe, subscribe]);
+});
+
+it('is connected only from the subscription answer, and restarts the socket on an error', () => {
+	const { handlers } = open();
+	// The subscription answer, trades and a pong.
+	expect([stream[0]!, stream[1]!, stream[4]!].map(handlers.isSubscribed!)).toEqual([true, false, false]);
+	// Checked live on 2026-12-21 with a subscription of an unknown type.
+	const error = JSON.stringify({ channel: 'error', data: 'Error parsing JSON into valid websocket request' });
+	expect(() => handlers.onMessage(error)).toThrow('Error parsing JSON');
 });
 
 it('reads trades with the aggressor side and passes the snapshot trade sent again once', () => {
@@ -116,7 +126,10 @@ describe('loadHole', () => {
 			vi.fn(async () => Response.json(latest)),
 		);
 	});
-	afterEach(() => vi.unstubAllGlobals());
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
 
 	/** A hole between two of the latest trades, by their index from the newest. */
 	const between = (after: number, before: number): Hole => {
@@ -155,8 +168,13 @@ describe('loadHole', () => {
 		await expect(load(hole)).rejects.toThrow(/^Hyperliquid keeps no trade history$/);
 	});
 
-	it('passes on a failed request as it is', async () => {
+	it('tries a failed request again, and passes on the error of the last attempt', async () => {
+		vi.useFakeTimers();
+		vi.mocked(fetch).mockResolvedValueOnce(new Response('', { status: 503 }));
+		expect(await settle(load(between(2, 1)))).toEqual([]);
+		expect(fetch).toHaveBeenCalledTimes(2);
 		vi.mocked(fetch).mockResolvedValue(new Response('', { status: 429 }));
-		await expect(load(between(8, 1))).rejects.toThrow('Hyperliquid REST 429');
+		await expect(settle(load(between(8, 1)))).rejects.toThrow('Hyperliquid REST 429');
+		expect(fetch).toHaveBeenCalledTimes(7);
 	});
 });

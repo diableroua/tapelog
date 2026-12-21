@@ -25,12 +25,14 @@ export async function replay(symbol: string, fromTs: number, endTs: number, onTr
 		const current = await next!;
 		if (!current) throw new Error(`No archive for ${symbol} ${days[i]}`);
 		next = load(i + 1);
-		for (const trade of current) {
-			trades++;
-			const id = Number(trade.id);
-			if (lastId !== undefined && id !== lastId + 1) missing += Math.abs(id - lastId - 1);
-			lastId = id;
-			onTrade(trade);
+		for await (const batch of current) {
+			for (const trade of batch) {
+				trades++;
+				const id = Number(trade.id);
+				if (lastId !== undefined && id !== lastId + 1) missing += Math.abs(id - lastId - 1);
+				lastId = id;
+				onTrade(trade);
+			}
 		}
 		if (process.stderr.isTTY) process.stderr.write(`\r${symbol} ${days[i]}`);
 	}

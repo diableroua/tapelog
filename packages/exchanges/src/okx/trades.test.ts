@@ -34,3 +34,9 @@ it('reads archive lines that end with CRLF, with or without a final line end', (
 	]);
 	expect([...parseArchive(Buffer.from(`${csv}\r\n`), 10)]).toHaveLength(2);
 });
+
+it('reads the first line of a later part of a day, which has no header', () => {
+	expect([...parseArchive(Buffer.from('X,9,buy,2.5,3,1002,0\r\n'), 10)]).toEqual([
+		{ id: 9, ts: 1002, price: 2.5, qty: 30, side: 1 },
+	]);
+});

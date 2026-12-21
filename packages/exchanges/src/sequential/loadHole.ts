@@ -9,8 +9,8 @@ const BATCH = 20_000;
 const ARCHIVE_MIN_MS = 30 * MINUTE;
 
 export type Sources = {
-	/** Trades of an archive day by its name, undefined when it is not published. */
-	readDay: (day: string) => Promise<Iterable<SequentialTrade> | undefined>;
+	/** Trades of an archive day by its name in batches, undefined when it is not published. */
+	readDay: (day: string) => Promise<AsyncIterable<SequentialTrade[]> | Iterable<SequentialTrade[]> | undefined>;
 	tradesFrom: (id: number) => Promise<SequentialTrade[]>;
 	/** The first trades at or after a time. */
 	tradesSince: (ts: number) => Promise<SequentialTrade[]>;
@@ -73,9 +73,8 @@ export async function* loadHole(
 		if (isArchived && !trades) missingDay = day;
 		if (trades) {
 			let batch: SequentialTrade[] = [];
-			for (const trade of trades) {
-				if (!take(trade)) continue;
-				batch.push(trade);
+			for await (const part of trades) {
+				for (const trade of part) if (take(trade)) batch.push(trade);
 				if (batch.length < BATCH) continue;
 				yield batch;
 				batch = [];

@@ -1,4 +1,4 @@
-import { setTimeout as sleep } from 'node:timers/promises';
+import { sleep } from './retry.ts';
 
 /** Spaces requests evenly. All users of one limiter share the rate. */
 export class RateLimiter {
