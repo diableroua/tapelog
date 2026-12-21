@@ -17,40 +17,13 @@
 .grid.full {
 	--fields: minmax(0, 2.4fr) repeat(7, minmax(0, 1fr));
 }
-.head {
-	position: sticky;
-	top: 0;
-	z-index: 1;
-	display: grid;
-	align-items: end;
-	padding: 3px 6px;
-	background: var(--panel);
-	border-bottom: 1px solid var(--line);
-	color: var(--dim);
-	white-space: nowrap;
-	text-align: right;
+/* Lines and the row of heads draw nothing: their cells are items of the grid. */
+.headRow {
+	display: contents;
 }
-.head > :first-child,
-.head.summary > :nth-child(2),
-.head.summary > :nth-child(3) {
-	text-align: left;
-}
-.head.summary {
-	grid-template-columns: var(--summary-fields);
-}
-.head.group {
-	grid-template-columns: var(--fields);
-	column-gap: 6px;
-	border-left: 1px solid var(--line);
-}
-.head.last {
-	padding-right: var(--scrollbar);
-}
-.goToPrice {
-	grid-column: 1 / -1;
-	justify-self: start;
-	margin-bottom: 2px;
-	padding: 0 5px;
+/* The last request failed: the rows are from an earlier one. */
+.stale [role='gridcell'] {
+	opacity: 0.45;
 }
 .note {
 	grid-column: 1 / -1;

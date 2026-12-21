@@ -59,12 +59,17 @@ function align(storage: Reader, reference: number, market: number, { fromTs, toT
 	);
 }
 
-/** Volume of the aligned columns by reference level, from the highest. */
+/**
+ * Volume of the aligned columns by reference level, from the highest. A column with gaps in the period adds its
+ * volume, but does not confirm: its levels lack volume, so its threshold and shares are not comparable.
+ */
 function summarize(columns: LevelColumn[], step: number): SummaryRow[] {
 	const summary = new Map<number, SummaryRow>();
-	for (const { market, shift, rows } of columns) {
+	for (const { market, shift, rows, gaps } of columns) {
 		if (shift === null) continue;
-		const threshold = confirmThreshold(rows.map(volumeOf), DEFAULTS.confirmPct) ?? Infinity;
+		const threshold = gaps.length
+			? Infinity
+			: (confirmThreshold(rows.map(volumeOf), DEFAULTS.confirmPct) ?? Infinity);
 		for (const row of rows) {
 			const level = row.level - shift;
 			const total = summary.get(level) ?? { level, price: level * step, buyUsd: 0, sellUsd: 0, confirmedBy: [] };

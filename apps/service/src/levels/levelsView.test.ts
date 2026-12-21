@@ -78,12 +78,10 @@ it('keeps markets that cannot be aligned out of the summary', () => {
 it('gives a single market its usual rows and a summary of them', () => {
 	const trades = makeTrades(1);
 	const storage = storeAll(trades);
-	const day = { ...query, toTs: trades.at(-1)!.ts + 60_000, step: 50 };
+	const day = { ...query, fromTs: trades[0]!.ts, toTs: trades.at(-1)!.ts + 60_000, step: 50 };
 	const rows = levelRows(storage, new BarCache(storage), market, day);
 	const view = viewOf(storage, [market], day);
-	expect(view.columns).toEqual([
-		{ market: 0, shift: 0, offset: 0, rows, gaps: [{ fromTs: 0, toTs: trades[0]!.ts }] },
-	]);
+	expect(view.columns).toEqual([{ market: 0, shift: 0, offset: 0, rows, gaps: [] }]);
 	expect(view.summary.map(({ level, buyUsd, sellUsd }) => ({ level, buyUsd, sellUsd }))).toEqual(
 		rows.map(({ level, buyUsd, sellUsd }) => ({ level, buyUsd, sellUsd })),
 	);
@@ -109,4 +107,17 @@ it('tells the missing time of each column, so an incomplete summary can be shown
 	expect(viewOf(storage, [1].map(marketWithId), { ...query, fromTs: 3000, toTs: 8000 }).columns[0]!.gaps).toEqual([
 		{ fromTs: 3000, toTs: 8000 },
 	]);
+});
+
+it('does not let a market with gaps in the period confirm, but adds its volume', () => {
+	const storage = twoMarkets();
+	store(storage, 1, -1, 10_000, [50_012.3], [1]); // market 1 now has a hole from 2000 to 10 000
+	const view = viewOf(storage, [0, 1].map(marketWithId), { ...query, toTs: 11_000 });
+	expect(view.columns[1]!.gaps).toEqual([{ fromTs: 2000, toTs: 10_000 }]);
+	expect(view.summary.map(({ level, confirmedBy }) => [level, confirmedBy])).toEqual([
+		[5002, [0]],
+		[5001, []],
+		[5000, []],
+	]);
+	expect(view.summary.at(-1)!.sellUsd).toBeCloseTo(4 * 50_012.3 + 50_012.3, 6);
 });

@@ -7,19 +7,32 @@ type Props = {
 	step: number;
 	summary: SummaryRow | undefined;
 	maxUsd: number;
-	/** Exchange of each aligned market: those that can confirm. */
+	/** Exchange of each market that can confirm: aligned and without gaps in the period. */
 	names: Map<number, string>;
+	/** Some aligned market has gaps: the volume is a partial sum. */
+	isPartial: boolean;
 };
 
-/** Reference price, volume of all aligned markets and how many of them confirm the level. */
-export function SummaryCell({ price, step, summary, maxUsd, names }: Props) {
-	const confirmed = summary?.confirmedBy.map((market) => names.get(market)) ?? [];
-	const hint = confirmed.length ? `Confirmed by ${confirmed.join(', ')}` : 'No exchange has a large volume here';
+/** Reference price, volume of all aligned markets and how many of the complete ones confirm the level. */
+export function SummaryCell({ price, step, summary, maxUsd, names, isPartial }: Props) {
+	const confirmed = summary?.confirmedBy.flatMap((market) => names.get(market) ?? []) ?? [];
+	const hint = confirmed.length
+		? `Confirmed by ${confirmed.join(', ')}`
+		: 'No exchange without gaps has a large volume here';
 	return (
 		<>
 			<b>{exactPrice(price, step)}</b>
 			<span>
-				{summary ? <VolumeBar buyUsd={summary.buyUsd} sellUsd={summary.sellUsd} maxUsd={maxUsd} /> : '–'}
+				{summary ? (
+					<VolumeBar
+						buyUsd={summary.buyUsd}
+						sellUsd={summary.sellUsd}
+						maxUsd={maxUsd}
+						isPartial={isPartial}
+					/>
+				) : (
+					'–'
+				)}
 			</span>
 			<span class={confirmed.length ? '' : 'dim'} title={hint}>
 				{summary ? `${confirmed.length}/${names.size}` : ''}

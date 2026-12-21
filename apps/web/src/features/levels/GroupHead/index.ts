@@ -1,0 +1,1 @@
+export { GroupHead } from './GroupHead';

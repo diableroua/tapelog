@@ -13,5 +13,6 @@ export const DEFAULT_FILTERS: Omit<Filters, 'view'> = {
 	rangePct: 0,
 	xBps: 20,
 	horizonMin: 60,
-	labels: true,
+	/** Labels are an optional tool the user turns on. */
+	labels: false,
 };

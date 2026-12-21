@@ -1,23 +1,35 @@
 import { levelOf } from '@tapelog/core';
-import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
-import { statusOf, type LevelsView } from '../../../api';
+import { useMemo } from 'preact/hooks';
+import { statusOf, type LevelsView, type LiveState } from '../../../api';
 import { useLive } from '../../../hooks';
-import { ALL_FIELDS, COMPACT_FIELDS, FIELDS } from '../constants';
+import type { Period } from '../../../lib';
+import { ALL_FIELDS, COMPACT_FIELDS } from '../constants';
 import { GridLine } from '../GridLine';
-import { alignedRows, inRange, shiftOf } from '../helpers';
+import { GroupHead } from '../GroupHead';
+import { coverageOf, levelRange, shiftOf } from '../helpers';
+import { SummaryHead } from '../SummaryHead';
 import type { LevelChoice } from '../types';
+import { cellOf, SUMMARY_COLUMN, useGridFocus, type GridCell } from '../useGridFocus';
+import { useGridRows } from '../useGridRows';
+import { useHighlight } from '../useHighlight';
+import { useScrollToPrice } from '../useScrollToPrice';
 import styles from './LevelsGrid.module.css';
+
+const NO_COVERAGE = { confirming: [], incomplete: [] };
 
 type Props = {
 	view: LevelsView | undefined;
+	/** The last request failed: the rows shown are from an earlier one. */
 	error: string | undefined;
 	/** Market of each column of the screen, null for a column without levels. */
 	columns: (number | null)[];
 	/** Exchange of each column. */
 	exchanges: string[];
-	reference: number | undefined;
+	reference: number;
 	step: number;
 	rangePct: number;
+	/** Only to scroll to the price once for each period. */
+	period: Period;
 	labels: boolean;
 	/** Reference level of the chosen level. */
 	selected: number | null;
@@ -25,85 +37,78 @@ type Props = {
 	onSelect: (choice: LevelChoice) => void;
 };
 
-const volumeOf = (row: { buyUsd: number; sellUsd: number } | undefined) => (row ? row.buyUsd + row.sellUsd : 0);
-
 /** Levels of every column on the reference scale with their summary: one grid, one scroll. */
 export function LevelsGrid(props: Props) {
 	const { view, error, columns, exchanges, reference, step, rangePct, labels, selected } = props;
-	const price = useLive((live) => (reference === undefined ? null : (statusOf(live, reference)?.price ?? null)));
-	const all = useMemo(() => (view ? alignedRows(view, columns, step) : []), [view, columns.join(), step]);
-	const rows = useMemo(() => inRange(all, step, price, rangePct), [all, price, rangePct]);
-	const maxima = useMemo(() => columns.map((_, i) => Math.max(...rows.map((row) => volumeOf(row.cells[i])))), [rows]);
-	const summaryMax = useMemo(() => Math.max(...rows.map((row) => volumeOf(row.summary))), [rows]);
-	const names = useMemo(() => {
-		const aligned = view?.columns.filter((column) => column.shift !== null) ?? [];
-		return new Map(aligned.map(({ market }) => [market, exchanges[columns.indexOf(market)] ?? '']));
-	}, [view, exchanges.join()]);
+	// Only numbers that change when the price enters another level, so that a price tick does not redraw the grid.
+	const priceOf = (live: LiveState) => statusOf(live, reference)?.price ?? null;
+	const current = useLive((live) => {
+		const price = priceOf(live);
+		return price === null ? null : levelOf(price, step);
+	});
+	const low = useLive((live) => levelRange(priceOf(live), step, rangePct)?.low ?? null);
+	const high = useLive((live) => levelRange(priceOf(live), step, rangePct)?.high ?? null);
+	const range = low === null || high === null ? null : { low, high };
+	const { all, rows, maxima, summaryMax } = useGridRows(view, columns, step, range);
+
+	const coverage = view ? coverageOf(view.columns, columns, exchanges) : NO_COVERAGE;
+	const names = useMemo(() => new Map(coverage.confirming), [JSON.stringify(coverage.confirming)]);
+	const referenceIndex = columns.indexOf(reference);
 	const fields = columns.length === 1 ? ALL_FIELDS : COMPACT_FIELDS;
-	const current = price === null ? null : levelOf(price, step);
 
-	const scroll = useRef<HTMLDivElement>(null);
-	const goToPrice = () => {
-		const cell = scroll.current?.querySelector<HTMLElement>('[aria-current] > *');
-		if (cell && scroll.current) scroll.current.scrollTop = cell.offsetTop - scroll.current.clientHeight / 2;
-	};
-	// The price arrives with the live stream, the rows with the poll: scroll when both are there.
-	const hasCurrent = rows.some((row) => row.level === current);
-	useLayoutEffect(goToPrice, [columns.join(), step, rangePct, hasCurrent]);
-
-	const hovered = useRef<number | null>(null);
-	const hover = (level: number | null) => {
-		if (level !== hovered.current) props.onHover((hovered.current = level));
-	};
-	const levelAt = (target: EventTarget | null) => {
-		const level = (target as Element).closest<HTMLElement>('[data-level]')?.dataset.level;
-		return level === undefined ? null : Number(level);
-	};
-	/** A summary cell opens the level of the reference market. */
-	const choose = (target: EventTarget | null) => {
-		const level = levelAt(target);
-		const index = (target as Element).closest<HTMLElement>('[data-column]')?.dataset.column;
-		const market = index === undefined ? reference : columns[Number(index)];
-		if (level === null || market === undefined || market === null) return;
+	const { grid, goToPrice } = useScrollToPrice(
+		JSON.stringify([columns, step, rangePct, props.period]),
+		rows.some((row) => row.level === current),
+	);
+	const { active, move, focusIn } = useGridFocus(rows, columns.length, current);
+	const highlight = useHighlight(props.onHover);
+	/** An empty cell opens nothing. A summary cell opens the level of the reference market. */
+	const choose = (cell: GridCell | null) => {
+		if (!cell) return;
+		const index = cell.column === SUMMARY_COLUMN ? referenceIndex : cell.column;
+		const hasData = rows.find((row) => row.level === cell.level)?.cells[index] !== undefined;
+		const market = columns[index];
+		if (!hasData || market === null || market === undefined) return;
 		const shift = shiftOf(view?.columns.find((column) => column.market === market));
-		props.onSelect({ market, level: level + shift, aligned: level });
+		props.onSelect({ market, level: cell.level + shift, aligned: cell.level });
 	};
 
-	const note =
-		error ??
-		(!view
-			? 'Loading…'
-			: !all.length
-				? 'No data for this period yet'
-				: !rows.length && `No trades within ±${rangePct}% of the price`);
+	const note = !view
+		? !error && 'Loading…'
+		: !all.length
+			? 'No data for this period yet'
+			: !rows.length && `No trades within ±${rangePct}% of the price`;
 	return (
 		<div
-			ref={scroll}
-			class={`${styles.grid} ${columns.length === 1 ? styles.full : ''}`}
-			onPointerOver={(event) => hover(levelAt(event.target))}
-			onPointerLeave={() => hover(null)}
-			onClick={(event) => choose(event.target)}
-			onKeyDown={(event) => event.key === 'Enter' && choose(event.target)}
+			ref={grid}
+			role="grid"
+			aria-label="Levels"
+			class={[styles.grid, columns.length === 1 && styles.full, error && view && styles.stale]
+				.filter(Boolean)
+				.join(' ')}
+			onPointerOver={(event) => highlight.point(cellOf(event.target)?.level ?? null)}
+			onPointerLeave={() => highlight.point(null)}
+			onFocusIn={(event) => {
+				const cell = cellOf(event.target);
+				if (cell) focusIn(cell);
+				highlight.focus(cell?.level ?? null);
+			}}
+			onFocusOut={(event) => !grid.current?.contains(event.relatedTarget as Node) && highlight.focus(null)}
+			onClick={(event) => choose(cellOf(event.target))}
+			onKeyDown={(event) => (event.key === 'Enter' ? choose(cellOf(event.target)) : move(event))}
 		>
-			<div class={`${styles.head} ${styles.summary}`}>
-				<button class={styles.goToPrice} onClick={goToPrice}>
-					Go to price
-				</button>
-				<span>Price</span>
-				<span>Volume</span>
-				<span title="Exchanges with a large volume at the level (80th percentile of their own levels) out of the aligned ones">
-					Conf.
-				</span>
+			<div role="row" class={styles.headRow}>
+				<SummaryHead incomplete={coverage.incomplete} error={error} onGoToPrice={goToPrice} />
+				{columns.map((market, i) => (
+					<GroupHead
+						key={i}
+						market={market}
+						column={view?.columns.find((column) => column.market === market)}
+						fields={fields}
+						isLast={i === columns.length - 1}
+					/>
+				))}
 			</div>
-			{columns.map((_, i) => (
-				<div key={i} class={`${styles.head} ${styles.group} ${i === columns.length - 1 ? styles.last : ''}`}>
-					{fields.map((field) => (
-						<span key={field} title={FIELDS[field].title || undefined}>
-							{FIELDS[field].name}
-						</span>
-					))}
-				</div>
-			))}
 			{rows.map((row) => (
 				<GridLine
 					key={row.level}
@@ -113,12 +118,15 @@ export function LevelsGrid(props: Props) {
 					maxima={maxima}
 					summaryMax={summaryMax}
 					names={names}
+					isPartial={coverage.incomplete.length > 0}
+					referenceIndex={referenceIndex}
 					labels={labels}
 					isCurrent={row.level === current}
 					isSelected={row.level === selected}
+					focusColumn={row.level === active?.level ? active.column : null}
 				/>
 			))}
-			{note && <p class={`${styles.note} ${error ? 'error' : 'dim'}`}>{note}</p>}
+			{note && <p class={`${styles.note} dim`}>{note}</p>}
 		</div>
 	);
 }

@@ -44,6 +44,10 @@ export function ColumnPicker({ exchange, coin, markets, market, onChoose, onAdd,
 	};
 	const choose = (symbol: string) =>
 		void run(async () => onChoose(recorded.find((item) => item.symbol === symbol) ?? (await onAdd(venue, symbol))));
+	const stop = (market: Market) => {
+		const message = `Stop recording ${market.symbol} on ${exchange}? Stored data stays.`;
+		if (window.confirm(message)) void run(() => onStop(market));
+	};
 	const isListed = ofCoin.length > 0 || recorded.length > 0;
 
 	return (
@@ -69,7 +73,7 @@ export function ColumnPicker({ exchange, coin, markets, market, onChoose, onAdd,
 				<button
 					disabled={isBusy}
 					title={`Stop recording ${market.symbol}. Stored data stays`}
-					onClick={() => void run(() => onStop(market))}
+					onClick={() => stop(market)}
 				>
 					×
 				</button>

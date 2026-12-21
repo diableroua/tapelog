@@ -1,11 +1,9 @@
 import type { JSX } from 'preact';
 import type { LevelRow } from '../../../api';
-import { signedUsd, time, tone, usd } from '../../../lib';
+import { LABEL_LETTERS, signedUsd, time, tone, usd } from '../../../lib';
 import type { Field } from '../constants';
 import { Reactions } from '../Reactions';
 import { VolumeBar } from '../VolumeBar';
-
-const LETTERS = { pushed: 'P', absorbed: 'A' };
 
 type Props = {
 	row: LevelRow;
@@ -25,7 +23,7 @@ const VALUES: Record<Field, (row: LevelRow, maxUsd: number, labels: boolean) => 
 	largest: ({ largest }, _, labels) => (
 		<span class={largest ? tone(largest.side) : ''}>
 			{largest ? usd(largest.usd) : '–'}
-			{labels && largest?.label && <b> {LETTERS[largest.label]}</b>}
+			{labels && largest?.label && <b> {LABEL_LETTERS[largest.label]}</b>}
 		</span>
 	),
 	lastVisit: (row) => <span>{row.lastVisitTs ? time(row.lastVisitTs, false) : '–'}</span>,

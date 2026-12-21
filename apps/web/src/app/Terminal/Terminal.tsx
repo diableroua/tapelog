@@ -15,6 +15,9 @@ import { MarksPanel } from '../../features/marks';
 import { Board, type Column } from '../Board';
 import styles from './Terminal.module.css';
 
+/** From this many columns, narrow screens move the side panel under the board to give the tapes room. */
+const MANY_COLUMNS = 3;
+
 type Props = {
 	markets: Market[];
 	venues: Venue[];
@@ -55,7 +58,9 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 		setSelected(null);
 		if (primary) updateMarket(primary.id, { step: next });
 	};
-	const choose = (market: Market) => updateView({ chosen: { ...view.chosen, [chosenKey(market)]: market.id } });
+	// Built on the latest view: two quick choices in different columns both stay.
+	const choose = (market: Market) =>
+		updateView((latest) => ({ chosen: { ...latest.chosen, [chosenKey(market)]: market.id } }));
 
 	return (
 		<>
@@ -69,9 +74,10 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 					/>
 				</FilterBar>
 			</header>
-			<main class={styles.main}>
+			<main class={`${styles.main} ${columns.length >= MANY_COLUMNS ? styles.many : ''}`}>
 				<Board
 					columns={columns}
+					hasExchanges={exchanges.length > 0}
 					markets={markets}
 					coin={view}
 					filters={filters}
