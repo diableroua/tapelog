@@ -50,7 +50,7 @@ Archive paths:
   - `side` is the aggressor side: `B` bought, `A` sold. Over 10 min, `B` trades were at or above the best ask 96.4% of the time and `A` at or below the best bid 93.5% (a 5-min run: 99.5% and 98.3%), compared with the last `bbo` before the trade.
   - Trades `{channel:"trades", data:[{coin, side, px, sz, time, hash, tid, users}]}`; `sz` in coins, `time` in ms. Times are ascending within a message and across messages; one message holds 1 to 469 fills.
   - `tid` is a number below 2^53 and is not ordered, so only a reconnection shows a gap. 17% of hashes are all zeros.
-  - The subscription first sends the last 30 trades, 10 s old or more, and the first live message may repeat the last of them.
+  - The subscription first sends the last 30 trades, and the first live message may repeat the last of them. For a busy BTC they reached back only 3-6 s (2026-12-21), so only a shorter reconnection or restart is bridged without a hole; a restart 0.4 s long was (6 min recorded, trades per minute equal to `candleSnapshot` `n`).
   - Ping `{"method":"ping"}`, answer `{"channel":"pong"}`.
   - REST: POST `https://api.hyperliquid.xyz/info`. `recentTrades` gives the last 10 trades, newest first, in the stream's shape; reversed, trades of one millisecond are in the stream's order (59 lists of 59). Info requests weigh 20 of 1200 per minute and IP (per the docs).
   - `metaAndAssetCtxs` lists every perpetual, all settled in USDC (235, 57 of them `isDelisted`), with `markPx` and the 24 h volume in dollars `dayNtlVlm`.

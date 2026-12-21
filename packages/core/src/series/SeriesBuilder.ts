@@ -9,8 +9,10 @@ export class SeriesBuilder {
 	#price: number | undefined;
 	#gapMs: number;
 
-	constructor(gapMs: number) {
+	/** `price` is the last price before the first trade, when these trades continue earlier ones. */
+	constructor(gapMs: number, price?: number) {
 		this.#gapMs = gapMs;
+		this.#price = price;
 	}
 
 	/** Returns series that became known by this trade, in time order. An off-book trade changes nothing. */

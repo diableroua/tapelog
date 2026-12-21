@@ -53,6 +53,15 @@ export class BarStore {
 		return this.#db.get(`SELECT ${FIELDS} FROM bars WHERE market = ? AND ts >= ? ORDER BY ts LIMIT 1`, market, ts);
 	}
 
+	/** The close of the last bar from fromTs to toTs, both included. */
+	lastClose(market: number, fromTs: number, toTs: number): number | undefined {
+		const bar = this.#db.get<Pick<Bar, 'close'>>(
+			'SELECT close FROM bars WHERE market = ? AND ts >= ? AND ts <= ? ORDER BY ts DESC LIMIT 1',
+			...[market, fromTs, toTs],
+		);
+		return bar?.close;
+	}
+
 	/**
 	 * The market's close minus the reference close in seconds where both have a bar, in time order.
 	 * A long period takes every n-th second only.

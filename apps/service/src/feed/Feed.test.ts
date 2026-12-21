@@ -97,6 +97,26 @@ it('loses nothing when saving fails for a while', { timeout: 60_000 }, async () 
 	expect(dump(storage)).toEqual(dump(storeAll(all)));
 });
 
+it('continues the stored segment after a restart whose first trade is next', { timeout: 60_000 }, async () => {
+	const storage = openStorage(':memory:');
+	const [a, b] = [0.97, 0.98].map(burstAt) as [number, number];
+	const before = new Feed({ storage, market, exchange });
+	send(before, a, b);
+	await ready(storage, before);
+	before.close();
+	const loadHole = vi.fn(exchange.loadHole);
+	const after = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
+	expect(after.after).toEqual({ id: all[b - 1]!.id, ts: all[b - 1]!.ts });
+	resume(after, b, all.length);
+	await ready(storage, after);
+	expect(loadHole).not.toHaveBeenCalled();
+
+	expected = storeAll(all);
+	expect(dump(storage)).toEqual(dump(expected));
+	// Series and their ranks around the restart are as in one pass. Only the start of the stream is a join.
+	expect(settledSeries(storage, [all[a]!])).toEqual(settledSeries(expected, [all[a]!]));
+});
+
 it('reports a failed load and tries again later', { timeout: 60_000 }, async () => {
 	const loadHole = vi.fn(exchange.loadHole).mockImplementationOnce(() => {
 		throw new Error('no connection');

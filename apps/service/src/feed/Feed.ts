@@ -1,7 +1,7 @@
 import { setImmediate } from 'node:timers/promises';
 import type { Market, SeriesRow, Status } from '@tapelog/contracts';
-import { DAY, HOUR, MINUTE, dayStart, type Trade } from '@tapelog/core';
-import type { Exchange } from '@tapelog/exchanges';
+import { DAY, HOUR, MINUTE, SECOND, dayStart, type Trade } from '@tapelog/core';
+import type { Exchange, TradePoint } from '@tapelog/exchanges';
 import type { Segment, Storage } from '../storage/index.ts';
 import { HistoryLoader } from './HistoryLoader.ts';
 import { Ingest } from './Ingest.ts';
@@ -28,6 +28,8 @@ type Options = { storage: Storage; market: Market; exchange: Exchange };
  */
 export class Feed {
 	readonly market: Market;
+	/** The last stored trade. A first trade that is next to it continues its segment. */
+	readonly after: TradePoint | undefined;
 	isConnected = false;
 	#storage: Storage;
 	#loader: HistoryLoader;
@@ -54,7 +56,9 @@ export class Feed {
 		this.market = market;
 		this.#storage = storage;
 		this.#loader = new HistoryLoader({ storage, market, exchange, signal: this.#closing.signal });
-		this.#live = this.#startLive();
+		const stored = storage.segments.list(market.id).at(-1);
+		this.after = stored && { id: stored.lastId, ts: stored.toTs };
+		this.#live = this.#startLive(stored);
 	}
 
 	/** isNext is false when trades before this one may be missing. */
@@ -93,9 +97,13 @@ export class Feed {
 		return rows ?? [];
 	}
 
-	/** Saves the rest and stops loading history. The feed cannot be used after this. */
+	/**
+	 * Saves the rest and stops loading history. The feed cannot be used after this.
+	 * Open series end here: a feed that continues the segment cannot continue them.
+	 */
 	close() {
 		this.#closing.abort();
+		this.#save(() => this.#live.commit(true));
 		this.flush();
 	}
 
@@ -112,9 +120,13 @@ export class Feed {
 		};
 	}
 
-	#startLive() {
+	/** Trades after a possible loss, or trades that continue the stored segment. */
+	#startLive(stored?: Segment) {
 		this.#isReady = false;
-		return new Ingest({ storage: this.#storage, market: this.market });
+		if (!stored) return new Ingest({ storage: this.#storage, market: this.market });
+		const fromTs = stored.fromTs - (stored.fromTs % SECOND);
+		const priceBefore = this.#storage.bars.lastClose(this.market.id, fromTs, stored.toTs);
+		return new Ingest({ storage: this.#storage, market: this.market, segmentId: stored.id, priceBefore });
 	}
 
 	/** When saving fails, the unsaved trades become a hole that is filled later like any other. */

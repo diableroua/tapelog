@@ -22,6 +22,13 @@ describe('SeriesBuilder', () => {
 		expect(closed[1]!.effectBps).toBeCloseTo(20, 6); // 1000 → 1002 up
 	});
 
+	it('starts a series at the first trade when the price before it is given', () => {
+		expect(new SeriesBuilder(50).push(trade(0, 1000, 1, 1))).toEqual([]);
+		const builder = new SeriesBuilder(50, 999);
+		builder.push(trade(0, 1000, 1, 1));
+		expect(builder.advance(Infinity)).toMatchObject([{ startTs: 0, priceBefore: 999, lastPrice: 1000, trades: 1 }]);
+	});
+
 	describe('ignores off-book trades', () => {
 		const offBook = (ts: number, price: number, side: Side): Trade => ({
 			...trade(ts, price, 5, side),

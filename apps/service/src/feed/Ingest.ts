@@ -12,6 +12,8 @@ type Options = {
 	ranker?: MarketRanker | undefined;
 	/** The stored segment these trades continue. */
 	segmentId?: number | undefined;
+	/** The last price in that segment, so that the first trade can start a series. */
+	priceBefore?: number | undefined;
 };
 
 /** Turns consecutive trades of one market into stored rows. */
@@ -20,16 +22,17 @@ export class Ingest {
 	#storage: Pick<Storage, 'save'>;
 	#market: Market;
 	#segmentId: number | undefined;
-	#builder = new SeriesBuilder(DEFAULTS.gapMs);
+	#builder: SeriesBuilder;
 	#aggregator: Aggregator;
 	#trades: Batch['trades'];
 	#series: SeriesRow[] = [];
 	#ranks: RankEntry[] = [];
 	#hasLost = false;
 
-	constructor({ storage, market, ranker, segmentId }: Options) {
+	constructor({ storage, market, ranker, segmentId, priceBefore }: Options) {
 		this.#storage = storage;
 		this.#market = market;
+		this.#builder = new SeriesBuilder(DEFAULTS.gapMs, priceBefore);
 		this.#aggregator = new Aggregator(market.baseStep);
 		this.#segmentId = segmentId;
 		this.ranker = ranker;
