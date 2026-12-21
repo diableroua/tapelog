@@ -24,7 +24,7 @@ OKX warns that port 8443 will be retired soon: move to 443, address not verified
 | Binance USD-M | `/fapi/v1/aggTrades`: 1000 records, weight 20 of 2400 per minute, last 2 days only | `data.binance.vision`, 32 MB |
 | Binance COIN-M | `/dapi/v1/aggTrades`: same as USD-M | `data.binance.vision`, 1.5 MB |
 | OKX | `/api/v5/market/history-trades`: 100 records | `www.okx.com/cdn/okex/traderecords`, 35 MB |
-| Bybit | `/v5/market/recent-trade`: last 1000 (~75 s) | `public.bybit.com/trading`, 143 MB |
+| Bybit | `/v5/market/recent-trade`: last 1000 (19-60 s for BTC) | `public.bybit.com/trading`, 91 MB |
 | Hyperliquid | `recentTrades`: last 10 | none: history exists only in our own recording |
 
 Yesterday's archive was available on three exchanges at 08:36 UTC. For Bybit and Hyperliquid, the current day exists only in our own recording.
@@ -45,7 +45,12 @@ Archive paths:
 - **Binance futures:** the first trade of a ticker has id 1. A missing archive alone does not prove that nothing was traded.
 - **Binance, quiet tickers:** minutes can pass without a trade, so the connection is checked by a second stream that sends every second (`btcusdt@markPrice@1s`, spot: `btcusdt@miniTicker`).
 - **OKX:** `sz` is in contracts, `ctVal = 0.01` for BTC. `side` is the taker side (per the docs).
-- **Bybit:** every execution is separate, `S` is the taker side (per the docs). Has `BT` (block trade) and `RPI` flags.
+- **Bybit** (verified 2026-12-21):
+  - Linear USDT perpetuals: instruments-info `category=linear&limit=1000` with `contractType=LinearPerpetual`, `quoteCoin=USDT`, `status=Trading` (842 of 945). `nextPageCursor` comes URL-encoded and is `""` after the last page. `tickSize` is text with trailing zeros, `baseCoin` keeps prefixes like `1000BONK`, `launchTime` is ms as text. Price and 24 h volume in USDT: tickers `lastPrice`, `turnover24h`.
+  - Stream: subscribe `{"op":"subscribe","args":["publicTrade.BTCUSDT"]}`, answer `{"success":true,"op":"subscribe",...}`. Trades `{topic, type:"snapshot", data:[{T, S, v, p, i, BT, RPI, seq}]}`: every execution separately, `S` the taker side, `v` in coins, `T` in ms, `i` a UUID, so only a reconnection shows a gap. The subscription sends no past trades. Ping `{"op":"ping"}`, answer `{"success":true,"ret_msg":"pong","op":"ping",...}`.
+  - REST `recent-trade?category=linear&symbol=BTCUSDT&limit=1000`: newest first, `execId` equals the stream's `i`, `time` its `T`; reversed, trades of one ms are in the stream's order. The oldest ms can be cut (12 of 80 fills). `seq` repeats, so it cannot show gaps. Every new connection starts with this list: a restart of 2.4 s was bridged without a hole.
+  - Archive `public.bybit.com/trading/BTCUSDT/BTCUSDT2026-12-20.csv.gz`: a UTC day, 91 MB, 2.63M rows, oldest first, published around 01:10 UTC the next day, 404 before. Header `timestamp,symbol,side,size,price,tickDirection,trdMatchID,grossValue,homeNotional,foreignNotional,RPI`; `trdMatchID` is the stream's `i`. The time is seconds with up to 4 decimals and trailing zeros stripped (`1797724801.01`). Parsed as a stream it takes 5.5 s and 104 MB of memory. Loaded from archives, 7 whole days matched the daily candles' `turnover` exactly, and so did 12 recorded minutes.
+  - Not decided until the comparison with the archive of 2026-12-21: whether the archive time truncates (assumed) or rounds the stream's ms, and whether block trades (`BT`, REST `isBlockTrade`) are in the archive, which has no such column (assumed: they are, as ordinary trades). No block or RPI trade was seen live, in REST or in the archive of 2026-12-20. RPI fills are ordinary trades.
 - **Hyperliquid** (verified 2026-12-21):
   - `side` is the aggressor side: `B` bought, `A` sold. Over 10 min, `B` trades were at or above the best ask 96.4% of the time and `A` at or below the best bid 93.5% (a 5-min run: 99.5% and 98.3%), compared with the last `bbo` before the trade.
   - Trades `{channel:"trades", data:[{coin, side, px, sz, time, hash, tid, users}]}`; `sz` in coins, `time` in ms. Times are ascending within a message and across messages; one message holds 1 to 469 fills.

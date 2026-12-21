@@ -9,8 +9,9 @@ Everything that differs between exchanges: addresses, limits, formats, units of 
 - Consecutive ids (Binance, OKX): choice between archive and REST and the check for missing trades in `sequential/loadHole.ts`
 - Unordered ids (Bybit, Hyperliquid): duplicates and `isNext` in `RecentIds.ts`, holes in `HoleCursor.ts`
 - Binance addresses, limits and REST depth by market type: `binance/endpoints.ts`
-- Which tickers are offered: `binance/tickers.ts`, `hyperliquid/tickers.ts` (also the tick rule)
-- Formats: `binance/rest.ts` (also used for the stream), `binance/archive/`
+- Which tickers are offered: `binance/tickers.ts`, `bybit/tickers.ts`, `hyperliquid/tickers.ts` (also the tick rule)
+- Formats: `binance/rest.ts` (also used for the stream), `binance/archive/`, `bybit/trades.ts`, `bybit/archive.ts`
+- Bybit decisions pending a comparison with the archive: `ARCHIVE_TIME` in `bybit/archive.ts`, `BLOCK_TRADES` in `bybit/trades.ts`
 
 ## Rules
 
@@ -27,6 +28,7 @@ Everything that differs between exchanges: addresses, limits, formats, units of 
 - A missing archive does not prove that nothing was traded.
 - A quiet ticker can be silent for minutes, so a connector needs a message that always comes: `openSocket` reconnects after 15 s of silence.
 - Binance futures REST goes back 2 days. Older holes, however short, come from archives.
+- Bybit sends no past trades on subscribe, so every connection starts with the last 1000 trades from REST (`bybit/BybitExchange.ts`); they reach back 20-60 s for BTC. A day's archive (91 MB) appears around 01:10 UTC the next day, so today's part of a longer hole waits until then; a hole that starts before yesterday still loads its closed days first. Archives are read as a stream, cut where a millisecond ends (`bybit/ArchiveDays.ts`).
 - Hyperliquid keeps only the last 10 trades: its holes are almost never filled and become permanent after the retries (`apps/service/src/feed/Feed.ts`). Only its subscription snapshot of the last 30 trades bridges a reconnection or restart, and for BTC it reaches back only seconds. Each ticker uses one of the 10 WebSocket connections allowed per IP.
 - All requests of one connector share one rate limit, and the limit counts per IP: a second running copy uses it too.
 - Spot and futures share symbols, so each market type needs its own archive folder.
