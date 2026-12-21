@@ -1,7 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Instrument } from '@tapelog/contracts';
 import { RateLimiter } from '../RateLimiter.ts';
-import { toCoins, type BinanceTrade } from './types.ts';
+import type { SequentialTrade } from '../sequential/loadHole.ts';
+import { toCoins } from './types.ts';
 
 const LIMIT = 1000;
 const ATTEMPTS = 5;
@@ -10,7 +11,7 @@ const DEFAULT_PAUSE_SEC = 60;
 export type RawTrade = { a: number; p: string; q: string; T: number; m: boolean };
 
 /** m: the buyer was the maker, so the aggressor sold. */
-export function parseTrade({ a, p, q, T, m }: RawTrade, contractUsd: number | null): BinanceTrade {
+export function parseTrade({ a, p, q, T, m }: RawTrade, contractUsd: number | null): SequentialTrade {
 	const price = Number(p);
 	return { id: a, ts: T, price, qty: toCoins(Number(q), price, contractUsd), side: m ? -1 : 1 };
 }

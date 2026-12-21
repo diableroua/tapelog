@@ -8,7 +8,7 @@
 	"scripts": {
 		"start": "vite build apps/web && node apps/service/src/main.ts",
 		"format": "prettier --write .",
-		"test": "vitest run",
+		"test": "vitest run --exclude '.claude/**'",
 		"check": "prettier --check . && tsc && tsc -p apps/web",
 		"check-history": "node apps/research/src/check-history.ts",
 		"check-levels": "node apps/research/src/check-levels.ts"

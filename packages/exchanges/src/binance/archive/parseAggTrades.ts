@@ -1,4 +1,5 @@
-import { toCoins, type BinanceTrade } from '../types.ts';
+import type { SequentialTrade } from '../../sequential/loadHole.ts';
+import { toCoins } from '../types.ts';
 
 const COMMA = 44;
 const DOT = 46;
@@ -11,7 +12,7 @@ const MICROSECONDS_FROM = 1e14;
 const isDigit = (byte: number | undefined) => byte !== undefined && byte >= ZERO && byte <= 57;
 
 /** Rows: agg_trade_id,price,quantity,first_trade_id,last_trade_id,transact_time,is_buyer_maker. Spot adds one more field. */
-export function* parseAggTrades(csv: Buffer, contractUsd: number | null = null): Generator<BinanceTrade> {
+export function* parseAggTrades(csv: Buffer, contractUsd: number | null = null): Generator<SequentialTrade> {
 	let at = isDigit(csv[0]) ? 0 : csv.indexOf(NEWLINE) + 1;
 	const field = () => {
 		let value = 0;

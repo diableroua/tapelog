@@ -1,11 +1,14 @@
 import type { Instrument, MarketType } from '@tapelog/contracts';
 import type { Exchange, Hole, StreamHandlers } from '../types.ts';
 import { openSocket } from '../openSocket.ts';
+import { loadHole, type SequentialTrade } from '../sequential/loadHole.ts';
 import { readArchiveDay } from './archive/readArchiveDay.ts';
 import { ENDPOINTS } from './endpoints.ts';
-import { loadHole } from './loadHole.ts';
 import { BinanceRest, parseTrade, type RawTrade } from './rest.ts';
 import { toTickers, type RawStats, type RawSymbol } from './tickers.ts';
+
+/** Binance numbers the trades of a ticker from 1. */
+const isFirstTrade = (trade: SequentialTrade) => trade.id === 1;
 
 /** One type of Binance market. Daily archives are kept in archiveDir: types share symbols, so each needs its own. */
 export class BinanceExchange implements Exchange {
@@ -47,13 +50,17 @@ export class BinanceExchange implements Exchange {
 	}
 
 	loadHole(instrument: Instrument, hole: Hole) {
-		return loadHole(hole, {
-			readDay: (day) => this.readDay(instrument, day),
-			tradesFrom: (fromId) => this.#rest.trades(instrument, { fromId }),
-			tradesSince: (startTime) => this.#rest.trades(instrument, { startTime }),
-			restDepthMs: ENDPOINTS[this.type].restDepthMs,
-			now: Date.now,
-		});
+		return loadHole(
+			hole,
+			{
+				readDay: (day) => this.readDay(instrument, day),
+				tradesFrom: (fromId) => this.#rest.trades(instrument, { fromId }),
+				tradesSince: (startTime) => this.#rest.trades(instrument, { startTime }),
+				restDepthMs: ENDPOINTS[this.type].restDepthMs,
+				now: Date.now,
+			},
+			{ name: this.name, isFirst: isFirstTrade },
+		);
 	}
 
 	/** Trades of a closed UTC day, undefined when Binance has not published it. Research reads archives with it. */
