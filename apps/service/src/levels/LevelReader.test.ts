@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Market } from '@tapelog/contracts';
-import { afterAll, expect, it } from 'vitest';
+import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import { Ingest } from '../feed/Ingest.ts';
 import { openStorage } from '../storage/index.ts';
 import { market } from '../testing/market.ts';
@@ -11,9 +11,67 @@ import { BarCache } from './BarCache.ts';
 import { LevelReader } from './LevelReader.ts';
 import { levelDetail } from './levelDetail.ts';
 import { levelColumn } from './levelsView.ts';
+import type { Job } from './types.ts';
+
+/** Every worker the reader starts, with the jobs sent to it. */
+type Recorded = { jobs: Job[]; emit: (event: string, value: unknown) => void; terminate: () => Promise<number> };
+const { started } = vi.hoisted(() => ({ started: [] as Recorded[] }));
+
+vi.mock('node:worker_threads', async (importOriginal) => {
+	const original = await importOriginal<typeof import('node:worker_threads')>();
+	class RecordedWorker extends original.Worker {
+		jobs: Job[] = [];
+		constructor(...args: ConstructorParameters<typeof original.Worker>) {
+			super(...args);
+			started.push(this);
+		}
+		override postMessage(...args: Parameters<InstanceType<typeof original.Worker>['postMessage']>) {
+			this.jobs.push(args[0] as Job);
+			super.postMessage(...args);
+		}
+	}
+	return { ...original, Worker: RecordedWorker };
+});
+
+// Two workers on every machine.
+vi.mock('node:os', async (importOriginal) => ({
+	...(await importOriginal<typeof import('node:os')>()),
+	availableParallelism: () => 3,
+}));
 
 const dir = mkdtempSync(join(tmpdir(), 'tapelog-'));
 afterAll(() => rmSync(dir, { recursive: true }));
+afterEach(() => {
+	started.length = 0;
+	vi.useRealTimers();
+});
+
+const marketWithId = (id: number): Market => ({ ...market, id, symbol: `M${id}` });
+const [a, b, c] = [0, 1, 2].map(marketWithId) as [Market, Market, Market];
+const query = { fromTs: 0, toTs: 60_000, step: 10, xBps: 20, horizonMs: 60_000 };
+
+/** A database of markets a, b and c with a few trades each. */
+function smallDatabase(name: string) {
+	const path = join(dir, name);
+	const storage = openStorage(path);
+	for (const stored of [a, b, c]) {
+		const ingest = new Ingest({ storage, market: stored });
+		[50_005, 50_015, 50_025].forEach((price, i) => ingest.push({ id: i, ts: i * 1000, price, qty: 1, side: 1 }));
+		ingest.commit(true);
+	}
+	storage.close();
+	return path;
+}
+
+/** The worker that got each market's last column job, and the keep lists of the last view by worker. */
+function sentJobs() {
+	const homes = new Map<number, number>();
+	const kept = started.map((worker) => worker.jobs.findLast((job) => job.kind === 'keep')?.kept);
+	started.forEach((worker, slot) => {
+		for (const job of worker.jobs) if (job.kind === 'column') homes.set(job.market.id, slot);
+	});
+	return { homes, kept };
+}
 
 it('reads the markets of a view in workers as one process would, also when polled', async () => {
 	const path = join(dir, 'levels.db');
@@ -43,3 +101,63 @@ it('reads the markets of a view in workers as one process would, also when polle
 		storage.close();
 	}
 }, 20_000); // starting the workers takes seconds when all tests run
+
+it('keeps each market in its worker while any view asked for it recently, then frees it', async () => {
+	vi.useFakeTimers({ toFake: ['Date'] });
+	const reader = new LevelReader(smallDatabase('homes.db'));
+	try {
+		await reader.view([a, b], query);
+		expect(sentJobs().homes).toEqual(
+			new Map([
+				[0, 0],
+				[1, 1],
+			]),
+		);
+
+		// Another tab: b stays where its bars are, the new market goes to the worker with fewer markets.
+		await reader.view([b, c], query);
+		expect(sentJobs()).toEqual({
+			homes: new Map([
+				[0, 0],
+				[1, 1],
+				[2, 0],
+			]),
+			kept: [[0, 2], [1]],
+		});
+
+		// Nothing asked for a and b for over 10 s: their bars are freed, and a is read without keeping them.
+		vi.setSystemTime(Date.now() + 10_001);
+		await reader.view([c], query);
+		expect(sentJobs().kept).toEqual([[2], []]);
+		await reader.detail(a, query, 5000);
+		expect(started.flatMap((worker) => worker.jobs).at(-1)).toMatchObject({ kind: 'detail', isCached: false });
+	} finally {
+		await reader.close();
+	}
+}, 20_000);
+
+it('fails the queries of a stopped worker and replaces it', async () => {
+	const reader = new LevelReader(smallDatabase('failure.db'));
+	try {
+		const expected = (await reader.view([a, b], query)).columns;
+		const asked = reader.view([a, b], query);
+		const failed = new Error('out of memory');
+		started[1]!.emit('error', failed);
+		started[1]!.emit('exit', 1);
+		await expect(asked).rejects.toMatchObject({ message: 'Level worker stopped', cause: failed });
+		await started[1]!.terminate(); // only its events were faked
+
+		expect((await reader.view([a, b], query)).columns).toEqual(expected);
+		expect(started).toHaveLength(3);
+		expect(started[2]!.jobs.map((job) => job.kind)).toEqual(['column']);
+	} finally {
+		await reader.close();
+	}
+}, 20_000);
+
+it('fails the queries still running when it closes', async () => {
+	const reader = new LevelReader(smallDatabase('closing.db'));
+	const asked = expect(reader.view([a, b], query)).rejects.toThrow('Level reader closed');
+	await reader.close();
+	await asked;
+}, 20_000);

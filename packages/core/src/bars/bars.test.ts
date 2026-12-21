@@ -26,27 +26,6 @@ it('Aggregator builds bars and cells', () => {
 	expect(aggregator.drain()).toEqual({ bars: [], cells: [] });
 });
 
-it('Aggregator counts off-book trades in cells only', () => {
-	const aggregator = new Aggregator(10);
-	for (const t of [
-		trade(1000, 105),
-		{ ...trade(1500, 120, 2), offBook: true as const },
-		{ ...trade(1700, 80, 1, -1), offBook: true as const },
-		trade(1999, 101),
-		{ ...trade(2500, 90), offBook: true as const }, // the only trade of its second
-	]) {
-		aggregator.push(t);
-	}
-	const { bars, cells } = aggregator.drain();
-	expect(bars).toEqual([{ ts: 1000, open: 105, high: 105, low: 101, close: 101 }]);
-	expect(cells).toEqual([
-		{ minute: 0, level: 10, buyUsd: 105 + 101, sellUsd: 0, trades: 2 },
-		{ minute: 0, level: 12, buyUsd: 240, sellUsd: 0, trades: 1 },
-		{ minute: 0, level: 8, buyUsd: 0, sellUsd: 80, trades: 1 },
-		{ minute: 0, level: 9, buyUsd: 90, sellUsd: 0, trades: 1 },
-	]);
-});
-
 describe('aftermath', () => {
 	const series = { side: 1 as Side, knownTs: 10_500, priceBefore: 1000, lastPrice: 1010 };
 	const bars = [

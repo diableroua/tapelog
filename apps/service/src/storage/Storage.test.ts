@@ -142,7 +142,7 @@ it('reads series known at the same moment in the order in which they are ranked 
 	expect(ranks.next(0, 0, 10).map((row) => row.side)).toEqual([1, -1]);
 });
 
-it('compares closes in common seconds and samples a long period', () => {
+it('compares closes in common seconds', () => {
 	const { bars } = openStorage(':memory:');
 	const bar = (ts: number, close: number) => ({ ts, open: close, high: close, low: close, close });
 	bars.add(0, [bar(0, 100), bar(1000, 101), bar(2000, 102), bar(4000, 104)], []);
@@ -155,8 +155,65 @@ it('compares closes in common seconds and samples a long period', () => {
 	]);
 	expect(bars.closeDiffs(0, 1, 2000, 4000)).toEqual([{ refClose: 102, diff: -1 }]);
 	expect(bars.closeDiffs(1, 0, 2000, 4000)).toEqual([{ refClose: 101, diff: 1 }]);
-	// 100 000 seconds give every second second, at most 50 000
-	expect(bars.closeDiffs(0, 1, 0, 100_000_000).map((row) => row.refClose)).toEqual([100, 102, 104]);
-	// 200 000 seconds give every fourth
-	expect(bars.closeDiffs(0, 1, 0, 200_000_000).map((row) => row.refClose)).toEqual([100, 104]);
+	// A long period with few common seconds keeps them all
+	expect(bars.closeDiffs(0, 1, 0, 200_000_000)).toHaveLength(4);
+});
+
+it('keeps the common seconds of a quiet market in a long period', () => {
+	const { bars } = openStorage(':memory:');
+	const bar = (ts: number, close: number) => ({ ts, open: close, high: close, low: close, close });
+	// Only odd seconds are common, which sampling by time with a step of whole even seconds would all miss.
+	const times = [1000, 3000, 7000, 99_999_000];
+	bars.add(
+		0,
+		times.map((ts) => bar(ts, 100)),
+		[],
+	);
+	bars.add(
+		1,
+		times.map((ts) => bar(ts, 101)),
+		[],
+	);
+	expect(bars.closeDiffs(0, 1, 0, 200_000_000)).toHaveLength(4);
+});
+
+it('keeps every common second of a quiet market next to a busy reference', () => {
+	const { bars } = openStorage(':memory:');
+	const bar = (ts: number, close: number) => ({ ts, open: close, high: close, low: close, close });
+	bars.add(
+		0,
+		Array.from({ length: 100_001 }, (_, i) => bar(i * 1000, 100)),
+		[],
+	);
+	bars.add(
+		1,
+		[1000, 3000, 7000, 99_999_000].map((ts) => bar(ts, 101)),
+		[],
+	);
+	expect(bars.closeDiffs(0, 1, 0, 200_000_000)).toEqual(Array(4).fill({ refClose: 100, diff: 1 }));
+	expect(bars.closeDiffs(1, 0, 0, 200_000_000)).toEqual(Array(4).fill({ refClose: 101, diff: -1 }));
+});
+
+it('samples at most 50 000 common seconds evenly by count', () => {
+	const { bars } = openStorage(':memory:');
+	const bar = (ts: number, close: number) => ({ ts, open: close, high: close, low: close, close });
+	const count = 100_001; // every third common second is taken: 33 334 of them
+	bars.add(
+		0,
+		Array.from({ length: count }, (_, i) => bar(i * 1000, i)),
+		[],
+	);
+	bars.add(
+		1,
+		Array.from({ length: count }, (_, i) => bar(i * 1000, i + 1)),
+		[],
+	);
+	const diffs = bars.closeDiffs(0, 1, 0, count * 1000);
+	expect(diffs).toHaveLength(33_334);
+	expect(diffs.slice(0, 3)).toEqual([
+		{ refClose: 0, diff: 1 },
+		{ refClose: 3, diff: 1 },
+		{ refClose: 6, diff: 1 },
+	]);
+	expect(diffs.at(-1)!.refClose).toBe(99_999);
 });

@@ -37,7 +37,6 @@ it('keeps block trades as ordinary ones by default, and can drop them', () => {
 	const live = stream[0]!.data.map((trade, i) => ({ ...trade, BT: i === 0 }));
 	const listed = rest.slice(0, 3).map((trade, i) => ({ ...trade, isBlockTrade: i === 0 }));
 	expect(streamTrades(live)).toHaveLength(2);
-	expect(streamTrades(live)[0]).not.toHaveProperty('offBook');
 	expect(restTrades(listed)).toHaveLength(3);
 	expect(streamTrades(live, 'dropped').map((trade) => trade.id)).toEqual([live[1]!.i]);
 	expect(restTrades(listed, 'dropped').map((trade) => trade.id)).toEqual([listed[2]!.execId, listed[1]!.execId]);

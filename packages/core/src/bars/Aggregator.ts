@@ -13,9 +13,8 @@ export class Aggregator {
 		this.#baseStep = baseStep;
 	}
 
-	/** An off-book trade adds volume to its cell but no price to the bars. */
-	push({ ts, price, qty, side, offBook }: Trade) {
-		if (!offBook) this.#addPrice(ts, price);
+	push({ ts, price, qty, side }: Trade) {
+		this.#addPrice(ts, price);
 		const minute = ts - (ts % MINUTE);
 		const level = levelOf(price, this.#baseStep);
 		const key = `${minute}:${level}`;

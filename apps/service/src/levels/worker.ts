@@ -9,9 +9,14 @@ const storage = openStorage(workerData as string);
 const cache = new BarCache(storage);
 
 function run(job: Job) {
-	if (job.kind === 'detail') return levelDetail(storage, cache, job.market, job.level, job.query);
-	cache.keepOnly(job.kept);
-	return levelColumn(storage, cache, job.market, job.reference, job.query);
+	switch (job.kind) {
+		case 'keep':
+			return cache.keepOnly(job.kept);
+		case 'detail':
+			return levelDetail(storage, job.isCached ? cache : new BarCache(storage), job.market, job.level, job.query);
+		case 'column':
+			return levelColumn(storage, cache, job.market, job.reference, job.query);
+	}
 }
 
 function answer(job: Job): Answer {

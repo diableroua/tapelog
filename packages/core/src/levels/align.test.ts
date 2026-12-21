@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULTS } from '../params.ts';
 import { alignShift, confirmThreshold, median } from './align.ts';
+
+const SHARE = DEFAULTS.maxOffsetShare;
 
 describe('median', () => {
 	it('takes the middle value, or the mean of the two middle ones', () => {
@@ -21,24 +24,24 @@ describe('median', () => {
 
 describe('alignShift', () => {
 	it('rounds the median offset to whole steps', () => {
-		expect(alignShift([7.1, 7.3, 9], 10, 50_000)).toEqual({ offset: 7.3, shift: 1 });
-		expect(alignShift([-47.2, -47.4, -46.9, -47.2], 10, 90_000)).toEqual({ offset: -47.2, shift: -5 });
-		expect(alignShift([4.9, 2, 3], 10, 50_000)).toEqual({ offset: 3, shift: 0 });
-		expect(alignShift([0.5, 0.6, 0.7], 2, 100)).toEqual({ offset: 0.6, shift: 0 });
+		expect(alignShift([7.1, 7.3, 9], 10, 50_000, SHARE)).toEqual({ offset: 7.3, shift: 1 });
+		expect(alignShift([-47.2, -47.4, -46.9, -47.2], 10, 90_000, SHARE)).toEqual({ offset: -47.2, shift: -5 });
+		expect(alignShift([4.9, 2, 3], 10, 50_000, SHARE)).toEqual({ offset: 3, shift: 0 });
+		expect(alignShift([0.5, 0.6, 0.7], 2, 100, SHARE)).toEqual({ offset: 0.6, shift: 0 });
 	});
 
 	it('never gives a negative zero', () => {
-		expect(Object.is(alignShift([-3], 10, 50_000).shift, 0)).toBe(true);
+		expect(Object.is(alignShift([-3], 10, 50_000, SHARE).shift, 0)).toBe(true);
 	});
 
 	it('does not align markets without common seconds', () => {
-		expect(alignShift([], 10, 50_000)).toEqual({ offset: null, shift: null });
+		expect(alignShift([], 10, 50_000, SHARE)).toEqual({ offset: null, shift: null });
 	});
 
 	it('does not align markets more than 2% of price apart', () => {
-		expect(alignShift([1000], 10, 50_000)).toEqual({ offset: 1000, shift: 100 }); // exactly 2%
-		expect(alignShift([1000.1], 10, 50_000)).toEqual({ offset: 1000.1, shift: null });
-		expect(alignShift([-1000.1], 10, 50_000)).toEqual({ offset: -1000.1, shift: null });
+		expect(alignShift([1000], 10, 50_000, SHARE)).toEqual({ offset: 1000, shift: 100 }); // exactly 2%
+		expect(alignShift([1000.1], 10, 50_000, SHARE)).toEqual({ offset: 1000.1, shift: null });
+		expect(alignShift([-1000.1], 10, 50_000, SHARE)).toEqual({ offset: -1000.1, shift: null });
 	});
 });
 

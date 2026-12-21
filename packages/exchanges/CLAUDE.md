@@ -20,7 +20,6 @@ Everything that differs between exchanges: addresses, limits, formats, units of 
 - `loadHole` gives every trade of the hole in order or throws. Never skip missing data silently.
 - `isNext` is true only when it is certain that no trade was missed. With unordered ids only a reconnection shows a gap, so a hole is loaded after every one, unless the list of latest trades the connection starts with reaches back past the last trade (`RecentIds.snapshot`).
 - A stream starts after the last stored trade (`openStream`'s `after`): past trades it brings must not be passed again.
-- A connector may set `offBook` only on trades that its hole sources contain with the same id.
 - Handle pongs before `JSON.parse`: some exchanges answer a ping with plain text.
 
 ## Not visible from the code

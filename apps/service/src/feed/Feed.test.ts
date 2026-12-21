@@ -50,12 +50,14 @@ const ready = (storage: Storage, feed: Feed) =>
 const dump = (storage: Storage) => dumpStored(storage, end);
 const settledSeries = (storage: Storage, joins: Trade[]) => settledSeriesOf(storage, joins, end);
 
-let expected: Storage;
+let stored: Storage | undefined;
+/** All trades stored in one pass, built once: the tests only read it. */
+const onePass = () => (stored ??= storeAll(all));
 beforeEach(() => void vi.spyOn(console, 'error').mockImplementation(() => {}));
 afterEach(() => vi.restoreAllMocks());
 
 it('gives the same data as one pass when the stream starts late and breaks', { timeout: 60_000 }, async () => {
-	expected = storeAll(all);
+	const expected = onePass();
 	const storage = openStorage(':memory:');
 	const feed = new Feed({ storage, market, exchange });
 	const [a, b, c, d] = [0.962, 0.97, 0.975, 0.98].map(burstAt) as [number, number, number, number];
@@ -94,7 +96,7 @@ it('loses nothing when saving fails for a while', { timeout: 60_000 }, async () 
 	resume(feed, c, all.length);
 	expect(feed.status().error).toBeNull();
 	await ready(storage, feed);
-	expect(dump(storage)).toEqual(dump(storeAll(all)));
+	expect(dump(storage)).toEqual(dump(onePass()));
 });
 
 it('continues the stored segment after a restart whose first trade is next', { timeout: 60_000 }, async () => {
@@ -111,7 +113,7 @@ it('continues the stored segment after a restart whose first trade is next', { t
 	await ready(storage, after);
 	expect(loadHole).not.toHaveBeenCalled();
 
-	expected = storeAll(all);
+	const expected = onePass();
 	expect(dump(storage)).toEqual(dump(expected));
 	// Series and their ranks around the restart are as in one pass. Only the start of the stream is a join.
 	expect(settledSeries(storage, [all[a]!])).toEqual(settledSeries(expected, [all[a]!]));
@@ -184,19 +186,6 @@ it('loads nothing before the first trade', () => {
 	expect(feed.status()).toMatchObject({ lastTs: null, price: null, loadingTs: null, loaded: [] });
 });
 
-it('shows the price of book trades only and stores off-book volume in cells only', () => {
-	const storage = openStorage(':memory:');
-	const feed = new Feed({ storage, market, exchange });
-	const book = all[0]!;
-	feed.push(book, false);
-	feed.push({ ...book, id: Number(book.id) + 1, ts: book.ts + 1500, price: book.price * 2, offBook: true }, true);
-	feed.flush();
-	expect(feed.status()).toMatchObject({ lastTs: book.ts + 1500, price: book.price });
-	expect(storage.bars.range(market.id, 0, book.ts + 2000)).toHaveLength(1);
-	expect(storage.bars.volumes(market.id, 0, book.ts + 2000, 1).map((row) => row.trades)).toEqual([1, 1]);
-	feed.close();
-});
-
 it('keeps all volume when saving fails just before ranking starts', { timeout: 60_000 }, async () => {
 	const storage = openStorage(':memory:');
 	const feed = new Feed({ storage, market, exchange });
@@ -216,7 +205,7 @@ it('keeps all volume when saving fails just before ranking starts', { timeout: 6
 	failing.mockImplementation(save);
 	resume(feed, b + 10, all.length);
 	await ready(storage, feed);
-	expect(dump(storage)).toEqual(dump(storeAll(all)));
+	expect(dump(storage)).toEqual(dump(onePass()));
 });
 
 it('fills the holes it can and ranks again 24 h after one it cannot fill', { timeout: 60_000 }, async () => {
@@ -330,7 +319,7 @@ it('settles series again when trades after them are loaded late', { timeout: 60_
 			.filter((row) => row.knownTs < all[b - 5]!.ts)
 			.map((row) => [row.knownTs, row.ret10, row.ret60, row.ret300, row.revertedTs]);
 	expect(near(storage).length).toBeGreaterThan(3);
-	expect(near(storage)).toEqual(near(storeAll(all)));
+	expect(near(storage)).toEqual(near(onePass()));
 });
 
 it('joins prices of a second that was loaded in two parts', async () => {
@@ -404,8 +393,8 @@ it('gives the same ranks when the first attempts to load fail', { timeout: 60_00
 	expect(await tryAfter(62)).toBe(2); // the delay has doubled
 	expect(await tryAfter(92)).toBe(3);
 	await ready(storage, feed);
-	expect(dump(storage)).toEqual(dump(storeAll(all)));
-	const [actual, reference] = [storage, storeAll(all)].map((source) => new Set(settledSeries(source, [all[a]!])));
+	expect(dump(storage)).toEqual(dump(onePass()));
+	const [actual, reference] = [storage, onePass()].map((source) => new Set(settledSeries(source, [all[a]!])));
 	expect([...reference!].filter((row) => !actual!.has(row)).length).toBeLessThanOrEqual(reference!.size * 0.01);
 	expect(Math.abs(actual!.size - reference!.size)).toBeLessThanOrEqual(3);
 });

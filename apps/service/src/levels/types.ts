@@ -3,14 +3,16 @@ import type { Market } from '@tapelog/contracts';
 export type LevelQuery = { fromTs: number; toTs: number; step: number; xBps: number; horizonMs: number };
 
 /**
- * The levels of one market of a view, or the details of one level.
+ * The levels of one market of a view, the details of one level, or the markets whose bars a worker keeps.
  * `reference` is the market a column is aligned to, none for the reference itself.
- * `kept` are the markets whose bars the worker keeps for the next queries.
+ * A detail that is not `isCached` reads its bars without keeping them: its market has no worker that keeps it.
  */
-export type Task = { query: LevelQuery } & (
-	| { kind: 'column'; market: Market; reference: number | undefined; kept: number[] }
-	| { kind: 'detail'; market: Market; level: number }
-);
+export type Task =
+	| { kind: 'keep'; kept: number[] }
+	| ({ query: LevelQuery } & (
+			| { kind: 'column'; market: Market; reference: number | undefined }
+			| { kind: 'detail'; market: Market; level: number; isCached: boolean }
+	  ));
 
 /** Messages between LevelReader and its workers. */
 export type Job = Task & { id: number };

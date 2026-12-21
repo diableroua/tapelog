@@ -1,4 +1,4 @@
-import { setTimeout as sleep } from 'node:timers/promises';
+import { setImmediate, setTimeout as sleep } from 'node:timers/promises';
 import { DAY } from '@tapelog/core';
 import type { Exchange } from '@tapelog/exchanges';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -39,11 +39,14 @@ function start(storage: Storage, loadHole = exchange.loadHole) {
 const push = (feed: Feed, from: number, to: number) => {
 	for (let i = from; i < to; i++) feed.push(all[i]!, i > from);
 };
-/** Flushes like the service does until nothing is loading or ranked. */
+/**
+ * Flushes like the service does until nothing is loading or ranked. The feed waits for nothing but its own
+ * steps, so a turn of the event loop is enough between flushes: a 1 ms timer takes 15 ms on Windows.
+ */
 async function idle(feed: Feed) {
 	for (let i = 0; i < 20 || feed.status().loadingTs !== null; i++) {
 		feed.flush();
-		await sleep(1);
+		await setImmediate();
 	}
 }
 let nowMs = 0;
@@ -73,9 +76,16 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
+let stored: Storage | undefined;
+/**
+ * All trades stored in one pass, built once: the tests only read it. Series known before the end of a shorter
+ * recording are the same in it, as nothing is calculated from later trades.
+ */
+const onePass = () => (stored ??= storeAll(all));
+
 /** The first series after a join is not recorded, which can shift a percentile a little. */
-function expectAlmostAll(storage: Storage, from: number, to: number, end: number) {
-	const reference = ranked(storeAll(all.slice(0, end)), from, to);
+function expectAlmostAll(storage: Storage, from: number, to: number) {
+	const reference = ranked(onePass(), from, to);
 	const actual = new Set(ranked(storage, from, to));
 	expect(reference.length).toBeGreaterThan(100);
 	expect(reference.filter((key) => !actual.has(key)).length).toBeLessThanOrEqual(reference.length * 0.02);
@@ -110,7 +120,7 @@ it('loses nothing when saving fails between two steps of ranking', async () => {
 	for (let i = b + 200; i < end; i++) feed.push(all[i]!, true);
 	await idle(feed);
 	expect(storage.segments.list(0)).toHaveLength(1);
-	expect(countTrades(storage)).toBe(countTrades(storeAll(all.slice(0, end))));
+	expect(countTrades(storage)).toBe(end); // every trade before end
 });
 
 it('sees an interruption that happens just when loading ends', async () => {
@@ -128,7 +138,7 @@ it('sees an interruption that happens just when loading ends', async () => {
 	await idle(feed);
 	expect(storage.segments.list(0)).toHaveLength(1);
 	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
-	expectAlmostAll(storage, a, b, end);
+	expectAlmostAll(storage, a, b);
 });
 
 it('does not give up a hole after one error, even when 24 h after it are loaded', async () => {
@@ -160,7 +170,7 @@ it('does not give up a hole after one error, even when 24 h after it are loaded'
 	await idle(feed);
 	expect(feed.status()).toMatchObject({ error: null, loaded: [{ fromTs: DAY }] });
 	expect(countTrades(storage)).toBe(all.slice(0, end).filter((t) => t.ts >= DAY).length);
-	expectAlmostAll(storage, at(2.1), at(3), end);
+	expectAlmostAll(storage, at(2.1), at(3));
 });
 
 it('does not give up a hole without a connection', async () => {
@@ -197,7 +207,7 @@ it('ranks a loaded hole that follows a very short recording', async () => {
 	passHours(0.1);
 	await idle(feed);
 	expect(storage.segments.list(0)).toHaveLength(1);
-	expectAlmostAll(storage, one, c, end);
+	expectAlmostAll(storage, one, c);
 });
 
 it('ranks series before a permanent hole against their own 24 h', async () => {
@@ -220,7 +230,7 @@ it('ranks series before a permanent hole against their own 24 h', async () => {
 	expect(storage.ranks.firstUnrankedTs(0)).not.toBeNull(); // failed only twice, the time may have passed in sleep
 	await keepTrying(feed);
 	expect(storage.segments.list(0)).toHaveLength(2);
-	expectAlmostAll(storage, a, b, end);
+	expectAlmostAll(storage, a, b);
 	const warm = storage.series.since(0, all[c]!.ts).filter((row) => row.knownTs < all[c]!.ts + DAY);
 	expect(warm.length).toBeGreaterThan(100);
 	expect(warm.every((row) => row.sizeRank === null)).toBe(true);
@@ -233,7 +243,7 @@ it('settles the last series before a long interruption', async () => {
 	// The ranker would drop a small series, and the last one is what matters here.
 	let last = at(8.25);
 	const reference = new Map(
-		storeAll(all)
+		onePass()
 			.series.since(0, 0)
 			.map((row) => [row.knownTs, row]),
 	);

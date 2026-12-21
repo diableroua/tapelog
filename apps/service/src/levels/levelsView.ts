@@ -1,11 +1,11 @@
-import type { LevelColumn, LevelRow, LevelsView, Market, SummaryRow } from '@tapelog/contracts';
+import type { Interval, LevelColumn, LevelRow, LevelsView, Market, SummaryRow } from '@tapelog/contracts';
 import { DEFAULTS, alignShift, confirmThreshold, type Alignment } from '@tapelog/core';
-import type { Storage } from '../storage/index.ts';
+import type { Segment, Storage } from '../storage/index.ts';
 import type { BarCache } from './BarCache.ts';
 import { levelRows } from './levelRows.ts';
 import type { LevelQuery } from './types.ts';
 
-type Reader = Pick<Storage, 'bars' | 'series'>;
+type Reader = Pick<Storage, 'bars' | 'series' | 'segments'>;
 
 const REFERENCE: Alignment = { offset: 0, shift: 0 };
 
@@ -23,7 +23,22 @@ export function levelColumn(
 		market: market.id,
 		...(reference === undefined ? REFERENCE : align(storage, reference, market.id, query)),
 		rows: levelRows(storage, cache, market, query),
+		gaps: gapsOf(storage.segments.list(market.id), query.fromTs, query.toTs),
 	};
+}
+
+/** Parts of the period without stored data, up to the market's last stored trade: it may be quiet after that. */
+function gapsOf(segments: Segment[], fromTs: number, toTs: number): Interval[] {
+	const endTs = Math.min(toTs, segments.at(-1)?.toTs ?? toTs);
+	const gaps: Interval[] = [];
+	let reachedTs = fromTs;
+	for (const segment of segments) {
+		if (reachedTs >= endTs) break;
+		if (segment.fromTs > reachedTs) gaps.push({ fromTs: reachedTs, toTs: Math.min(segment.fromTs, endTs) });
+		reachedTs = Math.max(reachedTs, segment.toTs);
+	}
+	if (reachedTs < endTs) gaps.push({ fromTs: reachedTs, toTs: endTs });
+	return gaps;
 }
 
 /** The columns and their sum aligned to the first column, the reference. */
@@ -40,6 +55,7 @@ function align(storage: Reader, reference: number, market: number, { fromTs, toT
 		diffs.map((row) => row.diff),
 		step,
 		price,
+		DEFAULTS.maxOffsetShare,
 	);
 }
 

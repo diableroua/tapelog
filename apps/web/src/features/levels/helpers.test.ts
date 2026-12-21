@@ -15,6 +15,7 @@ const column = (market: number, shift: number | null, levels: number[]): LevelCo
 	shift,
 	offset: shift === null ? null : shift * 10,
 	rows: levels.map(cell),
+	gaps: [],
 });
 
 it('puts every column on the reference scale and joins their levels', () => {

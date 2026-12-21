@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers/promises';
 import { DAY, MINUTE, SECOND, type Trade } from '@tapelog/core';
 import { HoleCursor, RecentIds, recentTrades, type Exchange, type Hole } from '@tapelog/exchanges';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -143,9 +144,10 @@ it('gives the same data as one pass when lists of the latest trades cover every 
 
 	const end = all.at(-1)!.ts;
 	expect(starts).toEqual([bybitLike.snapshot(a)[0]]);
-	expect(dumpStored(storage, end)).toEqual(dumpStored(storeAll(all), end));
+	const onePass = storeAll(all);
+	expect(dumpStored(storage, end)).toEqual(dumpStored(onePass, end));
 	// The restart continues the stored segment, so series around it are as in one pass. Only the live start is a join.
-	const [actual, reference] = [storage, storeAll(all)].map((source) => settledSeries(source, starts, end));
+	const [actual, reference] = [storage, onePass].map((source) => settledSeries(source, starts, end));
 	expect(reference!.length).toBeGreaterThan(500);
 	expect(actual).toEqual(reference);
 });
@@ -177,7 +179,7 @@ describe.each([
 		const idle = async () => {
 			for (let i = 0; i < 20 || recording.feed.status().loadingTs !== null; i++) {
 				recording.feed.flush();
-				await new Promise((resolve) => setTimeout(resolve, 1));
+				await setImmediate(); // the feed waits for nothing but its own steps
 			}
 		};
 		await vi.waitFor(() => expect(attempts()).toHaveLength(1), 20_000);

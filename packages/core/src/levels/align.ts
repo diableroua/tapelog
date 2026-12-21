@@ -1,6 +1,3 @@
-/** Markets further apart than this share of price do not quote the same unit of the coin, or one has bad data. */
-const MAX_OFFSET_SHARE = 0.02;
-
 /** How a market's prices relate to the reference market's. null when they cannot be compared. */
 export type Alignment = {
 	/** Median of the market's close minus the reference close over common seconds. */
@@ -19,10 +16,13 @@ export function median(values: number[]): number | null {
 	return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
 }
 
-/** Alignment from close differences in common seconds, with the step of the levels and a reference price. */
-export function alignShift(diffs: number[], step: number, price: number): Alignment {
+/**
+ * Alignment from close differences in common seconds, with the step of the levels and a reference price.
+ * An offset over `maxOffsetShare` of the price gives no shift.
+ */
+export function alignShift(diffs: number[], step: number, price: number, maxOffsetShare: number): Alignment {
 	const offset = median(diffs);
-	if (offset === null || Math.abs(offset) > price * MAX_OFFSET_SHARE) return { offset, shift: null };
+	if (offset === null || Math.abs(offset) > price * maxOffsetShare) return { offset, shift: null };
 	// `+ 0` turns -0 from rounding a small negative offset into 0
 	return { offset, shift: Math.round(offset / step) + 0 };
 }

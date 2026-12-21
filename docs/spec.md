@@ -18,7 +18,6 @@ The numbers are starting values. Tune them only on the training period.
 | Term | Definition |
 |---|---|
 | Trade | An execution from the exchange: time, price, size in coin and USD, aggressor side |
-| Off-book trade | A trade agreed outside the order book, such as a block trade. It is not aggression, so it counts in level volume only: it is not part of series, prices, visits or the current price |
 | Series | Trades of one exchange, ticker and side with pauses of at most 50 ms. Known 50 ms after its last trade (at 200 ms, separate orders merged into series up to 20 s long). This is an approximation: exchanges do not reveal the exact size of the original order |
 | Size | Series total in USD and its percentile among series of the past 24 h |
 | Effect | Move from the last price before the series to its last price, in bps, signed by side |
@@ -47,7 +46,7 @@ The tape shows series at or above the 90th size percentile. Level volume include
 - **Level:** a price bucket. The base step is about 0.02% of price, rounded to 1, 2 or 5 times a power of ten that the tick size allows (BTC: $10). It is fixed when a ticker is first recorded, because stored levels are counted in it. The interface can use a larger step.
 - **Visit:** price entered the bucket. A new visit counts only after price has moved at least one step away.
 - **Reaction:** which comes first from the entry price: X in the direction of travel (**broken**) or X against it (**held**). X is at least one step. If neither happens within the horizon (5, 15 or 60 min): **no reaction**. Prices after a data gap never decide a visit made before it: its result is **unknown**.
-- **Alignment:** markets of one coin on several exchanges trade at slightly different prices. The first market on the screen is the reference. Another market's offset is the median of its 1-second close minus the reference close over common seconds of the period (a long period samples every n-th second, at most 50 000). Its shift is the offset in whole steps, rounded; its level minus the shift is the reference level at the same price. Without common seconds, or with an offset over 2% of the reference price, the market is not aligned: it keeps its column but stays out of the summary.
+- **Alignment:** markets of one coin on several exchanges trade at slightly different prices. The first market on the screen is the reference. Another market's offset is the median of its 1-second close minus the reference close over common seconds of the period (a long period takes every n-th second of the market with fewer seconds, at most 50 000, so a quiet market keeps all its common seconds). Its shift is the offset in whole steps, rounded; its level minus the shift is the reference level at the same price. Without common seconds, or with an offset over 2% of the reference price, the market is not aligned: it keeps its column but stays out of the summary.
 - **Summary:** volume of all aligned markets added up by reference level. Its price is the reference price of that level.
 - **Confirmation:** a market confirms a level when its volume there is at or above the 80th percentile of its own level volumes in the period (nearest rank: the smallest volume with at least 80% of the levels at or below it).
 

@@ -1,4 +1,5 @@
 import type { SeriesRow } from './series.ts';
+import type { Interval } from './status.ts';
 
 export type LevelRow = {
 	level: number;
@@ -34,6 +35,12 @@ export type LevelColumn = {
 	/** Median of the market's price minus the reference price, null without common seconds. */
 	offset: number | null;
 	rows: LevelRow[];
+	/**
+	 * Parts of the period without stored data, in time order. Time after the market's last stored trade is not
+	 * included: the market may just be quiet, and its connection state tells the rest. Its rows, and so the summary,
+	 * lack the volume of these parts.
+	 */
+	gaps: Interval[];
 };
 
 /** Volume of the aligned columns at one level of the reference market. */

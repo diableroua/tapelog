@@ -1,6 +1,6 @@
 import type { Market } from '@tapelog/contracts';
 import type { Side } from '@tapelog/core';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Ingest } from '../feed/Ingest.ts';
 import { openStorage, type Storage } from '../storage/index.ts';
 import { market } from '../testing/market.ts';
@@ -9,6 +9,9 @@ import { makeTrades } from '../testing/trades.ts';
 import { BarCache } from './BarCache.ts';
 import { levelRows } from './levelRows.ts';
 import { levelColumn, levelsView } from './levelsView.ts';
+
+/** Storing a day of trades takes seconds when all test files run at once. */
+vi.setConfig({ testTimeout: 30_000 });
 
 const marketWithId = (id: number): Market => ({ ...market, id, symbol: `M${id}` });
 const query = { fromTs: 0, toTs: 60_000, step: 10, xBps: 20, horizonMs: 60_000 };
@@ -78,7 +81,9 @@ it('gives a single market its usual rows and a summary of them', () => {
 	const day = { ...query, toTs: trades.at(-1)!.ts + 60_000, step: 50 };
 	const rows = levelRows(storage, new BarCache(storage), market, day);
 	const view = viewOf(storage, [market], day);
-	expect(view.columns).toEqual([{ market: 0, shift: 0, offset: 0, rows }]);
+	expect(view.columns).toEqual([
+		{ market: 0, shift: 0, offset: 0, rows, gaps: [{ fromTs: 0, toTs: trades[0]!.ts }] },
+	]);
 	expect(view.summary.map(({ level, buyUsd, sellUsd }) => ({ level, buyUsd, sellUsd }))).toEqual(
 		rows.map(({ level, buyUsd, sellUsd }) => ({ level, buyUsd, sellUsd })),
 	);
@@ -87,4 +92,21 @@ it('gives a single market its usual rows and a summary of them', () => {
 	// At or above the 80th percentile: about the top fifth of the levels
 	expect(confirmed.length).toBe(volumes.length - Math.ceil(0.8 * volumes.length) + 1);
 	expect(confirmed.every((row) => row.buyUsd + row.sellUsd >= volumes[confirmed.length - 1]!)).toBe(true);
+});
+
+it('tells the missing time of each column, so an incomplete summary can be shown as such', () => {
+	const storage = twoMarkets(); // both stored from 0 to 2000 without a break
+	store(storage, 1, -1, 10_000, [50_012.3, 50_022.3], [1, 1]); // a second segment after a hole
+	store(storage, 2, 1, 5000, [50_005, 50_015], [1, 1]); // first recorded inside the period
+	const view = viewOf(storage, [0, 1, 2, 3].map(marketWithId));
+	// The time after a market's last trade is not counted: it can be quiet, and its connection shows the rest.
+	expect(view.columns.map((column) => column.gaps)).toEqual([
+		[],
+		[{ fromTs: 2000, toTs: 10_000 }],
+		[{ fromTs: 0, toTs: 5000 }],
+		[{ fromTs: 0, toTs: 60_000 }], // nothing stored
+	]);
+	expect(viewOf(storage, [1].map(marketWithId), { ...query, fromTs: 3000, toTs: 8000 }).columns[0]!.gaps).toEqual([
+		{ fromTs: 3000, toTs: 8000 },
+	]);
 });

@@ -20,7 +20,7 @@ export type BlockTrades = 'ordinary' | 'dropped';
 /**
  * PENDING DECISION, settled by the overnight comparison with the archive of 2026-12-21 (after 01:30 UTC on
  * 2026-12-22): what a block trade (stream BT, REST isBlockTrade) is.
- * - 'ordinary' (chosen until then): kept as an ordinary trade, never offBook. The archive has no BT column, so history
+ * - 'ordinary' (chosen until then): kept as an ordinary trade. The archive has no BT column, so history
  *   cannot tell block trades apart, and history and live data must give the same result.
  * - 'dropped': dropped live and from REST, for the case that the archive leaves block trades out.
  * RPI fills are ordinary trades either way.
