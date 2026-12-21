@@ -16,10 +16,10 @@ const all = makeTrades(9.8);
 const at = (day: number) => all.findIndex((t, i) => t.ts > day * DAY && t.ts - all[i - 1]!.ts > 500);
 
 const exchange: Exchange = {
-	name: 'Test',
+	name: 'Binance',
+	type: 'usdm',
 	listTickers: async () => [],
 	openStream: () => () => {},
-	readDay: async () => undefined,
 	async *loadHole(_, { after, before, fromTs }) {
 		const to = Number(before.id) - 1000;
 		const from = after ? Number(after.id) - 999 : all.findIndex((t) => t.ts >= fromTs);

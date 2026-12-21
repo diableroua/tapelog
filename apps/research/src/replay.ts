@@ -13,7 +13,7 @@ export async function replay(symbol: string, fromTs: number, endTs: number, onTr
 	const days = Array.from({ length: (endTs - fromTs) / DAY }, (_, i) => isoDay(fromTs + i * DAY));
 	const load = (i: number) => {
 		const day = days[i];
-		const result = day === undefined ? undefined : exchange.readDay({ symbol, contractUsd: null }, day);
+		const result = day === undefined ? undefined : exchange.readDay({ symbol, contractSize: null }, day);
 		result?.catch(() => {}); // the await below handles the error
 		return result;
 	};

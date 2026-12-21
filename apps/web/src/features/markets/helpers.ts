@@ -1,4 +1,4 @@
-import type { Market, MarketType, Ticker } from '../../api';
+import type { Market, MarketType, Ticker, Venue } from '../../api';
 import { usd } from '../../lib';
 
 const MAX_OPTIONS = 50;
@@ -24,9 +24,24 @@ export function findTickers(tickers: Pick<Ticker, 'symbol' | 'volumeUsd'>[], rec
 		}));
 }
 
-/** What to show after the type was changed: the same coin if it is recorded, else any recorded ticker of the type. */
-export function marketOfType(markets: Market[], type: MarketType, current: Market): Market | undefined {
-	const coin = (symbol: string) => symbol.replace(/(USDT|USDC|FDUSD|USD1|USD)(_.*)?$/, '');
-	const ofType = markets.filter((market) => market.type === type);
-	return ofType.find((market) => coin(market.symbol) === coin(current.symbol)) ?? ofType[0];
+/** Whether the market is traded on that exchange and type. */
+export const isOfVenue = (market: Market, { exchange, type }: Venue) =>
+	market.exchange === exchange && market.type === type;
+
+/** What to show after the venue was changed: the same coin if it is recorded there, else any ticker recorded there. */
+export function marketOfVenue(markets: Market[], venue: Venue, current: Market): Market | undefined {
+	const recorded = markets.filter((market) => isOfVenue(market, venue));
+	return recorded.find((market) => market.base === current.base) ?? recorded[0];
+}
+
+/** After the type was changed: the same exchange if it offers the type, else the first exchange that does. */
+export function venueOfType(venues: Venue[], type: MarketType, exchange: string): Venue {
+	const ofType = venues.filter((venue) => venue.type === type);
+	return ofType.find((venue) => venue.exchange === exchange) ?? ofType[0] ?? { exchange, type };
+}
+
+/** Exchanges offering the type of the venue. The venue's own exchange is kept even when it is not connected. */
+export function exchangesOf(venues: Venue[], { exchange, type }: Venue): string[] {
+	const names = venues.filter((venue) => venue.type === type).map((venue) => venue.exchange);
+	return names.includes(exchange) ? names : [exchange, ...names];
 }

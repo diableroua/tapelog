@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { request, type Market, type MarketType } from '../../api';
+import { request, type Market, type Venue } from '../../api';
 
 const RETRY_MS = 2000;
 
@@ -17,8 +17,8 @@ export function useMarkets() {
 	return {
 		markets,
 		/** Starts recording if needed. */
-		add: async (type: MarketType, symbol: string): Promise<Market> => {
-			const added = await request<Market>('markets', { type, symbol }, 'POST');
+		add: async (venue: Venue, symbol: string): Promise<Market> => {
+			const added = await request<Market>('markets', { ...venue, symbol }, 'POST');
 			setMarkets((old = []) => [...old.filter((market) => market.id !== added.id), added]);
 			return added;
 		},

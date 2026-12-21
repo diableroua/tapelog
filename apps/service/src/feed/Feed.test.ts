@@ -15,10 +15,10 @@ const end = all.at(-1)!.ts;
 const burstAt = (share: number) => all.findIndex((t, i) => i > all.length * share && t.ts - all[i - 1]!.ts > 500);
 
 const exchange: Exchange = {
-	name: 'Test',
+	name: 'Binance',
+	type: 'usdm',
 	listTickers: async () => [],
 	openStream: () => () => {},
-	readDay: async () => undefined,
 	async *loadHole(_, { after, before }) {
 		const from = after ? Number(after.id) + 1 - 1000 : 0;
 		const to = Number(before.id) - 1000;

@@ -7,6 +7,7 @@ export {
 	type SeriesRow,
 	type Status,
 	type Ticker,
+	type Venue,
 	type VisitRow,
 } from '@tapelog/contracts';
 export { request } from './client';

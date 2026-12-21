@@ -25,10 +25,10 @@ export class BinanceRest {
 	}
 
 	/** Up to 1000 trades starting from an id or a time. */
-	async trades({ symbol, contractUsd }: Instrument, from: { fromId: number } | { startTime: number }) {
+	async trades({ symbol, contractSize }: Instrument, from: { fromId: number } | { startTime: number }) {
 		const params = Object.entries({ symbol, limit: LIMIT, ...from }).map(([key, value]) => [key, String(value)]);
 		const rows = await this.get<RawTrade[]>(`aggTrades?${new URLSearchParams(params)}`);
-		return rows.map((row) => parseTrade(row, contractUsd));
+		return rows.map((row) => parseTrade(row, contractSize));
 	}
 
 	async get<T>(path: string): Promise<T> {

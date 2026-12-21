@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import type { Market, MarketType } from '../../api';
+import type { Market, Venue } from '../../api';
 import { FilterBar, useFilters, type Filters } from '../../features/filters';
 import { LevelDetail, LevelsPanel } from '../../features/levels';
 import { MarketPicker } from '../../features/markets';
@@ -10,7 +10,7 @@ import styles from './Terminal.module.css';
 
 type Props = {
 	markets: Market[];
-	onAdd: (type: MarketType, symbol: string) => Promise<Market>;
+	onAdd: (venue: Venue, symbol: string) => Promise<Market>;
 	onStop: (market: Market) => Promise<Market[]>;
 };
 

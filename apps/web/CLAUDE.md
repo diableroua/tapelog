@@ -5,7 +5,7 @@ Shows service data and calculates nothing about the market itself. Preact, CSS m
 ## Where to look
 
 - Screen layout and what features share: `app/Terminal/Terminal.tsx`
-- Market type and ticker: `features/markets/`
+- Market type, exchange and ticker: `features/markets/`
 - Filters, saved state: `features/filters/`, rules in `features/filters/helpers.ts`
 - Level table and its details: `features/levels/`
 - Tape, pause, live updates of rows: `features/tape/`, start with `features/tape/useTape.ts`

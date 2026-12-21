@@ -4,8 +4,9 @@ import { toTickers } from './tickers.ts';
 const price = (tickSize: string) => [{ filterType: 'LOT_SIZE' }, { filterType: 'PRICE_FILTER', tickSize }];
 
 it('keeps trading dollar tickers, the most traded first', () => {
-	const symbol = (name: string, quoteAsset: string, status = 'TRADING') => ({
+	const symbol = (name: string, baseAsset: string, quoteAsset: string, status = 'TRADING') => ({
 		symbol: name,
+		baseAsset,
 		quoteAsset,
 		status,
 		filters: price('0.01000000'),
@@ -17,21 +18,22 @@ it('keeps trading dollar tickers, the most traded first', () => {
 		quoteVolume: String(100 * (i + 1)),
 	}));
 	const symbols = [
-		symbol('ETHUSDC', 'USDC'),
-		symbol('BTCUSDT', 'USDT'),
-		symbol('BTCTRY', 'TRY'),
-		symbol('OLDUSDT', 'USDT', 'BREAK'),
-		symbol('NEWUSDT', 'USDT'), // has not traded yet
+		symbol('ETHUSDC', 'ETH', 'USDC'),
+		symbol('BTCUSDT', 'BTC', 'USDT'),
+		symbol('BTCTRY', 'BTC', 'TRY'),
+		symbol('OLDUSDT', 'OLD', 'USDT', 'BREAK'),
+		symbol('NEWUSDT', 'NEW', 'USDT'), // has not traded yet
 	];
 	expect(toTickers(symbols, stats)).toEqual([
-		{ symbol: 'BTCUSDT', contractUsd: null, tickSize: 0.01, price: 10.5, volumeUsd: 200 },
-		{ symbol: 'ETHUSDC', contractUsd: null, tickSize: 0.01, price: 10.5, volumeUsd: 100 },
+		{ symbol: 'BTCUSDT', base: 'BTC', contractSize: null, tickSize: 0.01, price: 10.5, volumeUsd: 200 },
+		{ symbol: 'ETHUSDC', base: 'ETH', contractSize: null, tickSize: 0.01, price: 10.5, volumeUsd: 100 },
 	]);
 });
 
 it('reads contracts of coin-settled futures', () => {
 	const symbol = (name: string, contractType: string) => ({
 		symbol: name,
+		baseAsset: 'BTC',
 		quoteAsset: 'USD',
 		contractStatus: 'TRADING',
 		contractType,
@@ -45,6 +47,13 @@ it('reads contracts of coin-settled futures', () => {
 	}));
 	const symbols = [symbol('BTCUSD_PERP', 'PERPETUAL'), symbol('BTCUSD_270326', 'NEXT_QUARTER')];
 	expect(toTickers(symbols, stats)).toEqual([
-		{ symbol: 'BTCUSD_PERP', contractUsd: 100, tickSize: 0.1, price: 46494.8, volumeUsd: 354_514_700 },
+		{
+			symbol: 'BTCUSD_PERP',
+			base: 'BTC',
+			contractSize: 100,
+			tickSize: 0.1,
+			price: 46494.8,
+			volumeUsd: 354_514_700,
+		},
 	]);
 });

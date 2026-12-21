@@ -17,11 +17,11 @@ const storage = openStorage(DB);
 const levels = new LevelReader(DB);
 const recorder = new Recorder({
 	storage,
-	exchanges: {
-		spot: new BinanceExchange('spot', 'data/binance/spot'),
-		usdm: new BinanceExchange('usdm', 'data/binance'),
-		coinm: new BinanceExchange('coinm', 'data/binance/coinm'),
-	},
+	exchanges: [
+		new BinanceExchange('spot', 'data/binance/spot'),
+		new BinanceExchange('usdm', 'data/binance'),
+		new BinanceExchange('coinm', 'data/binance/coinm'),
+	],
 });
 
 const server = startServer({

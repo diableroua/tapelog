@@ -10,12 +10,12 @@ import { toTickers, type RawStats, type RawSymbol } from './tickers.ts';
 /** One type of Binance market. Daily archives are kept in archiveDir: types share symbols, so each needs its own. */
 export class BinanceExchange implements Exchange {
 	readonly name = 'Binance';
-	#type: MarketType;
+	readonly type: MarketType;
 	#archiveDir: string;
 	#rest: BinanceRest;
 
 	constructor(type: MarketType, archiveDir: string) {
-		this.#type = type;
+		this.type = type;
 		this.#archiveDir = archiveDir;
 		this.#rest = new BinanceRest(ENDPOINTS[type].rest, ENDPOINTS[type].intervalMs);
 	}
@@ -28,8 +28,8 @@ export class BinanceExchange implements Exchange {
 		return toTickers(symbols, stats);
 	}
 
-	openStream({ symbol, contractUsd }: Instrument, { onTrade, onState }: StreamHandlers) {
-		const { stream, heartbeat } = ENDPOINTS[this.#type];
+	openStream({ symbol, contractSize }: Instrument, { onTrade, onState }: StreamHandlers) {
+		const { stream, heartbeat } = ENDPOINTS[this.type];
 		const trades = `${symbol.toLowerCase()}@aggTrade`;
 		let lastId: number | undefined;
 		return openSocket(`${stream}?streams=${encodeURIComponent(trades)}/${heartbeat}`, {
@@ -37,7 +37,7 @@ export class BinanceExchange implements Exchange {
 			onMessage: (text) => {
 				const message = JSON.parse(text) as { stream: string; data: RawTrade };
 				if (message.stream !== trades) return;
-				const trade = parseTrade(message.data, contractUsd);
+				const trade = parseTrade(message.data, contractSize);
 				if (lastId !== undefined && trade.id <= lastId) return;
 				const isNext = trade.id - 1 === lastId;
 				lastId = trade.id;
@@ -51,12 +51,13 @@ export class BinanceExchange implements Exchange {
 			readDay: (day) => this.readDay(instrument, day),
 			tradesFrom: (fromId) => this.#rest.trades(instrument, { fromId }),
 			tradesSince: (startTime) => this.#rest.trades(instrument, { startTime }),
-			restDepthMs: ENDPOINTS[this.#type].restDepthMs,
+			restDepthMs: ENDPOINTS[this.type].restDepthMs,
 			now: Date.now,
 		});
 	}
 
+	/** Trades of a closed UTC day, undefined when Binance has not published it. Research reads archives with it. */
 	readDay(instrument: Instrument, day: string) {
-		return readArchiveDay(this.#archiveDir, ENDPOINTS[this.#type].archive, instrument, day);
+		return readArchiveDay(this.#archiveDir, ENDPOINTS[this.type].archive, instrument, day);
 	}
 }

@@ -3,29 +3,32 @@ import type { LevelReader } from '../levels/index.ts';
 import { listMarks } from '../marks/index.ts';
 import type { Storage } from '../storage/index.ts';
 import { BadRequest } from './BadRequest.ts';
-import { readLevelQuery, readMarket, readMarketType, readNumber } from './params.ts';
+import { readLevelQuery, readMarket, readNumber, readVenue } from './params.ts';
 
 const MAX_SERIES = 500;
 
 export type Services = {
 	storage: Pick<Storage, 'series' | 'marks' | 'bars'>;
 	levels: Pick<LevelReader, 'rows' | 'detail'>;
-	recorder: Pick<Recorder, 'markets' | 'tickers' | 'add' | 'stop' | 'status'>;
+	recorder: Pick<Recorder, 'venues' | 'markets' | 'tickers' | 'add' | 'stop' | 'status'>;
 };
 export type Routes = Record<string, (params: URLSearchParams) => unknown>;
 
 /** API requests by method and path. */
 export const createRoutes = ({ storage, levels, recorder }: Services): Routes => {
 	const marketOf = (params: URLSearchParams) => readMarket(params, recorder.markets());
+	const venueOf = (params: URLSearchParams) => readVenue(params, recorder.venues());
 	return {
 		'GET /api/status': () => recorder.status(),
 
+		'GET /api/venues': () => recorder.venues(),
+
 		'GET /api/markets': () => recorder.markets(),
 
-		'GET /api/tickers': (params) => recorder.tickers(readMarketType(params)),
+		'GET /api/tickers': (params) => recorder.tickers(venueOf(params)),
 
 		'POST /api/markets': async (params) => {
-			const market = await recorder.add(readMarketType(params), params.get('symbol') ?? '');
+			const market = await recorder.add(venueOf(params), params.get('symbol') ?? '');
 			if (!market) throw new BadRequest('Unknown ticker');
 			return market;
 		},

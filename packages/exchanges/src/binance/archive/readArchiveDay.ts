@@ -9,9 +9,9 @@ import { unzipSingle } from './unzipSingle.ts';
 export async function readArchiveDay(
 	dir: string,
 	base: string,
-	{ symbol, contractUsd }: Instrument,
+	{ symbol, contractSize }: Instrument,
 	day: string,
 ): Promise<Iterable<BinanceTrade> | undefined> {
 	const path = await downloadDay(dir, base, symbol, day);
-	return path === undefined ? undefined : parseAggTrades(await unzipSingle(await readFile(path)), contractUsd);
+	return path === undefined ? undefined : parseAggTrades(await unzipSingle(await readFile(path)), contractSize);
 }

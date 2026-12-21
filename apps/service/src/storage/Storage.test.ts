@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
 import { lockDatabase } from './lockDatabase.ts';
+import { MIGRATIONS } from './migrations.ts';
 import { openStorage } from './Storage.ts';
 
 function withFile(test: (path: string) => void) {
@@ -31,6 +32,47 @@ it('upgrades a database made before versions were counted', () =>
 			storage.close();
 		}
 	}));
+
+/** A database left by the version that recorded only Binance, holding the given extra tickers. */
+function makeVersion3(path: string, values: string) {
+	const old = new DatabaseSync(path);
+	for (const migration of MIGRATIONS.slice(0, 3)) old.exec(migration);
+	old.exec(`INSERT INTO markets (id, exchange, type, symbol, contractUsd, tickSize, baseStep) VALUES ${values};
+    PRAGMA user_version = 3`);
+	old.close();
+}
+
+it('gives the tickers of a version 3 database their coin and keeps contract sizes', () =>
+	withFile((path) => {
+		makeVersion3(path, `(2, 'Binance', 'coinm', 'BTCUSD_PERP', 100, 0.1, 10)`);
+		const storage = openStorage(path);
+		const fields = ['id', 'exchange', 'type', 'symbol', 'base', 'contractSize', 'tickSize', 'baseStep'] as const;
+		expect(storage.markets.list().map((market) => fields.map((field) => market[field]))).toEqual([
+			[0, 'Binance', 'usdm', 'BTCUSDT', 'BTC', null, 0.1, 10],
+			[1, 'Binance', 'usdm', 'ETHUSDT', 'ETH', null, 0.01, 0.5],
+			[2, 'Binance', 'coinm', 'BTCUSD_PERP', 'BTC', 100, 0.1, 10],
+		]);
+		storage.close();
+	}));
+
+it('finds the coin behind every dollar quote of a version 3 database', () =>
+	withFile((path) => {
+		const symbols = ['BTCFDUSD', 'ETHUSDC', 'SOLUSD1', 'ETHUSD_270326', '1000PEPEUSDT', 'USDCUSDT'];
+		makeVersion3(path, symbols.map((symbol, i) => `(${i + 2}, 'Binance', 'spot', '${symbol}', null, 1, 1)`).join());
+		const storage = openStorage(path);
+		const bases = storage.markets.list().map((market) => market.base);
+		expect(bases).toEqual(['BTC', 'ETH', 'BTC', 'ETH', 'SOL', 'ETH', '1000PEPE', 'USDC']);
+		storage.close();
+	}));
+
+it('updates the coin of a ticker added again', () => {
+	const { markets, close } = openStorage(':memory:');
+	const ticker = { exchange: 'Binance', type: 'usdm' as const, symbol: 'BTCUSDT', contractSize: null };
+	const id = markets.add({ ...ticker, base: 'XBT', tickSize: 0.5, baseStep: 50 });
+	expect(id).toBe(0);
+	expect(markets.list()[0]).toMatchObject({ base: 'XBT', tickSize: 0.5, baseStep: 10 });
+	close();
+});
 
 it('refuses a database of a newer version', () =>
 	withFile((path) => {

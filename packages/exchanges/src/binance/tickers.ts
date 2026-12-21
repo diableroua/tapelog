@@ -5,6 +5,7 @@ const DOLLARS = new Set(['USD', 'USDT', 'USDC', 'FDUSD', 'USD1']);
 
 export type RawSymbol = {
 	symbol: string;
+	baseAsset: string;
 	quoteAsset: string;
 	/** Coin-settled futures call it contractStatus. */
 	status?: string;
@@ -25,11 +26,12 @@ export function toTickers(symbols: RawSymbol[], stats: RawStats[]): Ticker[] {
 	return symbols
 		.filter((item) => (item.status ?? item.contractStatus) === 'TRADING' && DOLLARS.has(item.quoteAsset))
 		.filter(hasHistory)
-		.map(({ symbol, contractSize, filters }) => {
+		.map(({ symbol, baseAsset, contractSize, filters }) => {
 			const { lastPrice, volume, quoteVolume } = statsOf.get(symbol) ?? {};
 			return {
 				symbol,
-				contractUsd: contractSize ?? null,
+				base: baseAsset,
+				contractSize: contractSize ?? null,
 				tickSize: Number(filters.find((filter) => filter.filterType === 'PRICE_FILTER')?.tickSize),
 				price: Number(lastPrice ?? 0),
 				volumeUsd: contractSize ? contractSize * Number(volume ?? 0) : Number(quoteVolume ?? 0),
