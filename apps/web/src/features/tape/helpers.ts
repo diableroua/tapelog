@@ -1,3 +1,4 @@
+import { levelOf } from '@tapelog/core';
 import type { SeriesRow } from '../../api';
 
 export const rowKey = ({ knownTs, side }: Pick<SeriesRow, 'knownTs' | 'side'>) => `${knownTs}:${side}`;
@@ -20,3 +21,7 @@ export function mergeRows(rows: SeriesRow[], updates: SeriesRow[], canAdd: boole
 	const added = [...pending.values()].filter((row) => row.knownTs >= newest).sort((a, b) => b.knownTs - a.knownTs);
 	return [...added, ...merged].slice(0, limit);
 }
+
+/** Whether a series ended at a level of the reference scale. `shift` takes the market's own level to that scale. */
+export const isAtLevel = (price: number, step: number, shift: number, level: number) =>
+	levelOf(price, step) - shift === level;

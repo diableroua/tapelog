@@ -3,29 +3,36 @@ import { request, type Market, type Venue } from '../../api';
 
 const RETRY_MS = 2000;
 
-/** Recorded tickers. undefined until the service answers. */
+type Recorded = { markets: Market[]; venues: Venue[] };
+
+/** Recorded tickers and the venues of connected exchanges. Both undefined until the service answers. */
 export function useMarkets() {
-	const [markets, setMarkets] = useState<Market[]>();
+	const [state, setState] = useState<Recorded>();
 	useEffect(() => {
 		let timer: ReturnType<typeof setTimeout>;
 		const load = () =>
-			request<Market[]>('markets').then(setMarkets, () => void (timer = setTimeout(load, RETRY_MS)));
+			Promise.all([request<Market[]>('markets'), request<Venue[]>('venues')]).then(
+				([markets, venues]) => setState({ markets, venues }),
+				() => void (timer = setTimeout(load, RETRY_MS)),
+			);
 		void load();
 		return () => clearTimeout(timer);
 	}, []);
+	const setMarkets = (change: (markets: Market[]) => Market[]) =>
+		setState((old) => old && { ...old, markets: change(old.markets) });
 
 	return {
-		markets,
+		markets: state?.markets,
+		venues: state?.venues,
 		/** Starts recording if needed. */
 		add: async (venue: Venue, symbol: string): Promise<Market> => {
 			const added = await request<Market>('markets', { ...venue, symbol }, 'POST');
-			setMarkets((old = []) => [...old.filter((market) => market.id !== added.id), added]);
+			setMarkets((old) => [...old.filter((market) => market.id !== added.id), added]);
 			return added;
 		},
-		stop: async ({ id }: Market): Promise<Market[]> => {
+		stop: async ({ id }: Market): Promise<void> => {
 			const left = await request<Market[]>('markets', { market: id }, 'DELETE');
-			setMarkets(left);
-			return left;
+			setMarkets(() => left);
 		},
 	};
 }

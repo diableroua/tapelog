@@ -1,10 +1,20 @@
 .large {
 	background: #1a2027;
 }
+.highlighted,
+.highlighted:hover {
+	background: var(--highlight);
+	box-shadow: inset 2px 0 var(--accent);
+}
 .size {
 	font-weight: 600;
 }
-.large .size {
+.large .highlighted,
+.highlighted:hover {
+	background: var(--highlight);
+	box-shadow: inset 2px 0 var(--accent);
+}
+.size {
 	color: #fff;
 }
 td.labels {

@@ -1,0 +1,38 @@
+/* The cells of a line are items of the grid: the line itself draws nothing. */
+.line {
+	display: contents;
+}
+.cell {
+	display: grid;
+	column-gap: 4px;
+	align-items: center;
+	padding: 0 6px;
+	white-space: nowrap;
+	cursor: pointer;
+	text-align: right;
+}
+.cell > :first-child {
+	text-align: left;
+}
+.summary {
+	grid-template-columns: var(--summary-fields);
+}
+.group {
+	grid-template-columns: var(--fields);
+	column-gap: 6px;
+	border-left: 1px solid var(--line);
+}
+.group:last-child {
+	padding-right: var(--scrollbar);
+}
+.current > .cell {
+	background: #20303f;
+}
+.line:hover > .cell,
+.selected > .cell {
+	background: var(--highlight);
+}
+.line:hover > .summary,
+.selected > .summary {
+	box-shadow: inset 2px 0 var(--accent);
+}

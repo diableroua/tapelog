@@ -39,14 +39,9 @@ export const createRoutes = ({ storage, levels, recorder }: Services): Routes =>
 			return recorder.markets();
 		},
 
-		'GET /api/levels': async (params) => {
-			if (params.has('markets')) {
-				const markets = readMarkets(params, recorder.markets());
-				return levels.view(markets, readLevelQuery(params, markets));
-			}
-			// The rows of one market, for the interface until it shows several (stage 3, step S8)
-			const market = marketOf(params);
-			return (await levels.view([market], readLevelQuery(params, [market]))).columns[0]!.rows;
+		'GET /api/levels': (params) => {
+			const markets = readMarkets(params, recorder.markets());
+			return levels.view(markets, readLevelQuery(params, markets));
 		},
 
 		'GET /api/level': (params) => {

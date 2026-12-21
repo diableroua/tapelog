@@ -1,0 +1,59 @@
+/* Shares the columns of the screen, so that levels line up with the column headers and tapes. */
+.grid {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: subgrid;
+	align-content: start;
+	/* The vertical scrollbar is not subtracted from the subgrid's last track: its cells make room for it. */
+	overflow: hidden auto;
+	position: relative;
+	min-height: 0;
+	background: var(--panel);
+	border: 1px solid var(--line);
+	--summary-fields: 62px minmax(0, 1fr) 30px;
+	--scrollbar: 18px;
+	--fields: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 0.6fr) minmax(0, 1.3fr);
+}
+.grid.full {
+	--fields: minmax(0, 2.4fr) repeat(7, minmax(0, 1fr));
+}
+.head {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	display: grid;
+	align-items: end;
+	padding: 3px 6px;
+	background: var(--panel);
+	border-bottom: 1px solid var(--line);
+	color: var(--dim);
+	white-space: nowrap;
+	text-align: right;
+}
+.head > :first-child,
+.head.summary > :nth-child(2),
+.head.summary > :nth-child(3) {
+	text-align: left;
+}
+.head.summary {
+	grid-template-columns: var(--summary-fields);
+}
+.head.group {
+	grid-template-columns: var(--fields);
+	column-gap: 6px;
+	border-left: 1px solid var(--line);
+}
+.head.last {
+	padding-right: var(--scrollbar);
+}
+.goToPrice {
+	grid-column: 1 / -1;
+	justify-self: start;
+	margin-bottom: 2px;
+	padding: 0 5px;
+}
+.note {
+	grid-column: 1 / -1;
+	margin: 0;
+	padding: 6px 10px;
+}
