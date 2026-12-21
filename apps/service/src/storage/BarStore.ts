@@ -1,9 +1,14 @@
-import type { Bar, Cell } from '@tapelog/core';
+import { SECOND, type Bar, type Cell } from '@tapelog/core';
 import type { Database } from './Database.ts';
 
 const FIELDS = 'ts, open, high, low, close';
 
+/** Seconds compared in a long period: enough for a median, and a week of every second takes too long to read. */
+const MAX_DIFFS = 50_000;
+
 export type LevelVolume = { level: number; buyUsd: number; sellUsd: number; trades: number; recentUsd: number };
+
+export type CloseDiff = { refClose: number; diff: number };
 
 /** The second in which older trades meet stored newer ones. hasOpen: the older ones include its first trade. */
 export type Join = { ts: number; hasOpen: boolean };
@@ -46,6 +51,20 @@ export class BarStore {
 	/** The first bar starting at or after ts. */
 	next(market: number, ts: number): Bar | undefined {
 		return this.#db.get(`SELECT ${FIELDS} FROM bars WHERE market = ? AND ts >= ? ORDER BY ts LIMIT 1`, market, ts);
+	}
+
+	/**
+	 * The market's close minus the reference close in seconds where both have a bar, in time order.
+	 * A long period takes every n-th second only.
+	 */
+	closeDiffs(ref: number, market: number, fromTs: number, toTs: number): CloseDiff[] {
+		const everyMs = Math.max(Math.floor((toTs - fromTs) / SECOND / MAX_DIFFS), 1) * SECOND;
+		return this.#db.all(
+			`SELECT ref.close AS refClose, other.close - ref.close AS diff
+       FROM bars ref JOIN bars other ON other.market = ? AND other.ts = ref.ts
+       WHERE ref.market = ? AND ref.ts >= ? AND ref.ts < ? AND ref.ts % ? = 0 ORDER BY ref.ts`,
+			...[market, ref, fromTs, toTs, everyMs],
+		);
 	}
 
 	/** Volume by level from the highest, `factor` base levels in each. */

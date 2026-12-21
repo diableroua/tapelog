@@ -141,3 +141,22 @@ it('reads series known at the same moment in the order in which they are ranked 
 	expect(ranks.range(0, 0).map((row) => row.side)).toEqual([1, -1]);
 	expect(ranks.next(0, 0, 10).map((row) => row.side)).toEqual([1, -1]);
 });
+
+it('compares closes in common seconds and samples a long period', () => {
+	const { bars } = openStorage(':memory:');
+	const bar = (ts: number, close: number) => ({ ts, open: close, high: close, low: close, close });
+	bars.add(0, [bar(0, 100), bar(1000, 101), bar(2000, 102), bar(4000, 104)], []);
+	bars.add(1, [bar(0, 103), bar(1000, 101.5), bar(2000, 101), bar(3000, 110), bar(4000, 104.5)], []);
+	expect(bars.closeDiffs(0, 1, 0, 5000)).toEqual([
+		{ refClose: 100, diff: 3 },
+		{ refClose: 101, diff: 0.5 },
+		{ refClose: 102, diff: -1 },
+		{ refClose: 104, diff: 0.5 },
+	]);
+	expect(bars.closeDiffs(0, 1, 2000, 4000)).toEqual([{ refClose: 102, diff: -1 }]);
+	expect(bars.closeDiffs(1, 0, 2000, 4000)).toEqual([{ refClose: 101, diff: 1 }]);
+	// 100 000 seconds give every second second, at most 50 000
+	expect(bars.closeDiffs(0, 1, 0, 100_000_000).map((row) => row.refClose)).toEqual([100, 102, 104]);
+	// 200 000 seconds give every fourth
+	expect(bars.closeDiffs(0, 1, 0, 200_000_000).map((row) => row.refClose)).toEqual([100, 104]);
+});

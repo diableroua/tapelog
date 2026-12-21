@@ -1,6 +1,6 @@
 import { Worker } from 'node:worker_threads';
-import type { LevelDetail, LevelRow, Market } from '@tapelog/contracts';
-import type { Answer, Job, LevelQuery } from './types.ts';
+import type { LevelDetail, LevelsView, Market } from '@tapelog/contracts';
+import type { Answer, Job, LevelQuery, Task } from './types.ts';
 
 type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void };
 
@@ -18,22 +18,23 @@ export class LevelReader {
 		this.#dbPath = dbPath;
 	}
 
-	rows(market: Market, query: LevelQuery) {
-		return this.#ask({ market, query }) as Promise<LevelRow[]>;
+	/** The first market is the reference of the summary. */
+	view(markets: Market[], query: LevelQuery) {
+		return this.#ask({ kind: 'view', markets, query }) as Promise<LevelsView>;
 	}
 
 	detail(market: Market, query: LevelQuery, level: number) {
-		return this.#ask({ market, query, level }) as Promise<LevelDetail>;
+		return this.#ask({ kind: 'detail', market, query, level }) as Promise<LevelDetail>;
 	}
 
 	async close() {
 		await this.#worker?.terminate();
 	}
 
-	#ask(job: Omit<Job, 'id'>): Promise<unknown> {
+	#ask(task: Task): Promise<unknown> {
 		const id = this.#nextId++;
 		this.#worker ??= this.#start();
-		this.#worker.postMessage({ id, ...job } satisfies Job);
+		this.#worker.postMessage({ id, ...task } satisfies Job);
 		return new Promise((resolve, reject) => this.#pending.set(id, { resolve, reject }));
 	}
 
