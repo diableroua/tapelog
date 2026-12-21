@@ -69,8 +69,8 @@ it('lets in only its own pages', () => {
 
 it('answers requests and explains bad ones', async () => {
 	expect(JSON.parse((await call('GET', '/api/status')).body)).toEqual([live]);
-	const query = 'market=0&from=1&to=2&x=20&horizon=60000';
-	expect(JSON.parse((await call('GET', `/api/levels?${query}&step=50`)).body)).toEqual([row]);
+	const query = 'markets=0&from=1&to=2&x=20&horizon=60000';
+	expect(JSON.parse((await call('GET', `/api/levels?${query}&step=50`)).body)).toEqual(view);
 	expect(levels.view).toHaveBeenCalledWith([expect.objectContaining({ id: 0 })], {
 		fromTs: 1,
 		toTs: 2,
@@ -80,6 +80,7 @@ it('answers requests and explains bad ones', async () => {
 	});
 	const errors = [
 		[`/api/levels?${query}&step=33`, 'Unknown step'],
+		['/api/levels?market=0&from=1&to=2&x=20&horizon=60000&step=50', 'Unknown market'],
 		['/api/series?market=7&from=0&to=1&minUsd=0', 'Unknown market'],
 		['/api/series?market=0&from=&to=1&minUsd=0', 'Invalid from'],
 		['/api/tickers?exchange=Binance&type=margin', 'Unknown market type'],

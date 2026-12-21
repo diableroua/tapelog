@@ -1,30 +1,41 @@
 import { request, type SeriesRow, type VisitRow } from '../../../api';
 import { Panel } from '../../../components';
 import { usePolling } from '../../../hooks';
-import { exactPrice, time, tone, usd } from '../../../lib';
-import { toParams } from '../helpers';
+import { time, tone, usd } from '../../../lib';
+import { levelTitle, toParams } from '../helpers';
 import type { LevelQuery } from '../types';
 import styles from './LevelDetail.module.css';
 
 const REFRESH_MS = 15_000;
 const RESULTS = { held: 'held', broken: 'broken', none: 'no reaction', unknown: 'unknown' };
 
-type Props = { query: LevelQuery; level: number; onClose: () => void };
+type Props = {
+	market: number;
+	exchange: string;
+	query: LevelQuery;
+	/** The market's own level. */
+	level: number;
+	labels: boolean;
+	onClose: () => void;
+};
 
-/** Every visit and the largest series of one level. */
-export function LevelDetail({ query, level, onClose }: Props) {
-	const { step } = query;
+/** Every visit and the largest series of one level of one market. */
+export function LevelDetail({ market, exchange, query, level, labels, onClose }: Props) {
 	const { data, error } = usePolling(
-		() => request<{ visits: VisitRow[]; series: SeriesRow[] }>('level', { level, ...toParams(query, Date.now()) }),
+		() =>
+			request<{ visits: VisitRow[]; series: SeriesRow[] }>('level', {
+				market,
+				level,
+				...toParams(query, Date.now()),
+			}),
 		REFRESH_MS,
-		`${level}:${JSON.stringify(query)}`,
+		JSON.stringify([market, level, query]),
 	);
-	const title = `${exactPrice(level * step, step)}–${exactPrice((level + 1) * step, step)}`;
 	return (
 		<Panel
 			title={
 				<>
-					{title} <button onClick={onClose}>Close</button>
+					{exchange} {levelTitle(level, query.step)} <button onClick={onClose}>Close</button>
 				</>
 			}
 			empty={!data && !error && 'Loading…'}
@@ -54,7 +65,7 @@ export function LevelDetail({ query, level, onClose }: Props) {
 						<tr>
 							<th>Largest series</th>
 							<th>USD</th>
-							<th>Label</th>
+							{labels && <th>Label</th>}
 						</tr>
 					</thead>
 					<tbody>
@@ -62,7 +73,7 @@ export function LevelDetail({ query, level, onClose }: Props) {
 							<tr key={`${series.knownTs}:${series.side}`}>
 								<td>{time(series.knownTs)}</td>
 								<td class={tone(series.side)}>{usd(series.usd)}</td>
-								<td>{series.label}</td>
+								{labels && <td>{series.label}</td>}
 							</tr>
 						))}
 					</tbody>

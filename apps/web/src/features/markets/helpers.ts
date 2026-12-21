@@ -1,47 +1,92 @@
-import type { Market, MarketType, Ticker, Venue } from '../../api';
+import type { Market, MarketType, Ticker } from '../../api';
 import { usd } from '../../lib';
 
 const MAX_OPTIONS = 50;
+
+/** The market type and coin the screen shows. */
+export type Coin = Pick<Market, 'type' | 'base'>;
+
+type Searchable = { name: string; volumeUsd: number | null; isRecorded: boolean };
+
+/** Items containing the text: recorded ones first, then those starting with it, then by volume. */
+function search<T extends Searchable>(items: T[], text: string): T[] {
+	const query = text.trim().toUpperCase();
+	const rank = ({ name, isRecorded }: T) => (isRecorded ? 0 : name.toUpperCase().startsWith(query) ? 1 : 2);
+	return items
+		.filter(({ name }) => name.toUpperCase().includes(query))
+		.sort((a, b) => rank(a) - rank(b) || (b.volumeUsd ?? 0) - (a.volumeUsd ?? 0))
+		.slice(0, MAX_OPTIONS);
+}
+
+const noteOf = (isRecorded: boolean, volumeUsd: number | null, ...more: string[]) =>
+	[isRecorded && 'recording', volumeUsd !== null && `${usd(volumeUsd)} / 24h`, ...more].filter(Boolean).join(' · ');
 
 /**
  * Tickers containing the text: recorded ones first, then those starting with it, then by volume.
  * Recorded ones are offered even when the exchange does not list them or does not answer.
  */
 export function findTickers(tickers: Pick<Ticker, 'symbol' | 'volumeUsd'>[], recorded: string[], text: string) {
-	const query = text.trim().toUpperCase();
 	const listed = new Set(tickers.map(({ symbol }) => symbol));
-	const unlisted = recorded.filter((symbol) => !listed.has(symbol)).map((symbol) => ({ symbol, volumeUsd: null }));
-	const rank = (symbol: string) => (recorded.includes(symbol) ? 0 : symbol.startsWith(query) ? 1 : 2);
-	return [...tickers, ...unlisted]
-		.filter(({ symbol }) => symbol.includes(query))
-		.sort((a, b) => rank(a.symbol) - rank(b.symbol) || (b.volumeUsd ?? 0) - (a.volumeUsd ?? 0))
-		.slice(0, MAX_OPTIONS)
-		.map(({ symbol, volumeUsd }) => ({
-			value: symbol,
-			note: [recorded.includes(symbol) && 'recording', volumeUsd !== null && `${usd(volumeUsd)} / 24h`]
-				.filter(Boolean)
-				.join(' · '),
-		}));
+	const items = [
+		...tickers.map(({ symbol, volumeUsd }) => ({ name: symbol, volumeUsd })),
+		...recorded.filter((symbol) => !listed.has(symbol)).map((symbol) => ({ name: symbol, volumeUsd: null })),
+	].map((item) => ({ ...item, isRecorded: recorded.includes(item.name) }));
+	return search(items, text).map(({ name, volumeUsd, isRecorded }) => ({
+		value: name,
+		note: noteOf(isRecorded, volumeUsd),
+	}));
 }
 
-/** Whether the market is traded on that exchange and type. */
-export const isOfVenue = (market: Market, { exchange, type }: Venue) =>
-	market.exchange === exchange && market.type === type;
+type CoinOption = Searchable & { volumeUsd: number; exchanges: number };
 
-/** What to show after the venue was changed: the same coin if it is recorded there, else any ticker recorded there. */
-export function marketOfVenue(markets: Market[], venue: Venue, current: Market): Market | undefined {
-	const recorded = markets.filter((market) => isOfVenue(market, venue));
-	return recorded.find((market) => market.base === current.base) ?? recorded[0];
+/** Every coin listed by the venues of a type or recorded there. A venue that did not answer is undefined. */
+export function unionOfBases(lists: (Pick<Ticker, 'base' | 'volumeUsd'>[] | undefined)[], recorded: string[]) {
+	const coins = new Map<string, CoinOption>();
+	const coinOf = (name: string) => {
+		const coin = coins.get(name) ?? { name, volumeUsd: 0, isRecorded: recorded.includes(name), exchanges: 0 };
+		coins.set(name, coin);
+		return coin;
+	};
+	for (const tickers of lists) {
+		for (const base of new Set(tickers?.map((ticker) => ticker.base))) coinOf(base).exchanges++;
+		for (const { base, volumeUsd } of tickers ?? []) coinOf(base).volumeUsd += volumeUsd;
+	}
+	for (const base of recorded) coinOf(base);
+	return [...coins.values()];
 }
 
-/** After the type was changed: the same exchange if it offers the type, else the first exchange that does. */
-export function venueOfType(venues: Venue[], type: MarketType, exchange: string): Venue {
-	const ofType = venues.filter((venue) => venue.type === type);
-	return ofType.find((venue) => venue.exchange === exchange) ?? ofType[0] ?? { exchange, type };
+/** Coins containing the text, in the order of findTickers. */
+export const findCoins = (coins: CoinOption[], text: string) =>
+	search(coins, text).map(({ name, volumeUsd, isRecorded, exchanges }) => ({
+		value: name,
+		note: noteOf(isRecorded, volumeUsd, `${exchanges} exch.`),
+	}));
+
+/** The ticker of the coin that trades most on a venue: the one offered for recording. */
+export const defaultTicker = (tickers: Ticker[], base: string): Ticker | undefined =>
+	tickers
+		.filter((ticker) => ticker.base === base)
+		.reduce<Ticker | undefined>(
+			(best, ticker) => (best && best.volumeUsd >= ticker.volumeUsd ? best : ticker),
+			undefined,
+		);
+
+/** Recorded tickers of the coin on an exchange. */
+export const recordedOf = (markets: Market[], exchange: string, { type, base }: Coin) =>
+	markets.filter((market) => market.exchange === exchange && market.type === type && market.base === base);
+
+/** The ticker a column shows: the chosen one if it is still recorded, else the first recorded. */
+export function marketOf(markets: Market[], exchange: string, coin: Coin, chosen: number | undefined) {
+	const recorded = recordedOf(markets, exchange, coin);
+	return recorded.find((market) => market.id === chosen) ?? recorded[0];
 }
 
-/** Exchanges offering the type of the venue. The venue's own exchange is kept even when it is not connected. */
-export function exchangesOf(venues: Venue[], { exchange, type }: Venue): string[] {
+/**
+ * Exchanges offering the type, in the service's order. Exchanges that are not connected
+ * but have recorded tickers of the type are added after them, so that their state stays visible.
+ */
+export function exchangesOf(venues: { exchange: string; type: MarketType }[], markets: Market[], type: MarketType) {
 	const names = venues.filter((venue) => venue.type === type).map((venue) => venue.exchange);
-	return names.includes(exchange) ? names : [exchange, ...names];
+	const stored = markets.filter((market) => market.type === type).map((market) => market.exchange);
+	return [...new Set([...names, ...stored])];
 }

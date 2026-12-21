@@ -10,8 +10,8 @@ export function MinSizeInput({ value, onChange }: Props) {
 		if (minUsd !== undefined) onChange(minUsd);
 	};
 	return (
-		<label title="The tape never shows series below the top 10% by size over 24 h">
-			Min size, $K
+		<label title="Smallest series in the tape, thousands of USD. The tape never shows series below the top 10% by size over 24 h">
+			Min $K
 			<DraftInput
 				class={styles.input}
 				inputMode="decimal"

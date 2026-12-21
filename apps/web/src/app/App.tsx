@@ -1,9 +1,9 @@
 import { useMarkets } from '../features/markets';
 import { Terminal } from './Terminal';
 
-/** Waits for the list of recorded tickers: everything else depends on it. */
+/** Waits for the recorded tickers and the venues: everything else depends on them. */
 export function App() {
-	const { markets, add, stop } = useMarkets();
-	if (!markets) return <p>Connecting to the local service…</p>;
-	return <Terminal markets={markets} onAdd={add} onStop={stop} />;
+	const { markets, venues, add, stop } = useMarkets();
+	if (!markets || !venues) return <p>Connecting to the local service…</p>;
+	return <Terminal markets={markets} venues={venues} onAdd={add} onStop={stop} />;
 }

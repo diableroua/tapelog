@@ -1,32 +1,29 @@
 import type { ComponentChildren } from 'preact';
-import type { Market } from '../../../api';
 import { Select } from '../../../components';
 import { HORIZONS_MIN, RANGES_PCT, REACTIONS_BPS } from '../constants';
-import { MinSizeInput } from '../MinSizeInput';
 import { PeriodPicker } from '../PeriodPicker';
 import type { Filters } from '../types';
 import styles from './FilterBar.module.css';
 
 type Props = {
-	market: Market;
 	filters: Filters;
+	/** Steps offered by all shown markets, empty while none is recorded. */
+	steps: number[];
+	step: number | undefined;
 	onChange: (patch: Partial<Filters>) => void;
+	onStep: (step: number) => void;
 	/** Placed before the filters. */
 	children?: ComponentChildren;
 };
 
-export function FilterBar({ market, filters, onChange, children }: Props) {
+export function FilterBar({ filters, steps, step, onChange, onStep, children }: Props) {
 	return (
 		<div class={styles.bar}>
 			{children}
 			<PeriodPicker value={filters.period} onChange={(period) => onChange({ period })} />
-			<Select
-				label="Level"
-				value={filters.step}
-				options={market.steps}
-				format={(step) => `$${step}`}
-				onChange={(step) => onChange({ step })}
-			/>
+			{step !== undefined && (
+				<Select label="Level" value={step} options={steps} format={(value) => `$${value}`} onChange={onStep} />
+			)}
 			<Select
 				label="Range"
 				value={filters.rangePct}
@@ -48,7 +45,14 @@ export function FilterBar({ market, filters, onChange, children }: Props) {
 				format={(min) => `${min} min`}
 				onChange={(horizonMin) => onChange({ horizonMin })}
 			/>
-			<MinSizeInput value={filters.minUsd} onChange={(minUsd) => onChange({ minUsd })} />
+			<label title="Pushed and absorbed labels of the largest series">
+				<input
+					type="checkbox"
+					checked={filters.labels}
+					onChange={(event) => onChange({ labels: event.currentTarget.checked })}
+				/>
+				Labels
+			</label>
 		</div>
 	);
 }

@@ -1,6 +1,6 @@
 import type { SeriesRow } from '../../../api';
 import { Panel } from '../../../components';
-import { rowKey } from '../helpers';
+import { isAtLevel, rowKey } from '../helpers';
 import { TapeRow } from '../TapeRow';
 import { usePause } from '../usePause';
 import styles from './TapeTable.module.css';
@@ -12,10 +12,12 @@ type Props = {
 	rows: SeriesRow[] | undefined;
 	error: string | undefined;
 	tickSize: number;
+	labels: boolean;
+	highlight: { level: number; step: number; shift: number } | null;
 };
 
 /** Stands still while the pointer is over it. */
-export function TapeTable({ rows: loaded, error, tickSize }: Props) {
+export function TapeTable({ rows: loaded, error, tickSize, labels, highlight }: Props) {
 	const { rows, isPaused, waiting, pause, resume } = usePause(loaded ?? []);
 	return (
 		<Panel
@@ -29,7 +31,7 @@ export function TapeTable({ rows: loaded, error, tickSize }: Props) {
 			error={error}
 			scrollProps={{ onPointerEnter: pause, onPointerLeave: resume }}
 		>
-			<table>
+			<table class={styles.table}>
 				<thead>
 					<tr>
 						<th>Time</th>
@@ -41,12 +43,21 @@ export function TapeTable({ rows: loaded, error, tickSize }: Props) {
 						<th title={RETENTION_HINT}>10s</th>
 						<th title={RETENTION_HINT}>1m</th>
 						<th title={RETENTION_HINT}>5m</th>
-						<th class={styles.label}>Label</th>
+						{labels && <th class={styles.label}>Label</th>}
 					</tr>
 				</thead>
 				<tbody>
 					{rows.map((row) => (
-						<TapeRow key={rowKey(row)} row={row} tickSize={tickSize} />
+						<TapeRow
+							key={rowKey(row)}
+							row={row}
+							tickSize={tickSize}
+							labels={labels}
+							isHighlighted={
+								highlight !== null &&
+								isAtLevel(row.lastPrice, highlight.step, highlight.shift, highlight.level)
+							}
+						/>
 					))}
 				</tbody>
 			</table>
