@@ -3,6 +3,7 @@ import { DAY, type Trade } from '@tapelog/core';
 import type { Exchange } from '@tapelog/exchanges';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openStorage, type Storage } from '../storage/index.ts';
+import { dumpStored, settledSeries as settledSeriesOf } from '../testing/compare.ts';
 import { market } from '../testing/market.ts';
 import { makeTrades } from '../testing/trades.ts';
 import { storeAll } from '../testing/storeAll.ts';
@@ -46,20 +47,8 @@ const ready = (storage: Storage, feed: Feed) =>
 		expect(feed.status().loadingTs).toBeNull();
 	}, 20_000);
 
-const dump = (storage: Storage) => ({
-	segments: storage.segments.list(0).map(({ firstId, lastId, toTs }) => ({ firstId, lastId, toTs })),
-	bars: storage.bars.range(0, 0, end + 1),
-	volumes: storage.bars
-		.volumes(0, 0, end + 60_000, 1)
-		.map((v) => [v.level, v.buyUsd.toFixed(2), v.sellUsd.toFixed(2), v.trades]),
-});
-const settledSeries = (storage: Storage, joins: Trade[]) =>
-	storage.series
-		.since(0, 0)
-		.filter((s) => s.knownTs < end - 400_000 && joins.every((t) => Math.abs(s.startTs - t.ts) > 500))
-		.map(({ sizeRank, efficiency, ...row }) =>
-			JSON.stringify({ ...row, sizeRank: Math.round(sizeRank!), hasEfficiency: efficiency !== null }),
-		);
+const dump = (storage: Storage) => dumpStored(storage, end);
+const settledSeries = (storage: Storage, joins: Trade[]) => settledSeriesOf(storage, joins, end);
 
 let expected: Storage;
 beforeEach(() => void vi.spyOn(console, 'error').mockImplementation(() => {}));

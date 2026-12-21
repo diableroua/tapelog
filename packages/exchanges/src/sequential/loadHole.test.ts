@@ -1,10 +1,9 @@
 import { DAY, HOUR, isoDay } from '@tapelog/core';
 import { describe, expect, it } from 'vitest';
-import { loadHole, type Sources } from './loadHole.ts';
-import type { BinanceTrade } from './types.ts';
+import { loadHole, type Options, type SequentialTrade, type Sources } from './loadHole.ts';
 
 /** One trade an hour from day 0, id 100 and on. Now is 12:00 of day 3. */
-const all: BinanceTrade[] = Array.from({ length: 84 }, (_, i) => ({
+const all: SequentialTrade[] = Array.from({ length: 84 }, (_, i) => ({
 	id: 100 + i,
 	ts: i * HOUR,
 	price: 1,
@@ -34,9 +33,11 @@ function setup(published = ['1970-01-01', '1970-01-02', '1970-01-03']) {
 	return { used, sources };
 }
 
-async function load(hole: Parameters<typeof loadHole>[0], sources: Sources) {
+const binance: Options = { name: 'Binance', isFirst: (trade) => trade.id === 1 };
+
+async function load(hole: Parameters<typeof loadHole>[0], sources: Sources, options = binance) {
 	const ids: number[] = [];
-	for await (const batch of loadHole(hole, sources)) ids.push(...batch.map((t) => t.id));
+	for await (const batch of loadHole(hole, sources, options)) ids.push(...batch.map((t) => t.id));
 	return ids;
 }
 const ids = (from: number, to: number) => all.slice(from, to).map((t) => t.id);
@@ -104,7 +105,7 @@ describe('loadHole', () => {
 	describe('for a ticker that appeared later than the history starts', () => {
 		/** Listed at 10:00 of day 1, its first trade has id 1. */
 		const listed = all.slice(34).map((trade, i) => ({ ...trade, id: i + 1 }));
-		const listing = (trades: BinanceTrade[], published: string[], restDepthMs = 2 * DAY) => ({
+		const listing = (trades: SequentialTrade[], published: string[], restDepthMs = 2 * DAY) => ({
 			...setup().sources,
 			readDay: async (day: string) =>
 				published.includes(day) ? trades.filter((t) => isoDay(t.ts) === day) : undefined,
@@ -138,5 +139,61 @@ describe('loadHole', () => {
 		await expect(load({ after: undefined, fromTs: 0, before: point(50) }, broken)).rejects.toThrow(
 			'Missing trades 110–110',
 		);
+	});
+
+	describe('with archive days that start 8 h before UTC midnight', () => {
+		const offset = -8 * HOUR;
+		const okx: Options = { name: 'OKX', dayOffsetMs: offset };
+		/** Archive days named by UTC+8 dates. */
+		const local = (published: string[]) => {
+			const { used, sources } = setup();
+			const readDay = async (day: string) => {
+				used.push(day);
+				return published.includes(day) ? all.filter((t) => isoDay(t.ts - offset) === day) : undefined;
+			};
+			return { used, sources: { ...sources, readDay } };
+		};
+
+		it('reads the days by their own boundaries', async () => {
+			const { used, sources } = local(['1970-01-01', '1970-01-02']);
+			expect(await load({ after: point(10), fromTs: 0, before: point(20) }, sources, okx)).toEqual(ids(11, 20));
+			expect(used).toEqual(['1970-01-01', '1970-01-02']);
+		});
+
+		it('uses REST for a day that has not closed yet', async () => {
+			// Now is 12:00 UTC of day 3, so the archive day from 16:00 of day 2 is still open.
+			const { used, sources } = local(['1970-01-01', '1970-01-02', '1970-01-03']);
+			expect(await load({ after: point(66), fromTs: 0, before: point(70) }, sources, okx)).toEqual(ids(67, 70));
+			expect(used).toEqual(['rest 167']);
+		});
+	});
+
+	describe('for a ticker with a known listing time', () => {
+		/** Listed at 10:00 of day 1, its first trade has id 500. */
+		const listed = all.slice(34).map((trade, i) => ({ ...trade, id: 500 + i }));
+		const listing = (published: string[]) => ({
+			...setup().sources,
+			readDay: async (day: string) =>
+				published.includes(day) ? listed.filter((t) => isoDay(t.ts) === day) : undefined,
+			tradesSince: async (ts: number) => listed.filter((t) => t.ts >= ts).slice(0, 10),
+		});
+		const hole = { after: undefined, fromTs: 0, before: listed[30]! };
+		const options: Options = { name: 'OKX', listedTs: listed[0]!.ts };
+
+		it('starts from the listing without the archives before it', async () => {
+			const expected = listed.slice(0, 30).map((t) => t.id);
+			expect(await load(hole, listing(['1970-01-02', '1970-01-03']), options)).toEqual(expected);
+		});
+
+		it('refuses to pass a day without an archive after the listing', async () => {
+			await expect(load(hole, listing(['1970-01-03']), options)).rejects.toThrow('OKX has no archive');
+		});
+	});
+
+	it('refuses to pass a day without an archive when nothing proves the start', async () => {
+		const { sources } = setup(['1970-01-02']);
+		await expect(
+			load({ after: undefined, fromTs: 0, before: point(50) }, sources, { name: 'OKX' }),
+		).rejects.toThrow('OKX has no archive for this history');
 	});
 });

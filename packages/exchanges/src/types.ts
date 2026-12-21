@@ -13,7 +13,10 @@ export type Hole = {
 };
 
 export type StreamHandlers = {
-	/** isNext is true when no trade was missed since the previous one. Duplicates are not passed on. */
+	/**
+	 * isNext is true when no trade was missed since the previous one: with consecutive ids when the id follows,
+	 * with unordered ids for every trade but the first on a connection. Duplicates are not passed on.
+	 */
 	onTrade: (trade: Trade, isNext: boolean) => void;
 	onState: (isConnected: boolean) => void;
 };
