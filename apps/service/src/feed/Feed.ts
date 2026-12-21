@@ -33,6 +33,8 @@ export class Feed {
 	#loader: HistoryLoader;
 	#live: Ingest;
 	#last: Trade | undefined;
+	/** The last price in the book: off-book trades are agreed at other prices. */
+	#price: number | undefined;
 	#closing = new AbortController();
 	/** True when holes are filled or given up, and all series are ranked and settled. */
 	#isReady = false;
@@ -62,6 +64,7 @@ export class Feed {
 			this.#forgetFailures();
 		}
 		this.#last = trade;
+		if (!trade.offBook) this.#price = trade.price;
 		this.#live.push(trade);
 	}
 
@@ -100,7 +103,7 @@ export class Feed {
 			market: this.market.id,
 			connected: this.isConnected,
 			lastTs: this.#last?.ts ?? null,
-			price: this.#last?.price ?? null,
+			price: this.#price ?? null,
 			loadingTs: this.#loader.loadingTs ?? (this.#isRanking ? (this.#last?.ts ?? null) : null),
 			error: this.#saveError ?? this.#loadError,
 			loaded: this.#storage.segments.list(this.market.id).map(({ fromTs, toTs }) => ({ fromTs, toTs })),
