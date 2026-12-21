@@ -1,6 +1,6 @@
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { Status, Ticker, Venue } from '@tapelog/contracts';
+import type { LevelRow, LevelsView, Status, Ticker, Venue } from '@tapelog/contracts';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { openStorage } from '../storage/index.ts';
 import { market } from '../testing/market.ts';
@@ -9,7 +9,9 @@ import { startServer } from './startServer.ts';
 
 const PORT = 18_377;
 const live: Status = { market: 0, connected: true, lastTs: 5000, price: 100, loadingTs: null, error: null, loaded: [] };
-const levels = { rows: vi.fn(async () => []), detail: vi.fn(async () => ({ visits: [], series: [] })) };
+const row = { level: 5000, price: 50_000 } as LevelRow;
+const view: LevelsView = { columns: [{ market: 0, shift: 0, offset: 0, rows: [row] }], summary: [] };
+const levels = { view: vi.fn(async () => view), detail: vi.fn(async () => ({ visits: [], series: [] })) };
 const ticker: Ticker = { symbol: 'SOLUSDC', base: 'SOL', contractSize: null, tickSize: 0.01, price: 60, volumeUsd: 1 };
 const eth = { ...market, id: 1, symbol: 'ETHUSDT', base: 'ETH' };
 const venues: Venue[] = [
@@ -68,8 +70,8 @@ it('lets in only its own pages', () => {
 it('answers requests and explains bad ones', async () => {
 	expect(JSON.parse((await call('GET', '/api/status')).body)).toEqual([live]);
 	const query = 'market=0&from=1&to=2&x=20&horizon=60000';
-	expect((await call('GET', `/api/levels?${query}&step=50`)).code).toBe(200);
-	expect(levels.rows).toHaveBeenCalledWith(expect.objectContaining({ id: 0 }), {
+	expect(JSON.parse((await call('GET', `/api/levels?${query}&step=50`)).body)).toEqual([row]);
+	expect(levels.view).toHaveBeenCalledWith([expect.objectContaining({ id: 0 })], {
 		fromTs: 1,
 		toTs: 2,
 		step: 50,
@@ -89,6 +91,24 @@ it('answers requests and explains bad ones', async () => {
 	for (const [path, error] of errors)
 		expect(await call('GET', path!)).toEqual({ code: 400, body: JSON.stringify({ error }) });
 	expect((await call('GET', '/api/status', { origin: 'http://evil.com' })).code).toBe(403);
+});
+
+it('gives the levels of several markets with a step they all offer', async () => {
+	const coin = { ...market, id: 2, symbol: 'BTCUSD_PERP', steps: [10, 20, 50] };
+	recorder.markets.mockReturnValue([market, eth, coin]);
+	const query = 'from=1&to=2&x=20&horizon=60000';
+	expect(JSON.parse((await call('GET', `/api/levels?markets=2,0&${query}&step=50`)).body)).toEqual(view);
+	expect(levels.view).toHaveBeenLastCalledWith([coin, market], expect.objectContaining({ step: 50 }));
+	const errors = [
+		[`markets=0,2&${query}&step=100`, 'Unknown step'], // not offered for market 2
+		[`markets=0,7&${query}&step=50`, 'Unknown market'],
+		[`markets=0,&${query}&step=50`, 'Unknown market'],
+		[`markets=&${query}&step=50`, 'Unknown market'],
+		[`markets=0,1,0&${query}&step=50`, 'Repeated market'],
+	];
+	for (const [path, error] of errors)
+		expect(await call('GET', `/api/levels?${path}`)).toEqual({ code: 400, body: JSON.stringify({ error }) });
+	recorder.markets.mockReset().mockReturnValue([market]);
 });
 
 it('survives an address that cannot be parsed', async () => {

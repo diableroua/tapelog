@@ -1,18 +1,20 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { openStorage } from '../storage/index.ts';
 import { levelDetail } from './levelDetail.ts';
-import { levelRows } from './levelRows.ts';
+import { levelsView } from './levelsView.ts';
 import type { Answer, Job } from './types.ts';
 
 const storage = openStorage(workerData as string);
 
-function answer({ id, market, query, level }: Job): Answer {
+function answer(job: Job): Answer {
 	try {
 		const result =
-			level === undefined ? levelRows(storage, market, query) : levelDetail(storage, market, level, query);
-		return { id, result };
+			job.kind === 'view'
+				? levelsView(storage, job.markets, job.query)
+				: levelDetail(storage, job.market, job.level, job.query);
+		return { id: job.id, result };
 	} catch (error) {
-		return { id, error: String(error) };
+		return { id: job.id, error: String(error) };
 	}
 }
 

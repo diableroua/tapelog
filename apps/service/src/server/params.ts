@@ -16,6 +16,17 @@ export function readMarket(params: URLSearchParams, markets: Market[]): Market {
 	return market;
 }
 
+/** Markets listed by id and separated by commas, each at most once. */
+export function readMarkets(params: URLSearchParams, markets: Market[]): Market[] {
+	const chosen = (params.get('markets') ?? '').split(',').map((text) => {
+		const market = text ? markets.find((item) => item.id === Number(text)) : undefined;
+		if (!market) throw new BadRequest('Unknown market');
+		return market;
+	});
+	if (new Set(chosen).size < chosen.length) throw new BadRequest('Repeated market');
+	return chosen;
+}
+
 function readMarketType(params: URLSearchParams): MarketType {
 	const type = MARKET_TYPES.find((item) => item === params.get('type'));
 	if (!type) throw new BadRequest('Unknown market type');
@@ -30,9 +41,10 @@ export function readVenue(params: URLSearchParams, venues: Venue[]): Venue {
 	return venue;
 }
 
-export function readLevelQuery(params: URLSearchParams, market: Market): LevelQuery {
+/** The step must be offered for every market of the query. */
+export function readLevelQuery(params: URLSearchParams, markets: Market[]): LevelQuery {
 	const step = readNumber(params, 'step');
-	if (!market.steps.includes(step)) throw new BadRequest('Unknown step');
+	if (!markets.every((market) => market.steps.includes(step))) throw new BadRequest('Unknown step');
 	return {
 		fromTs: readNumber(params, 'from'),
 		toTs: readNumber(params, 'to'),
