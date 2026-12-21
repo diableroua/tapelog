@@ -25,7 +25,7 @@ OKX warns that port 8443 will be retired soon: move to 443, address not verified
 | Binance COIN-M | `/dapi/v1/aggTrades`: same as USD-M | `data.binance.vision`, 1.5 MB |
 | OKX | `/api/v5/market/history-trades`: 100 records | `www.okx.com/cdn/okex/traderecords`, 35 MB |
 | Bybit | `/v5/market/recent-trade`: last 1000 (~75 s) | `public.bybit.com/trading`, 143 MB |
-| Hyperliquid | `recentTrades`: last 10 | not checked |
+| Hyperliquid | `recentTrades`: last 10 | none: history exists only in our own recording |
 
 Yesterday's archive was available on three exchanges at 08:36 UTC. For Bybit and Hyperliquid, the current day exists only in our own recording.
 
@@ -46,4 +46,14 @@ Archive paths:
 - **Binance, quiet tickers:** minutes can pass without a trade, so the connection is checked by a second stream that sends every second (`btcusdt@markPrice@1s`, spot: `btcusdt@miniTicker`).
 - **OKX:** `sz` is in contracts, `ctVal = 0.01` for BTC. `side` is the taker side (per the docs).
 - **Bybit:** every execution is separate, `S` is the taker side (per the docs). Has `BT` (block trade) and `RPI` flags.
-- **Hyperliquid:** `side` is `B` or `A`. Whether it is the aggressor side still needs checking.
+- **Hyperliquid** (verified 2026-12-21):
+  - `side` is the aggressor side: `B` bought, `A` sold. Over 10 min, `B` trades were at or above the best ask 96.4% of the time and `A` at or below the best bid 93.5% (a 5-min run: 99.5% and 98.3%), compared with the last `bbo` before the trade.
+  - Trades `{channel:"trades", data:[{coin, side, px, sz, time, hash, tid, users}]}`; `sz` in coins, `time` in ms. Times are ascending within a message and across messages; one message holds 1 to 469 fills.
+  - `tid` is a number below 2^53 and is not ordered, so only a reconnection shows a gap. 17% of hashes are all zeros.
+  - The subscription first sends the last 30 trades, 10 s old or more, and the first live message may repeat the last of them.
+  - Ping `{"method":"ping"}`, answer `{"channel":"pong"}`.
+  - REST: POST `https://api.hyperliquid.xyz/info`. `recentTrades` gives the last 10 trades, newest first, in the stream's shape; reversed, trades of one millisecond are in the stream's order (59 lists of 59). Info requests weigh 20 of 1200 per minute and IP (per the docs).
+  - `metaAndAssetCtxs` lists every perpetual, all settled in USDC (235, 57 of them `isDelisted`), with `markPx` and the 24 h volume in dollars `dayNtlVlm`.
+  - There is no fixed tick: a price has up to 5 significant figures and at most `6 - szDecimals` decimals, and whole prices are always allowed (per the docs; order books of 24 coins matched).
+  - `kPEPE`-style names are priced per 1000 coins: `base` is `1000PEPE`, as on Binance and Bybit.
+  - At most 10 WebSocket connections per IP (per the docs), and every recorded ticker uses one.
