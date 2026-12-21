@@ -1,0 +1,35 @@
+{
+	"retCode": 0,
+	"retMsg": "OK",
+	"result": {
+		"category": "linear",
+		"list": [
+			{
+				"symbol": "BTCUSDT",
+				"lastPrice": "45070.90",
+				"turnover24h": "4342109496.2998",
+				"volume24h": "94629.2550"
+			},
+			{
+				"symbol": "BTCPERP",
+				"lastPrice": "45025.00",
+				"turnover24h": "36483712.1578",
+				"volume24h": "794.0520"
+			},
+			{
+				"symbol": "1000BONKUSDT",
+				"lastPrice": "0.0019200",
+				"turnover24h": "2581921.8474",
+				"volume24h": "1300557000.0000"
+			},
+			{
+				"symbol": "BTCUSDT-01JAN27",
+				"lastPrice": "45230.5",
+				"turnover24h": "15861.2194",
+				"volume24h": "0.3430"
+			}
+		]
+	},
+	"retExtInfo": {},
+	"time": 1797860959517
+}
