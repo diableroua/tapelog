@@ -14,7 +14,11 @@ export type Instrument = {
 
 /** A ticker offered by an exchange. GET /api/tickers */
 export type Ticker = Instrument & {
-	/** The coin, the same on every exchange: BTC for BTCUSDT and BTCUSD_PERP. */
+	/**
+	 * The priced unit of the coin, with any multiplier prefix: BTC for BTCUSDT and BTCUSD_PERP, 1000PEPE on Binance
+	 * and Bybit, kPEPE on Hyperliquid normalized to 1000PEPE by its connector, PEPE on OKX. The same base means the
+	 * same priced unit on every exchange.
+	 */
 	base: string;
 	tickSize: number;
 	price: number;
@@ -26,6 +30,7 @@ export type Market = Instrument & {
 	id: number;
 	exchange: string;
 	type: MarketType;
+	/** See Ticker.base. */
 	base: string;
 	tickSize: number;
 	/** Base level step and the steps offered by the interface, all multiples of it. */

@@ -6,15 +6,31 @@ const BATCH = 20_000;
 /** How far a hole is filled. With an id, up to and including that trade. Without, every trade before ts. */
 export type HolePosition = { id: Trade['id']; ts: number } | { id?: undefined; ts: number };
 
-/** Trades in the order of the exchange, with every trade from fromTs up to toTs, not including toTs. */
-export type TradeSource = { trades: Iterable<Trade>; fromTs: number; toTs: number };
+/**
+ * Trades in the order of the exchange from fromTs up to toTs, not including toTs, and none outside that time.
+ * Every trade of that time is there, except in the first millisecond when `isCut`.
+ */
+export type TradeSource = { trades: Iterable<Trade>; fromTs: number; toTs: number; isCut?: boolean };
 
 /** The latest trades, oldest first. Trades in the millisecond of the oldest one may be cut off. */
 export const recentTrades = (trades: Trade[]): TradeSource => ({
 	trades,
-	fromTs: (trades[0]?.ts ?? Infinity) + 1,
+	fromTs: trades[0]?.ts ?? Infinity,
 	toTs: Infinity,
+	isCut: true,
 });
+
+const iso = (ts: number) => new Date(ts).toISOString();
+
+/** The trades of the source. Throws at a trade outside its time: it would be lost or taken twice. */
+function* checked({ trades, fromTs, toTs }: TradeSource, name: string): Generator<Trade> {
+	for (const trade of trades) {
+		if (trade.ts < fromTs || trade.ts >= toTs) {
+			throw new Error(`${name} gave trade ${trade.id} of ${iso(trade.ts)} outside ${iso(fromTs)}–${iso(toTs)}`);
+		}
+		yield trade;
+	}
+}
 
 /** The trades of the source after the position. Throws when the source does not have the trade of the position. */
 function* following(trades: Iterable<Trade>, { id, ts }: HolePosition, name: string): Generator<Trade> {
@@ -60,15 +76,16 @@ export class HoleCursor {
 
 	/**
 	 * Gives the trades of the hole from the source in batches and moves the position. Throws when the source does
-	 * not start at the position, or when it should have the trade after the hole and does not.
+	 * not start at the position, holds a trade outside its time, or should have the trade after the hole and does not.
 	 */
-	*take({ trades, fromTs, toTs }: TradeSource): Generator<Trade[]> {
+	*take(source: TradeSource): Generator<Trade[]> {
 		const position = this.#position;
-		if (position.id === undefined && fromTs > position.ts) {
-			throw new Error(`${this.#name} has no complete data since ${new Date(position.ts).toISOString()}`);
+		const completeTs = source.isCut ? source.fromTs + 1 : source.fromTs;
+		if (position.id === undefined && completeTs > position.ts) {
+			throw new Error(`${this.#name} has no complete data since ${iso(position.ts)}`);
 		}
 		let batch: Trade[] = [];
-		for (const trade of following(trades, position, this.#name)) {
+		for (const trade of following(checked(source, this.#name), position, this.#name)) {
 			if (trade.id === this.#before.id) {
 				this.#isDone = true;
 				break;
@@ -80,7 +97,9 @@ export class HoleCursor {
 		}
 		if (batch.length) yield batch;
 		if (this.#isDone) return;
-		if (this.#before.ts < toTs) throw new Error(`${this.#name} has no trade ${this.#before.id} after the hole`);
-		this.#position = { ts: toTs };
+		if (this.#before.ts < source.toTs) {
+			throw new Error(`${this.#name} has no trade ${this.#before.id} after the hole`);
+		}
+		this.#position = { ts: source.toTs };
 	}
 }

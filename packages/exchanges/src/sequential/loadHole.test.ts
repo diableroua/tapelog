@@ -160,6 +160,19 @@ describe('loadHole', () => {
 			expect(used).toEqual(['1970-01-01', '1970-01-02']);
 		});
 
+		it('starts the history at its start time, not at the start of the archive day', async () => {
+			const { used, sources } = local(['1970-01-01', '1970-01-02', '1970-01-03']);
+			const hole = { after: undefined, fromTs: DAY, before: point(50) };
+			expect(await load(hole, sources, { ...okx, isFirst: () => false })).toEqual(ids(24, 50));
+			expect(used).toEqual(['1970-01-02', '1970-01-03']);
+		});
+
+		it('starts the history at the listing when it is later than the start time', async () => {
+			const { sources } = local(['1970-01-02', '1970-01-03']);
+			const hole = { after: undefined, fromTs: DAY, before: point(50) };
+			expect(await load(hole, sources, { ...okx, listedTs: 30 * HOUR })).toEqual(ids(30, 50));
+		});
+
 		it('uses REST for a day that has not closed yet', async () => {
 			// Now is 12:00 UTC of day 3, so the archive day from 16:00 of day 2 is still open.
 			const { used, sources } = local(['1970-01-01', '1970-01-02', '1970-01-03']);
