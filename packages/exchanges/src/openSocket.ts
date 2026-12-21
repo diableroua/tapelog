@@ -18,6 +18,15 @@ export function openSocket(url: string, { onMessage, onState, onOpen, ping }: Ha
 	let pinger: NodeJS.Timeout | undefined;
 	let failures = 0;
 
+	/** A throw inside a WebSocket event handler would crash the service: one bad message must not stop the stream. */
+	const safely = (what: string, run: () => void) => {
+		try {
+			run();
+		} catch (error) {
+			console.error(`${url}: ${what} failed`, error);
+		}
+	};
+
 	const connect = () => {
 		const current = new WebSocket(url);
 		const restart = () => {
@@ -38,7 +47,7 @@ export function openSocket(url: string, { onMessage, onState, onOpen, ping }: Ha
 		current.onopen = () => {
 			if (socket !== current) return;
 			const send = (message: string) => current.send(message);
-			onOpen?.(send);
+			safely('subscribing', () => onOpen?.(send));
 			if (ping !== undefined) pinger = setInterval(send, PING_MS, ping);
 		};
 		// Any message, a pong too, shows that the connection is alive.
@@ -46,8 +55,10 @@ export function openSocket(url: string, { onMessage, onState, onOpen, ping }: Ha
 			if (socket !== current) return;
 			expectMessage();
 			failures = 0;
-			onState(true);
-			onMessage(String(data));
+			safely('reading a message', () => {
+				onState(true);
+				onMessage(String(data));
+			});
 		};
 		current.onerror = restart;
 		current.onclose = restart;

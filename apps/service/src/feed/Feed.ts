@@ -40,6 +40,7 @@ export class Feed {
 	#isReady = false;
 	#isFilling = false;
 	#isRanking = false;
+	#isSettling = false;
 	#failures = 0;
 	#retryAt = 0;
 	#failingSince: number | undefined;
@@ -104,7 +105,8 @@ export class Feed {
 			connected: this.isConnected,
 			lastTs: this.#last?.ts ?? null,
 			price: this.#price ?? null,
-			loadingTs: this.#loader.loadingTs ?? (this.#isRanking ? (this.#last?.ts ?? null) : null),
+			loadingTs:
+				this.#loader.loadingTs ?? (this.#isRanking || this.#isSettling ? (this.#last?.ts ?? null) : null),
 			error: this.#saveError ?? this.#loadError,
 			loaded: this.#storage.segments.list(this.market.id).map(({ fromTs, toTs }) => ({ fromTs, toTs })),
 		};
@@ -191,12 +193,17 @@ export class Feed {
 
 	/** Series near the joins get their later prices from another segment, and new labels need a check for reversal. */
 	async #settleHistory() {
-		const startTs = this.#storage.series.firstUnsettledTs(this.market.id) ?? Infinity;
-		for (let fromTs = startTs; fromTs < this.#last!.ts; fromTs += HOUR) {
-			if (this.#closing.signal.aborted) return;
-			const now = this.#last!.ts;
-			settle(this.#storage, this.market.id, fromTs, now, Math.min(fromTs + HOUR, now));
-			await setImmediate();
+		this.#isSettling = true;
+		try {
+			const startTs = this.#storage.series.firstUnsettledTs(this.market.id) ?? Infinity;
+			for (let fromTs = startTs; fromTs < this.#last!.ts; fromTs += HOUR) {
+				if (this.#closing.signal.aborted) return;
+				const now = this.#last!.ts;
+				settle(this.#storage, this.market.id, fromTs, now, Math.min(fromTs + HOUR, now));
+				await setImmediate();
+			}
+		} finally {
+			this.#isSettling = false;
 		}
 	}
 

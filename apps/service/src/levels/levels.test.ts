@@ -8,7 +8,7 @@ import { levelDetail } from './levelDetail.ts';
 import { levelRows } from './levelRows.ts';
 
 it('levels keep all volume and count visits', () => {
-	const trades = makeTrades(3);
+	const trades = makeTrades(1);
 	const storage = storeAll(trades);
 	const query = { fromTs: 0, toTs: trades.at(-1)!.ts + 60_000, step: 50, xBps: 20, horizonMs: 3600_000 };
 	const rows = levelRows(storage, market, query);

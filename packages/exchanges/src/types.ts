@@ -32,8 +32,13 @@ export interface Exchange {
 	readonly type: MarketType;
 	/** Tickers that trade now, quoted in dollars or dollar stablecoins, the most traded first. */
 	listTickers(): Promise<Ticker[]>;
-	/** Keeps a live stream open until the returned function is called. */
-	openStream(instrument: Instrument, handlers: StreamHandlers): () => void;
+	/**
+	 * Keeps a live stream open until the returned function is called. `after` is the last stored trade. A connector
+	 * whose stream starts with past trades (a subscription snapshot or a REST bridge) must not pass that trade or
+	 * the ones before it again, and may pass the first new trade as next when its list reaches back past `after`.
+	 * Connectors with consecutive ids can ignore it: the first trade is never next there.
+	 */
+	openStream(instrument: Instrument, handlers: StreamHandlers, after?: TradePoint): () => void;
 	/** All trades of the hole in order, in batches. Throws when any of them cannot be loaded. */
 	loadHole(instrument: Instrument, hole: Hole): AsyncIterable<Trade[]>;
 }

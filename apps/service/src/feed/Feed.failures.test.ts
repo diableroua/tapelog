@@ -142,9 +142,18 @@ it('does not give up a hole after one error, even when 24 h after it are loaded'
 		if (++asked === 1) throw new Error('503');
 		return exchange.loadHole(instrument, hole);
 	});
+	// Settling the loaded series is work too: idle() and the interface must see it.
+	const firstUnsettledTs = storage.series.firstUnsettledTs.bind(storage.series);
+	const busy: (number | null)[] = [];
+	vi.spyOn(storage.series, 'firstUnsettledTs').mockImplementation((id) => {
+		busy.push(feed.status().loadingTs);
+		return firstUnsettledTs(id);
+	});
 	push(feed, c, end);
 	await idle(feed);
 	expect(feed.status().error).toContain('503');
+	expect(busy.length).toBeGreaterThan(0);
+	expect(busy).not.toContain(null);
 	expect(storage.segments.list(0)).toHaveLength(1);
 	expect(storage.ranks.lastRankedTs(0)).toBeNull();
 	passHours(0.1);
