@@ -9,7 +9,7 @@ Everything that differs between exchanges: addresses, limits, formats, units of 
 - Consecutive ids (Binance, OKX): choice between archive and REST and the check for missing trades in `sequential/loadHole.ts`
 - Unordered ids (Bybit, Hyperliquid): duplicates and `isNext` in `RecentIds.ts`, holes in `HoleCursor.ts`
 - Binance addresses, limits and REST depth by market type: `binance/endpoints.ts`
-- Which tickers are offered: `binance/tickers.ts`
+- Which tickers are offered: `binance/tickers.ts`, `hyperliquid/tickers.ts` (also the tick rule)
 - Formats: `binance/rest.ts` (also used for the stream), `binance/archive/`
 
 ## Rules
@@ -24,6 +24,7 @@ Everything that differs between exchanges: addresses, limits, formats, units of 
 - A missing archive does not prove that nothing was traded.
 - A quiet ticker can be silent for minutes, so a connector needs a message that always comes: `openSocket` reconnects after 15 s of silence.
 - Binance futures REST goes back 2 days. Older holes, however short, come from archives.
+- Hyperliquid keeps only the last 10 trades: its holes are almost never filled and become permanent after the retries (`apps/service/src/feed/Feed.ts`). Each ticker uses one of the 10 WebSocket connections allowed per IP.
 - All requests of one connector share one rate limit, and the limit counts per IP: a second running copy uses it too.
 - Spot and futures share symbols, so each market type needs its own archive folder.
 
