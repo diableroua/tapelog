@@ -21,4 +21,42 @@ describe('SeriesBuilder', () => {
 		expect(closed[1]).toMatchObject({ side: 1, startTs: 100, knownTs: 200, trades: 2, usd: 2002 + 3006 });
 		expect(closed[1]!.effectBps).toBeCloseTo(20, 6); // 1000 → 1002 up
 	});
+
+	describe('ignores off-book trades', () => {
+		const offBook = (ts: number, price: number, side: Side): Trade => ({
+			...trade(ts, price, 5, side),
+			offBook: true,
+		});
+
+		it('inside a series: no split, no extension, no price before', () => {
+			const builder = new SeriesBuilder(50);
+			const closed = [
+				trade(0, 1000, 1, -1), // only sets the price
+				offBook(10, 900, 1), // would set the price before the buys
+				trade(20, 1001, 1, 1),
+				offBook(30, 1100, -1), // would open a sell series
+				trade(40, 1002, 1, 1), // still the same buy series
+				offBook(80, 1200, 1), // would extend the buys up to the next one
+				trade(100, 1003, 1, 1), // 60 ms after the last book buy: a new series
+				trade(200, 1004, 1, 1),
+			].flatMap((t) => builder.push(t));
+
+			expect(closed.map(({ side, startTs, knownTs, trades }) => ({ side, startTs, knownTs, trades }))).toEqual([
+				{ side: 1, startTs: 20, knownTs: 90, trades: 2 },
+				{ side: 1, startTs: 100, knownTs: 150, trades: 1 },
+			]);
+			expect(closed[0]).toMatchObject({ priceBefore: 1000, lastPrice: 1002, usd: 1001 + 1002 });
+			expect(closed[1]).toMatchObject({ priceBefore: 1002, lastPrice: 1003 });
+		});
+
+		it('after a pause: opens no series and sets no price', () => {
+			const builder = new SeriesBuilder(50);
+			expect(builder.push(trade(0, 1000, 1, 1))).toEqual([]);
+			expect(builder.push(offBook(100, 1100, -1))).toEqual([]);
+			expect(builder.advance(Infinity)).toEqual([]); // the first trade had no price before it
+			expect(builder.push(offBook(200, 1200, 1))).toEqual([]);
+			builder.push(trade(300, 1001, 1, 1));
+			expect(builder.advance(Infinity)).toMatchObject([{ startTs: 300, priceBefore: 1000, trades: 1 }]);
+		});
+	});
 });

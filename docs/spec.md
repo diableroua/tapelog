@@ -18,6 +18,7 @@ The numbers are starting values. Tune them only on the training period.
 | Term | Definition |
 |---|---|
 | Trade | An execution from the exchange: time, price, size in coin and USD, aggressor side |
+| Off-book trade | A trade agreed outside the order book, such as a block trade. It is not aggression, so it counts in level volume only: it is not part of series, prices, visits or the current price |
 | Series | Trades of one exchange, ticker and side with pauses of at most 50 ms. Known 50 ms after its last trade (at 200 ms, separate orders merged into series up to 20 s long). This is an approximation: exchanges do not reveal the exact size of the original order |
 | Size | Series total in USD and its percentile among series of the past 24 h |
 | Effect | Move from the last price before the series to its last price, in bps, signed by side |

@@ -8,6 +8,8 @@ export type Trade = {
 	price: number;
 	qty: number;
 	side: Side;
+	/** Agreed outside the order book: counted in level volume only. */
+	offBook?: true;
 };
 
 /** A price at a moment: a trade or a point of a bar. */
