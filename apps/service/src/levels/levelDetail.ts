@@ -1,18 +1,19 @@
 import type { LevelDetail, Market, VisitRow } from '@tapelog/contracts';
 import { MAX_LAG_MS, levelHistory } from '@tapelog/core';
 import type { Storage } from '../storage/index.ts';
-import { readParts } from './readParts.ts';
+import type { BarCache } from './BarCache.ts';
 import type { LevelQuery } from './types.ts';
 
 /** Visits of one level, newest first, and its largest series. */
 export function levelDetail(
-	storage: Pick<Storage, 'bars' | 'series' | 'segments'>,
+	storage: Pick<Storage, 'series' | 'segments'>,
+	cache: BarCache,
 	market: Market,
 	level: number,
 	{ fromTs, toTs, step, xBps, horizonMs }: LevelQuery,
 ): LevelDetail {
 	const { visits, reactions } = levelHistory(
-		readParts(storage, market.id, fromTs, toTs + horizonMs + MAX_LAG_MS),
+		cache.parts(market.id, fromTs, toTs + horizonMs + MAX_LAG_MS),
 		step,
 		xBps,
 		horizonMs,

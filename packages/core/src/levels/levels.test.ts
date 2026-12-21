@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Side, Trade } from '../series/index.ts';
+import { random } from '../random.ts';
+import { toBps, type Side, type Trade } from '../series/index.ts';
 import { ReactionTracker, VisitDetector, levelOf, type Visit } from './index.ts';
 
 const trade = (ts: number, price: number): Trade => ({ id: ts, ts, price, qty: 1, side: 1 });
@@ -68,6 +69,38 @@ describe('ReactionTracker', () => {
 			1000,
 		);
 		expect(done).toMatchObject([{ entryTs: 1000, entryPrice: 1100, result: 'held' }]);
+	});
+
+	it('ends each of many overlapping reactions at the first price past X or at the horizon', () => {
+		const next = random(7);
+		const ticks: [number, number][] = [];
+		for (let price = 1000, ts = 0; ts < 200_000; ts += 100) {
+			price = Math.round((price + (next() < 0.5 ? -0.1 : 0.1)) * 10) / 10; // every tick moves the price
+			ticks.push([ts, price]);
+		}
+		const tracker = new ReactionTracker(10, 30_000);
+		const found = ticks.flatMap(([ts, price], i) => {
+			if (i % 7 === 0) tracker.add({ level: 0, ts, price, approach: i % 2 ? 1 : -1 });
+			return tracker.push(trade(ts, price));
+		});
+		// Checking every reaction at every tick, as the definition says
+		const expected = ticks.flatMap(([entryTs, entryPrice], i) => {
+			if (i % 7) return [];
+			const side = i % 2 ? -1 : 1;
+			const end = ticks.slice(i + 1).find(([ts, price]) => {
+				const fade = toBps(entryPrice, price, side);
+				return ts - entryTs >= 30_000 || Math.abs(fade) >= 10;
+			});
+			if (!end) return [];
+			const fade = toBps(entryPrice, end[1], side);
+			const result = end[0] - entryTs >= 30_000 ? 'none' : fade >= 10 ? 'held' : 'broken';
+			return [{ entryTs, exitTs: end[0], result }];
+		});
+		const byEntry = <T extends { entryTs: number }>(items: T[]) => [...items].sort((a, b) => a.entryTs - b.entryTs);
+		expect(found.length).toBeGreaterThan(100);
+		expect(byEntry(found).map(({ entryTs, exitTs, result }) => ({ entryTs, exitTs, result }))).toEqual(
+			byEntry(expected),
+		);
 	});
 
 	it('drops a case with a hole in the data', () => {

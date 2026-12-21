@@ -6,11 +6,22 @@ import { openStorage, type Storage } from '../storage/index.ts';
 import { market } from '../testing/market.ts';
 import { storeAll } from '../testing/storeAll.ts';
 import { makeTrades } from '../testing/trades.ts';
+import { BarCache } from './BarCache.ts';
 import { levelRows } from './levelRows.ts';
-import { levelsView } from './levelsView.ts';
+import { levelColumn, levelsView } from './levelsView.ts';
 
 const marketWithId = (id: number): Market => ({ ...market, id, symbol: `M${id}` });
 const query = { fromTs: 0, toTs: 60_000, step: 10, xBps: 20, horizonMs: 60_000 };
+
+/** What LevelReader gives, without workers. */
+function viewOf(storage: Storage, markets: Market[], levelQuery = query) {
+	const cache = new BarCache(storage);
+	const reference = markets[0]!.id;
+	const columns = markets.map((market, i) =>
+		levelColumn(storage, cache, market, i ? reference : undefined, levelQuery),
+	);
+	return levelsView(columns, levelQuery.step);
+}
 
 /** One trade per second from `startTs`, each with its price and size. */
 function store(storage: Storage, id: number, side: Side, startTs: number, prices: number[], sizes: number[]) {
@@ -30,7 +41,7 @@ function twoMarkets() {
 }
 
 it('sums aligned levels of all markets and tells which markets confirm them', () => {
-	const view = levelsView(twoMarkets(), [marketWithId(0), marketWithId(1)], query);
+	const view = viewOf(twoMarkets(), [marketWithId(0), marketWithId(1)]);
 	expect(view.columns.map(({ market, shift, offset }) => [market, shift, offset])).toEqual([
 		[0, 0, 0],
 		[1, 1, expect.closeTo(7.3, 9)],
@@ -49,7 +60,7 @@ it('keeps markets that cannot be aligned out of the summary', () => {
 	store(storage, 2, 1, 10_000, [50_005, 50_015], [1, 1]); // no common seconds
 	store(storage, 3, 1, 0, [51_100, 51_110], [1, 1]); // 1095 above: more than 2% of price
 	const markets = [0, 2, 3, 1].map(marketWithId);
-	const view = levelsView(storage, markets, query);
+	const view = viewOf(storage, markets);
 	expect(view.columns.map(({ market, shift, offset }) => [market, shift, offset])).toEqual([
 		[0, 0, 0],
 		[2, null, null],
@@ -58,15 +69,15 @@ it('keeps markets that cannot be aligned out of the summary', () => {
 	]);
 	expect(view.columns[1]!.rows.map((row) => row.level)).toEqual([5001, 5000]);
 	expect(view.columns[2]!.rows.map((row) => row.level)).toEqual([5111, 5110]);
-	expect(view.summary).toEqual(levelsView(twoMarkets(), [0, 1].map(marketWithId), query).summary);
+	expect(view.summary).toEqual(viewOf(twoMarkets(), [0, 1].map(marketWithId)).summary);
 });
 
 it('gives a single market its usual rows and a summary of them', () => {
 	const trades = makeTrades(1);
 	const storage = storeAll(trades);
 	const day = { ...query, toTs: trades.at(-1)!.ts + 60_000, step: 50 };
-	const rows = levelRows(storage, market, day);
-	const view = levelsView(storage, [market], day);
+	const rows = levelRows(storage, new BarCache(storage), market, day);
+	const view = viewOf(storage, [market], day);
 	expect(view.columns).toEqual([{ market: 0, shift: 0, offset: 0, rows }]);
 	expect(view.summary.map(({ level, buyUsd, sellUsd }) => ({ level, buyUsd, sellUsd }))).toEqual(
 		rows.map(({ level, buyUsd, sellUsd }) => ({ level, buyUsd, sellUsd })),

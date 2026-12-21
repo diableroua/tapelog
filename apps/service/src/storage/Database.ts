@@ -5,6 +5,7 @@ import { MIGRATIONS } from './migrations.ts';
 export class Database {
 	#db: DatabaseSync;
 	#statements = new Map<string, StatementSync>();
+	#arrayStatements = new Map<string, StatementSync>();
 
 	constructor(path: string) {
 		this.#db = new DatabaseSync(path);
@@ -23,6 +24,17 @@ export class Database {
 
 	get<T>(sql: string, ...params: SQLInputValue[]): T | undefined {
 		return this.#prepare(sql).get(...params) as T | undefined;
+	}
+
+	/** Rows as arrays of values, one at a time: faster than objects for long reads. */
+	arrays<T extends unknown[]>(sql: string, ...params: SQLInputValue[]): Iterable<T> {
+		let statement = this.#arrayStatements.get(sql);
+		if (!statement) {
+			statement = this.#db.prepare(sql);
+			statement.setReturnArrays(true);
+			this.#arrayStatements.set(sql, statement);
+		}
+		return statement.iterate(...params) as Iterable<T>;
 	}
 
 	run(sql: string, ...params: SQLInputValue[]) {

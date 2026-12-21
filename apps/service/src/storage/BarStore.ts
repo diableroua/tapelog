@@ -41,11 +41,13 @@ export class BarStore {
 		}
 	}
 
+	/** In time order. A week of a busy market is over half a million bars: rows as arrays are read several times faster. */
 	range(market: number, fromTs: number, toTs: number): Bar[] {
-		return this.#db.all(
+		const rows = this.#db.arrays<[number, number, number, number, number]>(
 			`SELECT ${FIELDS} FROM bars WHERE market = ? AND ts >= ? AND ts < ? ORDER BY ts`,
 			...[market, fromTs, toTs],
 		);
+		return Array.from(rows, ([ts, open, high, low, close]) => ({ ts, open, high, low, close }));
 	}
 
 	/** The first bar starting at or after ts. */
