@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { BinanceExchange } from '@tapelog/exchanges';
+import { BinanceExchange, OkxExchange } from '@tapelog/exchanges';
 import { Recorder } from './feed/index.ts';
 import { LevelReader } from './levels/index.ts';
 import { startServer } from './server/index.ts';
@@ -21,6 +21,7 @@ const recorder = new Recorder({
 		new BinanceExchange('spot', 'data/binance/spot'),
 		new BinanceExchange('usdm', 'data/binance'),
 		new BinanceExchange('coinm', 'data/binance/coinm'),
+		new OkxExchange('data/okx'),
 	],
 });
 
