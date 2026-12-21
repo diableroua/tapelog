@@ -87,7 +87,7 @@ feed uses packages/core for every calculation
 - **Holes that cannot be filled** do not stop the others from loading. The terminal shows the error and tries again less and less often, at least every 30 min. When loading has failed for an hour, at least 5 times, and 24 h after such a hole are stored, it becomes permanent: it stays visible as missing data, and ranking starts without it.
 - **One writer:** a database is locked by the process that records into it; a second one refuses to start.
 - **Gaps:** the connector tells which trades may be missing (Binance: by trade ids) and loads them. After a disconnect or restart the missing trades load the same way. Volume at the joins is exact; one series at a join can be cut or lost.
-- Updates reach the interface through server-sent events. Level queries run in a worker thread.
+- Updates reach the interface through server-sent events. Level queries run in worker threads, the markets of a view in parallel; each worker keeps the bars of its markets between queries.
 - Choose Electron or Tauri packaging before stage 5.
 
 ## Testing on history

@@ -1,25 +1,36 @@
 import type { LevelColumn, LevelRow, LevelsView, Market, SummaryRow } from '@tapelog/contracts';
 import { DEFAULTS, alignShift, confirmThreshold, type Alignment } from '@tapelog/core';
 import type { Storage } from '../storage/index.ts';
+import type { BarCache } from './BarCache.ts';
 import { levelRows } from './levelRows.ts';
 import type { LevelQuery } from './types.ts';
 
-type Reader = Pick<Storage, 'bars' | 'series' | 'segments'>;
+type Reader = Pick<Storage, 'bars' | 'series'>;
 
 const REFERENCE: Alignment = { offset: 0, shift: 0 };
 
 const volumeOf = (row: LevelRow) => row.buyUsd + row.sellUsd;
 
-/** Levels of each market and their sum aligned to the first market, the reference. */
-export function levelsView(storage: Reader, markets: Market[], query: LevelQuery): LevelsView {
-	const [reference] = markets;
-	const columns = markets.map((market): LevelColumn => ({
+/** Levels of a market, aligned to the reference market unless it is the reference itself. */
+export function levelColumn(
+	storage: Reader,
+	cache: BarCache,
+	market: Market,
+	reference: number | undefined,
+	query: LevelQuery,
+): LevelColumn {
+	return {
 		market: market.id,
-		...(market === reference ? REFERENCE : align(storage, reference!.id, market.id, query)),
-		rows: levelRows(storage, market, query),
-	}));
-	return { columns, summary: summarize(columns, query.step) };
+		...(reference === undefined ? REFERENCE : align(storage, reference, market.id, query)),
+		rows: levelRows(storage, cache, market, query),
+	};
 }
+
+/** The columns and their sum aligned to the first column, the reference. */
+export const levelsView = (columns: LevelColumn[], step: number): LevelsView => ({
+	columns,
+	summary: summarize(columns, step),
+});
 
 /** Alignment by the close differences over the period, checked against the reference's last common price. */
 function align(storage: Reader, reference: number, market: number, { fromTs, toTs, step }: LevelQuery) {
