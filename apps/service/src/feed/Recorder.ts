@@ -100,13 +100,12 @@ export class Recorder {
 			return;
 		}
 		const feed = new Feed({ storage: this.#storage, market, exchange });
-		const last = this.#storage.segments.list(market.id).at(-1);
 		const handlers: StreamHandlers = {
 			onTrade: (trade, isNext) => feed.push(trade, isNext),
 			onState: (isConnected) => void (feed.isConnected = isConnected),
 		};
 		// A stream that starts with past trades must not pass the stored ones again: volumes would double.
-		const closeStream = exchange.openStream(market, handlers, last && { id: last.lastId, ts: last.toTs });
+		const closeStream = exchange.openStream(market, handlers, feed.after);
 		this.#recordings.set(market.id, { feed, closeStream });
 	}
 

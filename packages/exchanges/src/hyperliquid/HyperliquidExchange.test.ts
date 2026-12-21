@@ -1,7 +1,7 @@
 import { DAY, type Trade } from '@tapelog/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openSocket } from '../openSocket.ts';
-import type { Hole } from '../types.ts';
+import type { Hole, TradePoint } from '../types.ts';
 import { readFixture } from './fixtures/readFixture.ts';
 import { HyperliquidExchange } from './HyperliquidExchange.ts';
 import type { RawTrade } from './trades.ts';
@@ -14,11 +14,22 @@ const stream = readFixture<string[]>('stream-ETH.json');
 /** The latest BTC trades, newest first. */
 const latest = readFixture<RawTrade[]>('recentTrades-BTC.json');
 
+/** The stream's trades by id, to make messages of. */
+const rawTrades = new Map(
+	stream.flatMap((text) => {
+		const { channel, data } = JSON.parse(text) as { channel: string; data: RawTrade[] };
+		return channel === 'trades' ? data.map((trade) => [trade.tid, trade] as const) : [];
+	}),
+);
+/** A trades message with these trades of the stream. */
+const message = (...ids: number[]) => JSON.stringify({ channel: 'trades', data: ids.map((id) => rawTrades.get(id)) });
+
 /** Opens a stream and gives the handlers that openSocket received, and the trades passed on. */
-function open() {
+function open(after?: TradePoint) {
 	const passed: [Trade, boolean][] = [];
 	const exchange = new HyperliquidExchange();
-	exchange.openStream(ETH, { onTrade: (trade, isNext) => passed.push([trade, isNext]), onState: () => {} });
+	const onTrade = (trade: Trade, isNext: boolean) => void passed.push([trade, isNext]);
+	exchange.openStream(ETH, { onTrade, onState: () => {} }, after);
 	const [url, handlers] = vi.mocked(openSocket).mock.lastCall!;
 	const sent: string[] = [];
 	const connect = () => handlers.onOpen!((message) => sent.push(message));
@@ -57,7 +68,7 @@ it('reads trades with the aggressor side and passes the snapshot trade sent agai
 	]);
 });
 
-it('drops the snapshot of a new connection and marks the first new trade', () => {
+it('continues without a mark after a reconnection whose snapshot reaches back past the last trade', () => {
 	const { passed, connect, receive } = open();
 	connect();
 	receive(stream.slice(0, 3));
@@ -68,7 +79,32 @@ it('drops the snapshot of a new connection and marks the first new trade', () =>
 		[902363627760252, false],
 		[464768375957067, true],
 		[704940048623812, true],
-		[208478904635303, false],
+		[208478904635303, true],
+		[165015552600507, true],
+	]);
+});
+
+it('marks the first new trade after a reconnection whose snapshot starts after the last trade', () => {
+	const { passed, connect, receive } = open();
+	connect();
+	receive([stream[0]!, message(902363627760252)]);
+	connect();
+	receive([stream[0]!, message(464768375957067, 704940048623812), message(208478904635303)]);
+	expect(idsOf(passed)).toEqual([
+		[902363627760252, false],
+		[464768375957067, false],
+		[704940048623812, true],
+		[208478904635303, true],
+	]);
+});
+
+it('after a restart drops the stored trades of the snapshot and continues from the last one', () => {
+	const { passed, connect, receive } = open({ id: 464768375957067, ts: 1797844560479 });
+	connect();
+	receive(stream);
+	expect(idsOf(passed)).toEqual([
+		[704940048623812, true],
+		[208478904635303, true],
 		[165015552600507, true],
 	]);
 });

@@ -3,7 +3,7 @@ import type { Trade } from '@tapelog/core';
 import { HoleCursor, recentTrades } from '../HoleCursor.ts';
 import { openSocket } from '../openSocket.ts';
 import { RecentIds } from '../RecentIds.ts';
-import type { Exchange, Hole, StreamHandlers } from '../types.ts';
+import type { Exchange, Hole, StreamHandlers, TradePoint } from '../types.ts';
 import { HyperliquidInfo } from './info.ts';
 import { toTickers, type RawMeta } from './tickers.ts';
 import { parseTrade, readTrades, type RawTrade } from './trades.ts';
@@ -25,8 +25,8 @@ export class HyperliquidExchange implements Exchange {
 		return toTickers(await this.#info.post<RawMeta>({ type: 'metaAndAssetCtxs' }));
 	}
 
-	openStream({ symbol }: Instrument, { onTrade, onState }: StreamHandlers) {
-		const recent = new RecentIds(onTrade);
+	openStream({ symbol }: Instrument, { onTrade, onState }: StreamHandlers, after?: TradePoint) {
+		const recent = new RecentIds(onTrade, after);
 		const subscribe = JSON.stringify({ method: 'subscribe', subscription: { type: 'trades', coin: symbol } });
 		let isSubscribing = false;
 		return openSocket(STREAM, {
@@ -40,9 +40,9 @@ export class HyperliquidExchange implements Exchange {
 				const trades = readTrades(text);
 				if (trades.length === 0) return;
 				// The first trades after a subscription are a snapshot of the last 30, some of them passed on already.
-				if (isSubscribing) recent.reconnect();
+				if (isSubscribing) recent.snapshot(trades);
+				else for (const trade of trades) recent.push(trade);
 				isSubscribing = false;
-				for (const trade of trades) recent.push(trade);
 			},
 		});
 	}

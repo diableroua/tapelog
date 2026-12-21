@@ -139,20 +139,15 @@ it('gives the same data as one pass when lists of the latest trades cover every 
 	recording = start();
 	connect(recording, f, all.length);
 	await ready(storage, recording.feed);
+	expect(state.holes).toHaveLength(asked);
 
 	const end = all.at(-1)!.ts;
 	expect(starts).toEqual([bybitLike.snapshot(a)[0]]);
 	expect(dumpStored(storage, end)).toEqual(dumpStored(storeAll(all), end));
-	// A new feed cannot continue the series of the old one, so series end at the restart.
-	const joins = [all[a]!, all[e]!];
-	const [actual, reference] = [storage, storeAll(all)].map((source) => settledSeries(source, joins, end)) as [
-		string[],
-		string[],
-	];
-	const known = new Set(reference);
-	expect(reference.length).toBeGreaterThan(500);
-	expect(actual.filter((s) => !known.has(s)).length).toBeLessThanOrEqual(reference.length * 0.01);
-	expect(Math.abs(actual.length - reference.length)).toBeLessThanOrEqual(3);
+	// The restart continues the stored segment, so series around it are as in one pass. Only the live start is a join.
+	const [actual, reference] = [storage, storeAll(all)].map((source) => settledSeries(source, starts, end));
+	expect(reference!.length).toBeGreaterThan(500);
+	expect(actual).toEqual(reference);
 });
 
 describe.each([
@@ -208,19 +203,26 @@ describe.each([
 		recording.feed.close();
 	});
 
-	it('stores nothing twice after a restart within the reach of the snapshot', () => {
-		const { storage, start, connect } = setup(venue);
+	it('continues the stored segment after a restart within the reach of the snapshot', () => {
+		const { state, storage, starts, start, connect } = setup(venue);
 		const [a, b] = [8.1 * DAY, 8.11 * DAY].map(at) as [number, number];
-		const c = b + 5;
+		// The snapshot after the restart brings the trades from b to c, made while nothing was recording.
+		const [c, end] = [b + 5, b + 105];
 		let recording = start();
 		connect(recording, a, b);
 		recording.feed.close();
 		recording = start();
-		connect(recording, c, c + 100);
-		recording.feed.flush();
-		const stored = storage.bars.volumes(0, 0, 9 * DAY, 1).reduce((sum, row) => sum + row.trades, 0);
-		const streamed = new Set([...venue.snapshot(a), ...all.slice(a, c + 100)].map((t) => t.id));
-		expect(stored).toBe(streamed.size);
+		connect(recording, c, end);
 		recording.feed.close();
+
+		expect(state.holes.filter(({ hole }) => hole.after)).toEqual([]);
+		expect(starts).toHaveLength(1);
+		expect(storage.segments.list(0)).toHaveLength(1);
+		// Everything since the first stored trade is stored as in one pass, series around the restart too.
+		const expected = storeAll(all.slice(all.indexOf(starts[0]!), end));
+		const lastTs = all[end - 1]!.ts;
+		expect(dumpStored(storage, lastTs)).toEqual(dumpStored(expected, lastTs));
+		const series = (source: Storage) => source.ranks.range(0, 0).map(({ sizeClass: _, ...entry }) => entry);
+		expect(series(storage)).toEqual(series(expected));
 	});
 });

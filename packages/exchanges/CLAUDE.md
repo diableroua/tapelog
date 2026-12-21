@@ -27,7 +27,7 @@ Everything that differs between exchanges: addresses, limits, formats, units of 
 - A missing archive does not prove that nothing was traded.
 - A quiet ticker can be silent for minutes, so a connector needs a message that always comes: `openSocket` reconnects after 15 s of silence.
 - Binance futures REST goes back 2 days. Older holes, however short, come from archives.
-- Hyperliquid keeps only the last 10 trades: its holes are almost never filled and become permanent after the retries (`apps/service/src/feed/Feed.ts`). Each ticker uses one of the 10 WebSocket connections allowed per IP.
+- Hyperliquid keeps only the last 10 trades: its holes are almost never filled and become permanent after the retries (`apps/service/src/feed/Feed.ts`). Only its subscription snapshot of the last 30 trades bridges a reconnection or restart, and for BTC it reaches back only seconds. Each ticker uses one of the 10 WebSocket connections allowed per IP.
 - All requests of one connector share one rate limit, and the limit counts per IP: a second running copy uses it too.
 - Spot and futures share symbols, so each market type needs its own archive folder.
 
