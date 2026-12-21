@@ -62,13 +62,17 @@ export class BarCache {
 	}
 }
 
-/** Only the end of the last segment moved. */
+/**
+ * Only the end of the last segment moved. An earlier segment must keep its lastId too: a hole commit can add
+ * trades to its last millisecond, changing its last bar but not its toTs.
+ */
 function isExtension(old: Segment[], segments: Segment[]): boolean {
 	if (old.length !== segments.length) return false;
 	return segments.every((segment, i) => {
 		const before = old[i]!;
 		const isSame = segment.id === before.id && segment.fromTs === before.fromTs;
-		return isSame && (segment.toTs === before.toTs || i === segments.length - 1);
+		const isUnchanged = segment.toTs === before.toTs && segment.lastId === before.lastId;
+		return isSame && (isUnchanged || i === segments.length - 1);
 	});
 }
 

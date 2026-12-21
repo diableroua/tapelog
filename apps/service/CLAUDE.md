@@ -11,7 +11,7 @@ Takes trades, stores results in SQLite, answers the interface. Path of a trade: 
 - Trades into rows: `feed/Ingest.ts`. Percentiles and labels: `feed/MarketRanker.ts`, `feed/rankPending.ts`
 - Retention and reversal: `feed/settle.ts`
 - Tables: `storage/migrations.ts` and one class per table group next to it
-- Level table: `levels/levelRows.ts`, `levels/levelDetail.ts`; several markets and their summary: `levels/levelsView.ts`. All run in workers by `levels/LevelReader.ts`, one market per worker, with bars kept between queries by `levels/BarCache.ts`
+- Level table: `levels/levelRows.ts`, `levels/levelDetail.ts`; several markets and their summary: `levels/levelsView.ts`. All run in workers by `levels/LevelReader.ts`: each market asked for in the last 10 s has a home worker that keeps its bars between queries in `levels/BarCache.ts`
 - API: `server/routes.ts`, parameters in `server/params.ts`, types in `packages/contracts/src/`
 
 ## Rules

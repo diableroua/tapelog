@@ -15,10 +15,8 @@ export class SeriesBuilder {
 		this.#price = price;
 	}
 
-	/** Returns series that became known by this trade, in time order. An off-book trade changes nothing. */
+	/** Returns series that became known by this trade, in time order. */
 	push(trade: Trade): Series[] {
-		// Not aggression into the book: not even its time may close a series.
-		if (trade.offBook) return [];
 		const closed = this.advance(trade.ts);
 		const open = this.#open.find((s) => s.side === trade.side);
 		const usd = trade.price * trade.qty;

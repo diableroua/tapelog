@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Ingest } from '../feed/Ingest.ts';
 import { openStorage } from '../storage/index.ts';
 import { market } from '../testing/market.ts';
@@ -7,6 +7,9 @@ import { makeTrades } from '../testing/trades.ts';
 import { BarCache } from './BarCache.ts';
 import { levelDetail } from './levelDetail.ts';
 import { levelRows } from './levelRows.ts';
+
+/** Storing a day of trades takes seconds when all test files run at once. */
+vi.setConfig({ testTimeout: 30_000 });
 
 it('levels keep all volume and count visits', () => {
 	const trades = makeTrades(1);

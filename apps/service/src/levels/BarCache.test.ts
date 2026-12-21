@@ -92,6 +92,29 @@ it('reads everything again when a hole is filled after the bars were kept', () =
 	]);
 });
 
+it('reads everything again when a hole commit adds trades to the last second of an earlier segment', () => {
+	const storage = openStorage(':memory:');
+	const before = new Ingest({ storage, market });
+	for (const trade of trades(1, [0, 1000, 2000])) before.push(trade);
+	before.commit(true);
+	const live = new Ingest({ storage, market });
+	for (const trade of trades(50, [6000, 7000, 8000])) live.push(trade);
+	live.commit();
+	const cache = new BarCache(storage);
+	barsOf(cache, 0, 60_000);
+
+	// Later trades of the left segment's last millisecond: its lastId and last bar change, its toTs does not.
+	const [left, right] = storage.segments.list(0);
+	const writer = new HoleWriter({ storage, market, hole: { left, right: right! }, fromTs: 2000, isRanking: false });
+	writer.add(trades(4, [2000]));
+	writer.finish();
+	expect(storage.segments.list(0)[0]).toMatchObject({ toTs: left!.toTs, lastId: 4 });
+
+	const parts = barsOf(cache, 0, 60_000);
+	expect(parts).toEqual(fresh(storage, 0, 60_000));
+	expect(parts[0]!.at(-1)).toMatchObject({ ts: 2000, close: 50_040 });
+});
+
 it('reads a longer period again and drops seconds before a later start', () => {
 	const { storage } = liveMarket();
 	const cache = new BarCache(storage);

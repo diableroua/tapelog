@@ -9,6 +9,8 @@ export const DEFAULTS = {
 	revertShare: 0.5,
 	revertMs: 60_000,
 	confirmPct: 80,
+	/** Markets further apart than this share of price do not quote the same unit of the coin, or one has bad data. */
+	maxOffsetShare: 0.02,
 };
 
 export type Params = typeof DEFAULTS;

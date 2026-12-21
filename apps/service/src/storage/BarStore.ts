@@ -1,9 +1,12 @@
-import { SECOND, type Bar, type Cell } from '@tapelog/core';
+import type { Bar, Cell } from '@tapelog/core';
 import type { Database } from './Database.ts';
 
 const FIELDS = 'ts, open, high, low, close';
 
-/** Seconds compared in a long period: enough for a median, and a week of every second takes too long to read. */
+/**
+ * An implementation limit, not a metric parameter: common seconds compared in a long period.
+ * Enough for a median, and a week of every second takes too long to read.
+ */
 const MAX_DIFFS = 50_000;
 
 export type LevelVolume = { level: number; buyUsd: number; sellUsd: number; trades: number; recentUsd: number };
@@ -26,8 +29,8 @@ export class BarStore {
 		for (const { ts, open, high, low, close } of bars) {
 			this.#db.run(
 				`INSERT INTO bars VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET
-          high = max(high, excluded.high), low = min(low, excluded.low),
-          open = iif(?, excluded.open, open), close = iif(?, close, excluded.close)`,
+					high = max(high, excluded.high), low = min(low, excluded.low),
+					open = iif(?, excluded.open, open), close = iif(?, close, excluded.close)`,
 				...[market, ts, open, high, low, close],
 				...[Number(ts === join?.ts && join.hasOpen), Number(ts === join?.ts)],
 			);
@@ -35,7 +38,7 @@ export class BarStore {
 		for (const { minute, level, buyUsd, sellUsd, trades } of cells) {
 			this.#db.run(
 				`INSERT INTO cells VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET
-          buyUsd = buyUsd + excluded.buyUsd, sellUsd = sellUsd + excluded.sellUsd, trades = trades + excluded.trades`,
+					buyUsd = buyUsd + excluded.buyUsd, sellUsd = sellUsd + excluded.sellUsd, trades = trades + excluded.trades`,
 				...[market, minute, level, buyUsd, sellUsd, trades],
 			);
 		}
@@ -66,24 +69,41 @@ export class BarStore {
 
 	/**
 	 * The market's close minus the reference close in seconds where both have a bar, in time order.
-	 * A long period takes every n-th second only.
+	 * Seconds are taken from the market with fewer bars, every n-th of them when there are more than MAX_DIFFS:
+	 * a quiet market keeps all its common seconds, and joining only the taken ones keeps a long period fast.
 	 */
 	closeDiffs(ref: number, market: number, fromTs: number, toTs: number): CloseDiff[] {
-		const everyMs = Math.max(Math.floor((toTs - fromTs) / SECOND / MAX_DIFFS), 1) * SECOND;
-		return this.#db.all(
-			`SELECT ref.close AS refClose, other.close - ref.close AS diff
-       FROM bars ref JOIN bars other ON other.market = ? AND other.ts = ref.ts
-       WHERE ref.market = ? AND ref.ts >= ? AND ref.ts < ? AND ref.ts % ? = 0 ORDER BY ref.ts`,
-			...[market, ref, fromTs, toTs, everyMs],
+		const [refBars, marketBars] = [ref, market].map((id) => this.#count(id, fromTs, toTs)) as [number, number];
+		const isRefFewer = refBars <= marketBars;
+		const [taken, other] = isRefFewer ? [ref, market] : [market, ref];
+		const every = Math.max(Math.ceil(Math.min(refBars, marketBars) / MAX_DIFFS), 1);
+		const rows = this.#db.arrays<[number, number]>(
+			`SELECT taken.close, other.close FROM (
+				SELECT ts, close, row_number() OVER (ORDER BY ts) - 1 AS i FROM bars WHERE market = ? AND ts >= ? AND ts < ?
+			) taken JOIN bars other ON other.market = ? AND other.ts = taken.ts
+			WHERE taken.i % ? = 0 ORDER BY taken.ts`,
+			...[taken, fromTs, toTs, other, every],
 		);
+		return Array.from(rows, ([takenClose, otherClose]) => {
+			const [refClose, marketClose] = isRefFewer ? [takenClose, otherClose] : [otherClose, takenClose];
+			return { refClose, diff: marketClose - refClose };
+		});
+	}
+
+	#count(market: number, fromTs: number, toTs: number): number {
+		const row = this.#db.get<{ bars: number }>(
+			'SELECT count(*) AS bars FROM bars WHERE market = ? AND ts >= ? AND ts < ?',
+			...[market, fromTs, toTs],
+		);
+		return row!.bars;
 	}
 
 	/** Volume by level from the highest, `factor` base levels in each. */
 	volumes(market: number, fromTs: number, toTs: number, factor: number): LevelVolume[] {
 		return this.#db.all(
 			`SELECT CAST(level / ? AS INTEGER) AS level, sum(buyUsd) AS buyUsd, sum(sellUsd) AS sellUsd,
-        sum(trades) AS trades, sum(CASE WHEN minute >= ? THEN buyUsd + sellUsd ELSE 0 END) AS recentUsd
-       FROM cells WHERE market = ? AND minute >= ? AND minute < ? GROUP BY 1 ORDER BY 1 DESC`,
+				sum(trades) AS trades, sum(CASE WHEN minute >= ? THEN buyUsd + sellUsd ELSE 0 END) AS recentUsd
+			FROM cells WHERE market = ? AND minute >= ? AND minute < ? GROUP BY 1 ORDER BY 1 DESC`,
 			...[factor, (fromTs + toTs) / 2, market, fromTs, toTs],
 		);
 	}

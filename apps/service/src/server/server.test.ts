@@ -10,7 +10,7 @@ import { startServer } from './startServer.ts';
 const PORT = 18_377;
 const live: Status = { market: 0, connected: true, lastTs: 5000, price: 100, loadingTs: null, error: null, loaded: [] };
 const row = { level: 5000, price: 50_000 } as LevelRow;
-const view: LevelsView = { columns: [{ market: 0, shift: 0, offset: 0, rows: [row] }], summary: [] };
+const view: LevelsView = { columns: [{ market: 0, shift: 0, offset: 0, rows: [row], gaps: [] }], summary: [] };
 const levels = { view: vi.fn(async () => view), detail: vi.fn(async () => ({ visits: [], series: [] })) };
 const ticker: Ticker = { symbol: 'SOLUSDC', base: 'SOL', contractSize: null, tickSize: 0.01, price: 60, volumeUsd: 1 };
 const eth = { ...market, id: 1, symbol: 'ETHUSDT', base: 'ETH' };
