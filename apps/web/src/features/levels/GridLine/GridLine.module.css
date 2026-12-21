@@ -10,6 +10,14 @@
 	white-space: nowrap;
 	cursor: pointer;
 	text-align: right;
+	/* Keeps a cell reached with the keys clear of the sticky heads. */
+	scroll-margin-top: 64px;
+}
+.cell.empty {
+	cursor: default;
+}
+.cell:focus-visible {
+	outline-offset: -2px;
 }
 .cell > :first-child {
 	text-align: left;
@@ -29,10 +37,12 @@
 	background: #20303f;
 }
 .line:hover > .cell,
+.line:focus-within > .cell,
 .selected > .cell {
 	background: var(--highlight);
 }
 .line:hover > .summary,
+.line:focus-within > .summary,
 .selected > .summary {
 	box-shadow: inset 2px 0 var(--accent);
 }

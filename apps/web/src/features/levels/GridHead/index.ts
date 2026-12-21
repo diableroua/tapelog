@@ -1,0 +1,1 @@
+export { GridHead } from './GridHead';

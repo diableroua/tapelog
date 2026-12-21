@@ -20,14 +20,16 @@ Shows service data and calculates nothing about the market itself. Preact, CSS m
 - Dependencies go one way: `app` → `features` → `components`, `hooks` → `lib`, `api`. A feature never imports another feature.
 - One component per `.tsx` file, in a folder of its own with `index.ts` and, when needed, a CSS module with the same name.
 - Types, constants, helpers and hooks sit next to the components that share them. Helpers have tests.
-- Do not present labels or levels as signals. Show unknown values as unknown, not as zero. Labels show only when turned on.
+- Do not present labels or levels as signals. Show unknown values as unknown, not as zero. Labels are off until the user turns them on.
+- A column with gaps in the period makes the summary incomplete: its volume is a partial sum and the column does not confirm.
 - `levelOf` is the only `core` function used here. A column's level minus its shift is the reference level; a column that is not aligned is shown at its own prices.
 
 ## Not visible from the code
 
 - Live data arrives twice a second. Subscribe with `useLive` in the component that shows it, not in `app/`.
 - Text fields use `DraftInput`: a plain controlled input loses unfinished text when something redraws it.
-- Long tables redraw often: rows use `memo`, so pass them unchanged objects and stable callbacks.
+- Long tables redraw often: rows use `memo`, so pass them unchanged objects and stable callbacks. The levels grid keeps unchanged rows between polls (`reuseRows`) and reads the price only as level numbers, so a price tick does not redraw it.
+- `usePolling` aborts the old request on a new key and asks nothing while the tab is hidden. Levels of long periods are polled less often, and a period that has ended only once (`refreshMs`).
 - The levels grid is a CSS subgrid of the board, so its columns line up with the headers and tapes. Its scrollbar is not subtracted from the last track: those cells keep room for it.
 - Saved filters can come from an older version or name a ticker that is no longer recorded.
 

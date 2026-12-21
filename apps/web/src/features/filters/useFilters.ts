@@ -11,7 +11,11 @@ export function useFilters(markets: Market[]) {
 	useEffect(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(filters)), [filters]);
 	const update = useCallback((patch: Partial<Filters>) => setFilters((old) => ({ ...old, ...patch })), []);
 	const updateView = useCallback(
-		(patch: Partial<View>) => setFilters((old) => ({ ...old, view: { ...old.view, ...patch } })),
+		(patch: Partial<View> | ((view: View) => Partial<View>)) =>
+			setFilters((old) => ({
+				...old,
+				view: { ...old.view, ...(typeof patch === 'function' ? patch(old.view) : patch) },
+			})),
 		[],
 	);
 	const updateMarket = useCallback(

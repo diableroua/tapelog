@@ -3,6 +3,7 @@ import type { Field } from '../constants';
 import { LevelFields } from '../LevelFields';
 import { SummaryCell } from '../SummaryCell';
 import type { GridRow } from '../types';
+import { SUMMARY_COLUMN } from '../useGridFocus';
 import styles from './GridLine.module.css';
 
 type Props = {
@@ -12,28 +13,61 @@ type Props = {
 	/** Volume of the largest level of each column. */
 	maxima: number[];
 	summaryMax: number;
+	/** Exchange of each market that can confirm: aligned and without gaps. */
 	names: Map<number, string>;
+	/** Some aligned column has gaps, so the summary lacks part of the volume. */
+	isPartial: boolean;
+	/** Column of the reference market: a summary cell opens its level. */
+	referenceIndex: number;
 	labels: boolean;
 	isCurrent: boolean;
 	isSelected: boolean;
+	/** Column of the cell that takes the tab stop of the grid, null when it is on another line. */
+	focusColumn: number | null;
 };
 
-/** One level across the summary and every column. Pointer and clicks are handled by the grid. */
-export const GridLine = memo(
-	({ row, step, fields, maxima, summaryMax, names, labels, isCurrent, isSelected }: Props) => (
+/** One level across the summary and every column. Pointer, keys and clicks are handled by the grid. */
+export const GridLine = memo((props: Props) => {
+	const { row, step, fields, maxima, summaryMax, names, isPartial, referenceIndex, labels, focusColumn } = props;
+	const cellClass = (column: number, kind: string | undefined) => {
+		const isEmpty = !row.cells[column === SUMMARY_COLUMN ? referenceIndex : column];
+		return [styles.cell, kind, isEmpty && styles.empty].filter(Boolean).join(' ');
+	};
+	return (
 		<div
-			class={[styles.line, isCurrent && styles.current, isSelected && styles.selected].filter(Boolean).join(' ')}
+			role="row"
+			class={[styles.line, props.isCurrent && styles.current, props.isSelected && styles.selected]
+				.filter(Boolean)
+				.join(' ')}
 			data-level={row.level}
-			aria-current={isCurrent || undefined}
 		>
-			<div class={`${styles.cell} ${styles.summary}`} tabIndex={0}>
-				<SummaryCell price={row.price} step={step} summary={row.summary} maxUsd={summaryMax} names={names} />
+			<div
+				role="gridcell"
+				class={cellClass(SUMMARY_COLUMN, styles.summary)}
+				data-column={SUMMARY_COLUMN}
+				tabIndex={focusColumn === SUMMARY_COLUMN ? 0 : -1}
+				aria-current={props.isCurrent || undefined}
+			>
+				<SummaryCell
+					price={row.price}
+					step={step}
+					summary={row.summary}
+					maxUsd={summaryMax}
+					names={names}
+					isPartial={isPartial}
+				/>
 			</div>
 			{row.cells.map((cell, i) => (
-				<div key={i} class={`${styles.cell} ${styles.group}`} data-column={i} tabIndex={cell ? 0 : undefined}>
+				<div
+					key={i}
+					role="gridcell"
+					class={cellClass(i, styles.group)}
+					data-column={i}
+					tabIndex={focusColumn === i ? 0 : -1}
+				>
 					{cell && <LevelFields row={cell} fields={fields} maxUsd={maxima[i]!} labels={labels} />}
 				</div>
 			))}
 		</div>
-	),
-);
+	);
+});

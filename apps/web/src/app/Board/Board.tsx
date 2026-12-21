@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { Market, Venue } from '../../api';
 import { Panel } from '../../components';
+import { TYPE_NAMES } from '../../lib';
 import { minUsdOf, type Filters } from '../../features/filters';
 import { LevelsGrid, shiftOf, useLevelsView, type LevelChoice, type LevelQuery } from '../../features/levels';
 import type { Coin } from '../../features/markets';
@@ -14,6 +15,8 @@ export type Column = { exchange: string; market: Market | undefined };
 
 type Props = {
 	columns: Column[];
+	/** False when no connected exchange offers the type and none of it is recorded. */
+	hasExchanges: boolean;
 	markets: Market[];
 	coin: Coin;
 	filters: Filters;
@@ -27,7 +30,17 @@ type Props = {
 };
 
 /** The summary on the left, then a column per exchange: header, levels on a shared scale, tape. */
-export function Board({ columns, markets, coin, filters, query, selected, onSelect, ...handlers }: Props) {
+export function Board({
+	columns,
+	hasExchanges,
+	markets,
+	coin,
+	filters,
+	query,
+	selected,
+	onSelect,
+	...handlers
+}: Props) {
 	const [hovered, setHovered] = useState<number | null>(null);
 	/** Markets with levels: a market without the shared step keeps its column without them. */
 	const levelMarkets = columns.map(({ market }) => (market?.steps.includes(query.step) ? market.id : null));
@@ -39,6 +52,16 @@ export function Board({ columns, markets, coin, filters, query, selected, onSele
 	const primary = columns.find(({ market }) => market)?.market;
 	const level = hovered ?? selected?.aligned ?? null;
 	const columnOf = (market: Market) => view?.columns.find((column) => column.market === market.id);
+	/** Tape rows at the highlighted level. None while the column's levels are missing: its shift is unknown. */
+	const highlightOf = (market: Market) => {
+		const column = columnOf(market);
+		return level === null || !column ? null : { level, step: query.step, shift: shiftOf(column) };
+	};
+	const nothing = columns.length
+		? `${coin.base} is not recorded on the exchanges shown. Start recording it in a column above.`
+		: hasExchanges
+			? 'Every exchange is hidden. Tick one above.'
+			: `No connected exchange offers ${TYPE_NAMES[coin.type]} markets. Choose another type.`;
 
 	return (
 		<div class={styles.board} style={{ '--columns': columns.length }}>
@@ -48,7 +71,8 @@ export function Board({ columns, markets, coin, filters, query, selected, onSele
 			</div>
 			{columns.map(({ exchange, market }, i) => (
 				<ColumnHead
-					key={exchange}
+					// A new coin starts the column over: a pending start or a failure belongs to the old one.
+					key={`${exchange}:${coin.type}:${coin.base}`}
 					exchange={exchange}
 					coin={coin}
 					markets={markets}
@@ -62,11 +86,7 @@ export function Board({ columns, markets, coin, filters, query, selected, onSele
 				/>
 			))}
 			{reference === undefined ? (
-				<p class={styles.nothing}>
-					{columns.length
-						? `${coin.base} is not recorded on the exchanges shown. Start recording it in a column above.`
-						: 'Every exchange is hidden. Tick one above.'}
-				</p>
+				<p class={styles.nothing}>{nothing}</p>
 			) : (
 				<LevelsGrid
 					view={view}
@@ -76,6 +96,7 @@ export function Board({ columns, markets, coin, filters, query, selected, onSele
 					reference={reference}
 					step={query.step}
 					rangePct={filters.rangePct}
+					period={filters.period}
 					labels={filters.labels}
 					selected={selected?.aligned ?? null}
 					onHover={setHovered}
@@ -91,9 +112,7 @@ export function Board({ columns, markets, coin, filters, query, selected, onSele
 						minUsd={minUsdOf(filters.markets[market.id])}
 						period={filters.period}
 						labels={filters.labels}
-						highlight={
-							level === null ? null : { level, step: query.step, shift: shiftOf(columnOf(market)) }
-						}
+						highlight={highlightOf(market)}
 					/>
 				) : (
 					<Panel key={exchange} title="Tape" empty="Not recorded">
