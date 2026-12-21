@@ -1,7 +1,8 @@
 import type { Instrument, MarketType } from '@tapelog/contracts';
-import type { Exchange, Hole, StreamHandlers } from '../types.ts';
+import type { Exchange, Hole, StreamHandlers, TradePoint } from '../types.ts';
 import { openSocket } from '../openSocket.ts';
 import { loadHole, type SequentialTrade } from '../sequential/loadHole.ts';
+import { passNew } from '../sequential/passNew.ts';
 import { readArchiveDay } from './archive/readArchiveDay.ts';
 import { ENDPOINTS } from './endpoints.ts';
 import { BinanceRest, parseTrade, type RawTrade } from './rest.ts';
@@ -31,20 +32,15 @@ export class BinanceExchange implements Exchange {
 		return toTickers(symbols, stats);
 	}
 
-	openStream({ symbol, contractSize }: Instrument, { onTrade, onState }: StreamHandlers) {
+	openStream({ symbol, contractSize }: Instrument, { onTrade, onState }: StreamHandlers, after?: TradePoint) {
 		const { stream, heartbeat } = ENDPOINTS[this.type];
 		const trades = `${symbol.toLowerCase()}@aggTrade`;
-		let lastId: number | undefined;
+		const pass = passNew(onTrade, after);
 		return openSocket(`${stream}?streams=${encodeURIComponent(trades)}/${heartbeat}`, {
 			onState,
 			onMessage: (text) => {
 				const message = JSON.parse(text) as { stream: string; data: RawTrade };
-				if (message.stream !== trades) return;
-				const trade = parseTrade(message.data, contractSize);
-				if (lastId !== undefined && trade.id <= lastId) return;
-				const isNext = trade.id - 1 === lastId;
-				lastId = trade.id;
-				onTrade(trade, isNext);
+				if (message.stream === trades) pass(parseTrade(message.data, contractSize));
 			},
 		});
 	}

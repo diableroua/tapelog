@@ -1,17 +1,16 @@
-import { readFile } from 'node:fs/promises';
 import type { Instrument } from '@tapelog/contracts';
-import { unzipSingle } from '../../archive/unzipSingle.ts';
+import { unzipRows } from '../../archive/unzipRows.ts';
 import type { SequentialTrade } from '../../sequential/loadHole.ts';
 import { downloadDay } from './downloadDay.ts';
 import { parseAggTrades } from './parseAggTrades.ts';
 
-/** All trades of a UTC day, undefined when its archive is not published. */
+/** All trades of a UTC day in batches, read as a stream, undefined when its archive is not published. */
 export async function readArchiveDay(
 	dir: string,
 	base: string,
 	{ symbol, contractSize }: Instrument,
 	day: string,
-): Promise<Iterable<SequentialTrade> | undefined> {
+): Promise<AsyncIterable<SequentialTrade[]> | undefined> {
 	const path = await downloadDay(dir, base, symbol, day);
-	return path === undefined ? undefined : parseAggTrades(await unzipSingle(await readFile(path)), contractSize);
+	return path === undefined ? undefined : unzipRows(path, (lines) => parseAggTrades(lines, contractSize));
 }

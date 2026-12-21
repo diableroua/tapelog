@@ -153,6 +153,22 @@ it('gives up a download that keeps stalling, with the reason', async () => {
 	expect(existsSync(path)).toBe(false);
 });
 
+it('removes the part file when the last attempt fails', async () => {
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+	const fetch = vi.fn(async () => {
+		const stalled = controlledBody();
+		stalled.send('trades');
+		return new Response(stalled.body);
+	});
+	vi.stubGlobal('fetch', fetch);
+	let error: unknown;
+	downloadFile(URL, path, { name: 'Test', stallMs: 10_000 }).catch((reason: unknown) => (error = reason));
+	await vi.waitFor(() => expect(readFileSync(`${path}.part`, 'utf8')).toBe('trades'));
+	await until(() => expect(error).toBeDefined());
+	expect(fetch).toHaveBeenCalledTimes(4);
+	expect(existsSync(`${path}.part`)).toBe(false);
+});
+
 it('waits for a slow download as long as data keeps coming', async () => {
 	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 	const { body, send, end } = controlledBody();

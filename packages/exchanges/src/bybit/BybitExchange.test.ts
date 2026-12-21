@@ -76,6 +76,31 @@ it('subscribes to the trades of the ticker on every connection and pings', () =>
 	expect(sent).toEqual([subscribe, subscribe]);
 });
 
+/** The answer to a subscription of an unknown topic, checked live on 2026-12-21. */
+const REFUSED = JSON.stringify({
+	success: false,
+	ret_msg: 'error:handler not found,topic:publicTrade.NOSUCHUSDT',
+	conn_id: 'dcbq529ef441edrfh7i0-6gayr',
+	req_id: '',
+	op: 'subscribe',
+});
+
+it('is connected only once the subscription is confirmed', () => {
+	const { handlers } = open();
+	expect([ACK, raw[1]!, REFUSED, stream[5]!].map(handlers.isSubscribed!)).toEqual([true, false, false, false]);
+});
+
+it('throws on a refused subscription, so that the socket restarts, and starts the next connection afresh', async () => {
+	const { passed, connect, receive, answer } = open();
+	connect();
+	expect(() => receive(REFUSED)).toThrow('subscribe failed');
+	expect(answers).toHaveLength(0);
+	connect();
+	receive(ACK, stream[5]!);
+	await answer(latest);
+	expect(passed).toEqual(idsOf(latest).map((id, i) => [id, i > 0]));
+});
+
 it('starts a connection with the latest trades and holds live trades back until they come', async () => {
 	const { passed, connect, receive, answer } = open();
 	connect();
@@ -90,6 +115,17 @@ it('starts a connection with the latest trades and holds live trades back until 
 	await answer(latest);
 	const ids = [...idsOf(latest), 'later'];
 	expect(passed).toEqual(ids.map((id, i) => [id, i > 0]));
+});
+
+it('marks the first held trade when the latest trades from REST end before it', async () => {
+	const { passed, connect, receive, answer } = open();
+	connect();
+	// REST lags behind the stream: its list ends before trade 87f61f07, which came before the first live one.
+	receive(ACK, stream[5]!);
+	await answer(latest.slice(3));
+	const ids = idsOf(latest.slice(3));
+	expect(passed.slice(0, ids.length)).toEqual(ids.map((id, i) => [id, i > 0]));
+	expect(passed[ids.length]).toEqual(['a6070465-22bb-5488-abf3-386f6f6ba3ae', false]);
 });
 
 it('continues without a mark after a reconnection that the latest trades reach back past', async () => {

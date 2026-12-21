@@ -5,10 +5,10 @@ Everything that differs between exchanges: addresses, limits, formats, units of 
 ## Where to look
 
 - What a connector must do: `src/types.ts`
-- Shared by all connectors: reconnecting, subscribing and pings in `openSocket.ts`, request rate in `RateLimiter.ts`, archive files in `archive/`
-- Consecutive ids (Binance, OKX): choice between archive and REST and the check for missing trades in `sequential/loadHole.ts`
+- Shared by all connectors: reconnecting, subscribing, pings and a restart when a handler throws in `openSocket.ts`, request rate in `RateLimiter.ts`, retries in `fetchJson.ts`, archive files in `archive/`
+- Consecutive ids (Binance, OKX): choice between archive and REST and the check for missing trades in `sequential/loadHole.ts`, live trades in `sequential/passNew.ts`
 - Unordered ids (Bybit, Hyperliquid): duplicates and `isNext` in `RecentIds.ts`, holes in `HoleCursor.ts`
-- Addresses, limits and REST depth: `binance/endpoints.ts` (by market type), `okx/OkxExchange.ts` (also archive days), OKX paging in `okx/rest.ts`
+- Addresses, limits and REST depth: `binance/endpoints.ts` (by market type), `okx/OkxExchange.ts` (also archive days) with paging in `okx/rest.ts` and archives in `okx/archive.ts`, `bybit/rest.ts`, `hyperliquid/info.ts`
 - Which tickers are offered: `binance/tickers.ts`, `okx/tickers.ts`, `bybit/tickers.ts`, `hyperliquid/tickers.ts` (also the tick rule)
 - Formats: `binance/rest.ts` (also used for the stream), `binance/archive/`, `okx/trades.ts` (all three OKX sources), `bybit/trades.ts`, `bybit/archive.ts`
 - Bybit decisions pending a comparison with the archive: `ARCHIVE_TIME` in `bybit/archive.ts`, `BLOCK_TRADES` in `bybit/trades.ts`

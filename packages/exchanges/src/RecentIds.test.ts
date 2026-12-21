@@ -74,11 +74,10 @@ describe('push', () => {
 		expect(String(log.mock.calls[0]![0])).toContain('late');
 	});
 
-	it('forgets ids a minute behind the last trade', () => {
+	it('forgets ids two minutes behind the last trade', () => {
 		const { passed, recent } = setup();
-		for (const t of trades(['a', 0], ['b', MINUTE], ['a', MINUTE], ['c', MINUTE + 1], ['a', MINUTE + 1])) {
-			recent.push(t);
-		}
+		const keep = 2 * MINUTE;
+		for (const t of trades(['a', 0], ['b', keep], ['a', keep], ['c', keep + 1], ['a', keep + 1])) recent.push(t);
 		expect(passed.map(([id]) => id)).toEqual(['a', 'b', 'c', 'a']);
 	});
 });
@@ -102,15 +101,27 @@ describe('snapshot', () => {
 		expect(log).not.toHaveBeenCalled();
 	});
 
-	it('proves nothing when its oldest trade shares the millisecond of the last one, which may be cut', () => {
+	it('covers the last trade found in its oldest millisecond, even when that millisecond is cut', () => {
 		const { passed, recent } = setup();
 		for (const t of trades(['a', 1], ['b', 2])) recent.push(t);
 		recent.snapshot(trades(['b', 2], ['c', 2], ['d', 3]));
 		expect(passed).toEqual([
 			['a', false],
 			['b', true],
-			['c', false],
+			['c', true],
 			['d', true],
+		]);
+	});
+
+	it('leaves the trades of the last millisecond to the hole when it lacks the last trade', () => {
+		const { passed, recent } = setup();
+		for (const t of trades(['a', 1], ['b', 2])) recent.push(t);
+		// Without b the list cannot show whether c came before or after it: the hole loaded from b has c if it came after.
+		recent.snapshot(trades(['c', 2], ['d', 3]));
+		expect(passed).toEqual([
+			['a', false],
+			['b', true],
+			['d', false],
 		]);
 	});
 
@@ -186,13 +197,37 @@ describe('after a restart', () => {
 		expect(log).not.toHaveBeenCalled();
 	});
 
+	it('drops stored trades of the oldest millisecond, which the snapshot shares with the stored trade', () => {
+		const { passed, recent } = setup({ id: 'b', ts: 100 });
+		recent.snapshot(trades(['a', 100], ['b', 100], ['c', 101]));
+		expect(passed).toEqual([['c', true]]);
+		const seeded = setup({ id: 's', ts: 5 });
+		seeded.recent.snapshot(trades(['x', 5], ['y', 5], ['s', 5], ['z', 6]));
+		expect(seeded.passed).toEqual([['z', true]]);
+		expect(log).not.toHaveBeenCalled();
+	});
+
+	it('continues after the stored trade when the snapshot is cut inside its millisecond', () => {
+		const { passed, recent } = setup({ id: 's', ts: 5 });
+		recent.snapshot(trades(['y', 5], ['s', 5], ['w', 5], ['z', 6]));
+		expect(passed).toEqual([
+			['w', true],
+			['z', true],
+		]);
+		expect(log).not.toHaveBeenCalled();
+	});
+
+	it('leaves trades of the stored millisecond to the hole when the snapshot lacks the stored trade', () => {
+		const { passed, recent } = setup({ id: 's', ts: 5 });
+		// x may have been stored before s: passed again, it would count twice and start a hole that cannot be filled.
+		recent.snapshot(trades(['x', 5], ['z', 6]));
+		expect(passed).toEqual([['z', false]]);
+	});
+
 	it('marks the first trade when the snapshot does not reach back to the stored trade', () => {
 		const { passed, recent } = setup(stored);
-		recent.snapshot(history.slice(3));
-		expect(passed).toEqual([
-			['n0', false],
-			['n1', true],
-		]);
+		recent.snapshot(history.slice(4));
+		expect(passed).toEqual([['n1', false]]);
 	});
 
 	it('marks the first trade of a stream without a snapshot', () => {

@@ -1,4 +1,5 @@
 import type { Trade } from '@tapelog/core';
+import { fetchJson } from '../fetchJson.ts';
 import { RateLimiter } from '../RateLimiter.ts';
 import type { RawInstrument, RawTicker } from './tickers.ts';
 import { restTrades, type RawRestTrade } from './trades.ts';
@@ -15,9 +16,10 @@ export class BybitRest {
 	#limiter = new RateLimiter(INTERVAL_MS);
 
 	/** The latest 1000 trades, oldest first. They reach back about 20 s for BTC, and their oldest ms may be cut. */
-	async recentTrades(symbol: string): Promise<Trade[]> {
+	async recentTrades(symbol: string, attempts?: number): Promise<Trade[]> {
 		const { list } = await this.#get<Page<RawRestTrade>>(
 			`recent-trade?category=linear&symbol=${encodeURIComponent(symbol)}&limit=1000`,
+			attempts,
 		);
 		return restTrades(list);
 	}
@@ -40,11 +42,10 @@ export class BybitRest {
 		return (await this.#get<Page<RawTicker>>('tickers?category=linear')).list;
 	}
 
-	async #get<T>(path: string): Promise<T> {
-		await this.#limiter.wait();
-		const response = await fetch(`${URL}/${path}`, { signal: AbortSignal.timeout(20_000) });
-		if (!response.ok) throw new Error(`Bybit REST ${response.status}`);
-		const { retCode, retMsg, result } = (await response.json()) as Answer<T>;
+	/** Throws at once on an error code: asking again would not change the answer. */
+	async #get<T>(path: string, attempts?: number): Promise<T> {
+		const options = { name: 'Bybit REST', limiter: this.#limiter, attempts };
+		const { retCode, retMsg, result } = await fetchJson<Answer<T>>(`${URL}/${path}`, undefined, options);
 		if (retCode !== 0) throw new Error(`Bybit REST ${retCode} ${retMsg}`);
 		return result;
 	}

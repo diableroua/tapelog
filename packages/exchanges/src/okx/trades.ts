@@ -5,6 +5,7 @@ import type { SequentialTrade } from '../sequential/loadHole.ts';
 export type RawTrade = { tradeId: string; px: string; sz: string; side: string; ts: string };
 
 const NEWLINE = 10;
+const HEADER = Buffer.from('instrument_name,');
 
 /** Coins in one contract. Every OKX swap has a contract size. */
 export function contractOf({ symbol, contractSize }: Instrument): number {
@@ -30,11 +31,12 @@ export const parseTrade = ({ tradeId, ts, px, sz, side }: RawTrade, contract: nu
 	toTrade(tradeId, ts, px, sz, side, contract);
 
 /**
- * Rows of a daily archive after its header, oldest first: instrument_name,trade_id,side,price,size,created_time,source.
- * A busy day is larger than the longest string, so lines are read one by one.
+ * Whole lines of a daily archive, oldest first: instrument_name,trade_id,side,price,size,created_time,source. The
+ * first part of a day starts with this header.
  */
 export function* parseArchive(csv: Buffer, contract: number): Generator<SequentialTrade> {
-	for (let at = csv.indexOf(NEWLINE) + 1; at < csv.length;) {
+	const start = csv.subarray(0, HEADER.length).equals(HEADER) ? csv.indexOf(NEWLINE) + 1 : 0;
+	for (let at = start; at < csv.length;) {
 		const end = csv.indexOf(NEWLINE, at);
 		const lineEnd = end < 0 ? csv.length : end;
 		const [, id, side, px, sz, ts] = csv.toString('latin1', at, lineEnd).split(',');

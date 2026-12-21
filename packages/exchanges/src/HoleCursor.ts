@@ -1,4 +1,4 @@
-import type { Trade } from '@tapelog/core';
+import { isoTime, type Trade } from '@tapelog/core';
 import type { Hole } from './types.ts';
 
 const BATCH = 20_000;
@@ -20,13 +20,13 @@ export const recentTrades = (trades: Trade[]): TradeSource => ({
 	isCut: true,
 });
 
-const iso = (ts: number) => new Date(ts).toISOString();
-
 /** The trades of the source. Throws at a trade outside its time: it would be lost or taken twice. */
 function* checked({ trades, fromTs, toTs }: TradeSource, name: string): Generator<Trade> {
 	for (const trade of trades) {
 		if (trade.ts < fromTs || trade.ts >= toTs) {
-			throw new Error(`${name} gave trade ${trade.id} of ${iso(trade.ts)} outside ${iso(fromTs)}–${iso(toTs)}`);
+			throw new Error(
+				`${name} gave trade ${trade.id} of ${isoTime(trade.ts)} outside ${isoTime(fromTs)}–${isoTime(toTs)}`,
+			);
 		}
 		yield trade;
 	}
@@ -82,7 +82,7 @@ export class HoleCursor {
 		const position = this.#position;
 		const completeTs = source.isCut ? source.fromTs + 1 : source.fromTs;
 		if (position.id === undefined && completeTs > position.ts) {
-			throw new Error(`${this.#name} has no complete data since ${iso(position.ts)}`);
+			throw new Error(`${this.#name} has no complete data since ${isoTime(position.ts)}`);
 		}
 		let batch: Trade[] = [];
 		for (const trade of following(checked(source, this.#name), position, this.#name)) {

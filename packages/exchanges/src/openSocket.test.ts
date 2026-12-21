@@ -30,6 +30,7 @@ beforeEach(() => {
 afterEach(() => {
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
 });
 
 function open() {
@@ -84,7 +85,7 @@ it('counts pongs as traffic and reconnects after 15 s of silence', async () => {
 	}
 	expect(FakeSocket.all).toHaveLength(1);
 	expect(messages).toEqual(['pong', 'pong', 'pong', 'pong', 'pong']);
-	expect(states).toEqual([true, true, true, true, true]);
+	expect(states).toEqual([true]);
 
 	await vi.advanceTimersByTimeAsync(15_000);
 	expect(first.isClosed).toBe(true);
@@ -103,31 +104,80 @@ it('sends nothing without onOpen and ping', async () => {
 	expect(latest().sent).toEqual([]);
 });
 
-it('logs an error of a handler and keeps the socket running', async () => {
+it('logs an error of a handler and restarts the socket, so that the new one shows what was lost', async () => {
 	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
 	const messages: string[] = [];
+	const states: boolean[] = [];
 	openSocket('wss://test', {
 		onMessage: (data) => {
 			if (data === 'bad') throw new Error('cannot parse');
 			messages.push(data);
 		},
+		onState: (isConnected) => states.push(isConnected),
+	});
+	const first = latest();
+	first.onopen!();
+	first.onmessage!({ data: 'good' });
+	expect(() => first.onmessage!({ data: 'bad' })).not.toThrow();
+	expect(first.isClosed).toBe(true);
+	expect(states).toEqual([true, false]);
+	first.onmessage!({ data: 'late' }); // the old socket is not read any more
+	await vi.advanceTimersByTimeAsync(1000);
+	expect(FakeSocket.all).toHaveLength(2);
+	latest().onmessage!({ data: 'next' });
+	expect(messages).toEqual(['good', 'next']);
+	expect(log.mock.calls.map(([, error]) => String(error))).toEqual(['Error: cannot parse']);
+});
+
+it('restarts the socket when subscribing throws', async () => {
+	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+	openSocket('wss://test', {
+		onMessage: () => {},
 		onState: () => {},
 		onOpen: () => {
 			throw new Error('cannot subscribe');
 		},
+	});
+	expect(() => latest().onopen!()).not.toThrow();
+	expect(latest().isClosed).toBe(true);
+	expect(log.mock.calls.map(([, error]) => String(error))).toEqual(['Error: cannot subscribe']);
+});
+
+it('is connected only from the message that confirms the subscription', async () => {
+	const states: boolean[] = [];
+	openSocket('wss://test', {
+		onMessage: () => {},
+		onState: (isConnected) => states.push(isConnected),
+		onOpen: (send) => send('subscribe'),
+		isSubscribed: (data) => data === 'ack',
 		ping: 'ping',
 	});
-	const socket = latest();
-	expect(() => socket.onopen!()).not.toThrow();
-	expect(() => socket.onmessage!({ data: 'bad' })).not.toThrow();
-	socket.onmessage!({ data: 'good' });
+	latest().onopen!();
 	await vi.advanceTimersByTimeAsync(5000);
-	expect(messages).toEqual(['good']);
-	expect(socket.sent).toEqual(['ping']);
-	expect(socket.isClosed).toBe(false);
-	expect(log.mock.calls.map(([, error]) => String(error))).toEqual([
-		'Error: cannot subscribe',
-		'Error: cannot parse',
-	]);
-	log.mockRestore();
+	latest().onmessage!({ data: 'pong' });
+	expect(states).toEqual([]);
+	latest().onmessage!({ data: 'ack' });
+	latest().onmessage!({ data: 'trade' });
+	expect(states).toEqual([true]);
+});
+
+it('waits longer before each new connection while subscriptions fail, even when pongs come', async () => {
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	vi.spyOn(Math, 'random').mockReturnValue(0.99);
+	openSocket('wss://test', {
+		onMessage: (data) => {
+			if (data === 'refused') throw new Error('subscribe failed');
+		},
+		onState: () => {},
+		isSubscribed: (data) => data === 'ack',
+	});
+	for (const delay of [990, 1980, 3960]) {
+		latest().onmessage!({ data: 'pong' });
+		latest().onmessage!({ data: 'refused' });
+		const count = FakeSocket.all.length;
+		await vi.advanceTimersByTimeAsync(delay - 1);
+		expect(FakeSocket.all).toHaveLength(count);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(FakeSocket.all).toHaveLength(count + 1);
+	}
 });

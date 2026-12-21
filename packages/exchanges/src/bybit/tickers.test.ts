@@ -1,10 +1,18 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { settle } from '../fakeTime.ts';
 import { BybitExchange } from './BybitExchange.ts';
 import { readFixture } from './fixtures/readFixture.ts';
 import type { RawInstrument, RawTicker } from './tickers.ts';
 
-beforeEach(() => void vi.stubGlobal('fetch', vi.fn()));
-afterEach(() => vi.unstubAllGlobals());
+// Fake time also drops what a test leaves waiting, so that its requests cannot reach the next test's fetch.
+beforeEach(() => {
+	vi.useFakeTimers();
+	vi.stubGlobal('fetch', vi.fn());
+});
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
 
 it('offers trading USDT perpetuals, reading every page of instruments', async () => {
 	const instruments = readFixture<{ result: { list: RawInstrument[] } }>('instruments-info.json').result.list;
@@ -24,7 +32,7 @@ it('offers trading USDT perpetuals, reading every page of instruments', async ()
 		return result ? Response.json({ retCode: 0, retMsg: 'OK', result }) : new Response('', { status: 404 });
 	});
 	// USDC perpetuals (BTCPERP) and dated futures (BTCUSDT-01JAN27) are left out.
-	expect(await new BybitExchange('unused').listTickers()).toEqual([
+	expect(await settle(new BybitExchange('unused').listTickers())).toEqual([
 		{
 			symbol: 'BTCUSDT',
 			base: 'BTC',
@@ -46,5 +54,15 @@ it('offers trading USDT perpetuals, reading every page of instruments', async ()
 
 it('passes on an error answer', async () => {
 	vi.mocked(fetch).mockResolvedValue(Response.json({ retCode: 10001, retMsg: 'params error', result: {} }));
-	await expect(new BybitExchange('unused').listTickers()).rejects.toThrow('Bybit REST 10001 params error');
+	await expect(settle(new BybitExchange('unused').listTickers())).rejects.toThrow('Bybit REST 10001 params error');
+});
+
+it('tries a request again after a server error', async () => {
+	let failures = 1;
+	vi.mocked(fetch).mockImplementation(async (url) => {
+		if (String(url).includes('/tickers') && failures-- > 0) return new Response('', { status: 503 });
+		return Response.json({ retCode: 0, retMsg: 'OK', result: { list: [] } });
+	});
+	expect(await settle(new BybitExchange('unused').listTickers())).toEqual([]);
+	expect(fetch).toHaveBeenCalledTimes(3);
 });

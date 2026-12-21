@@ -1,9 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { deflateRawSync } from 'node:zlib';
 import type { Trade } from '@tapelog/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { zipSingle } from '../archive/fixtures/zipSingle.ts';
 import { OkxExchange } from './OkxExchange.ts';
 
 const BTC = { symbol: 'BTC-USDT-SWAP', contractSize: 0.01 };
@@ -49,19 +49,21 @@ const trade = (id: number) =>
 		data: [{ instId: BTC.symbol, tradeId: String(id), px: '45381.4', sz: '1', side: 'sell', ts: '1', source: '0' }],
 	});
 
-function openStream() {
+function openStream(after?: { id: number; ts: number }) {
 	const got: [number | string, boolean][] = [];
-	const close = new OkxExchange(dir).openStream(BTC, {
-		onTrade: (trade, isNext) => got.push([trade.id, isNext]),
-		onState: () => {},
-	});
+	const close = new OkxExchange(dir).openStream(
+		BTC,
+		{ onTrade: (trade, isNext) => got.push([trade.id, isNext]), onState: () => {} },
+		after,
+	);
 	const socket = FakeSocket.all[0]!;
 	socket.onopen!();
 	const receive = (...messages: string[]) => messages.forEach((data) => socket.onmessage!({ data }));
 	return { got, close, socket, receive };
 }
 
-it('subscribes to every fill and ignores pongs, acks and errors', () => {
+it('subscribes to every fill, ignores pongs and acks, and restarts the socket on an error', async () => {
+	vi.useFakeTimers();
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	const { got, close, socket, receive } = openStream();
 	expect(socket.url).toBe('wss://ws.okx.com:443/ws/v5/business');
@@ -74,8 +76,23 @@ it('subscribes to every fill and ignores pongs, acks and errors', () => {
 		[3329703336, true],
 		[3329703337, true],
 	]);
+	// The error of a failed subscription (60018) is the last message: it restarts the socket.
 	expect(console.error).toHaveBeenCalledOnce();
+	expect(String(vi.mocked(console.error).mock.calls[0]![1])).toContain('60018');
+	await vi.advanceTimersByTimeAsync(1000);
+	expect(FakeSocket.all).toHaveLength(2);
 	close();
+});
+
+it('is connected only from the subscription ack, not from trades or pongs before it', () => {
+	const states: boolean[] = [];
+	new OkxExchange(dir).openStream(BTC, { onTrade: () => {}, onState: (state) => states.push(state) });
+	const socket = FakeSocket.all[0]!;
+	socket.onopen!();
+	for (const data of [STREAM[0]!, 'pong']) socket.onmessage!({ data });
+	expect(states).toEqual([]);
+	socket.onmessage!({ data: STREAM[2]! });
+	expect(states).toEqual([true]);
 });
 
 it('marks a trade after a jump in ids as not next, and drops repeated ones', () => {
@@ -86,6 +103,16 @@ it('marks a trade after a jump in ids as not next, and drops repeated ones', () 
 		[11, true],
 		[15, false],
 		[16, true],
+	]);
+	close();
+});
+
+it('after a restart drops the stored trades and continues the last one', () => {
+	const { got, close, receive } = openStream({ id: 10, ts: 1 });
+	receive(trade(9), trade(10), trade(11), trade(12));
+	expect(got).toEqual([
+		[11, true],
+		[12, true],
 	]);
 	close();
 });
@@ -108,20 +135,6 @@ it('continues the ids on a new connection', async () => {
 	]);
 	close();
 });
-
-/** A zip that holds one file, as OKX publishes them. */
-function zip(text: string) {
-	const body = deflateRawSync(text);
-	const local = Buffer.alloc(31);
-	local.writeUInt16LE(1, 26);
-	const entry = Buffer.alloc(47);
-	entry.writeUInt32LE(body.length, 20);
-	const end = Buffer.alloc(22);
-	end.write('PK\x05\x06', 'latin1');
-	end.writeUInt16LE(1, 10);
-	end.writeUInt32LE(local.length + body.length, 16);
-	return Buffer.concat([local, body, entry, end]);
-}
 
 const HEADER = 'instrument_name,trade_id,side,price,size,created_time,source\r\n';
 const row = (id: number, time: string) => `${BTC.symbol},${id},buy,45000,2,${Date.parse(time)},0\r\n`;
@@ -150,7 +163,7 @@ it('assembles a UTC day from two archive days that start at 16:00 UTC', async ()
 			return Response.json({ code: '0', msg: '', data: [{ instId: BTC.symbol, listTime }] });
 		}
 		const file = files[url];
-		return file === undefined ? new Response(null, { status: 404 }) : new Response(zip(file));
+		return file === undefined ? new Response(null, { status: 404 }) : new Response(zipSingle(file));
 	});
 	vi.stubGlobal('fetch', fetch);
 

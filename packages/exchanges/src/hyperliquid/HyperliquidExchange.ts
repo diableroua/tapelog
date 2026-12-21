@@ -6,7 +6,7 @@ import { RecentIds } from '../RecentIds.ts';
 import type { Exchange, Hole, StreamHandlers, TradePoint } from '../types.ts';
 import { HyperliquidInfo } from './info.ts';
 import { toTickers, type RawMeta } from './tickers.ts';
-import { parseTrade, readTrades, type RawTrade } from './trades.ts';
+import { isSubscriptionAnswer, parseTrade, readTrades, type RawTrade } from './trades.ts';
 
 const STREAM = 'wss://api.hyperliquid.xyz/ws';
 const PING = '{"method":"ping"}';
@@ -32,6 +32,7 @@ export class HyperliquidExchange implements Exchange {
 		return openSocket(STREAM, {
 			onState,
 			ping: PING,
+			isSubscribed: isSubscriptionAnswer,
 			onOpen: (send) => {
 				isSubscribing = true;
 				send(subscribe);

@@ -1,4 +1,4 @@
-import { setTimeout as sleep } from 'node:timers/promises';
+import { fetchJson } from '../fetchJson.ts';
 import { RateLimiter } from '../RateLimiter.ts';
 import type { SequentialTrade } from '../sequential/loadHole.ts';
 import { parseTrade, type RawTrade } from './trades.ts';
@@ -8,7 +8,7 @@ const URL = 'https://www.okx.com/api/v5';
 const INTERVAL_MS = 110;
 const LIMIT = 100;
 const PAGES = 8;
-const ATTEMPTS = 5;
+/** The limits count over 2 s. */
 const PAUSE_MS = 2000;
 
 type Reply<T> = { code: string; msg: string; data: T };
@@ -43,21 +43,12 @@ export class OkxRest {
 		return this.tradesFrom(instId, contract, last ? Number(last.tradeId) + 1 : 1);
 	}
 
+	/** Throws at once on an error code: asking again would not change the answer. */
 	async get<T>(path: string, params: Record<string, string | number>): Promise<T> {
 		const query = new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)]));
-		for (let attempt = 1; ; attempt++) {
-			await this.#limiter.wait();
-			try {
-				const response = await fetch(`${URL}/${path}?${query}`, { signal: AbortSignal.timeout(20_000) });
-				if (response.status === 429) this.#limiter.pause(PAUSE_MS);
-				if (!response.ok) throw new Error(`OKX REST ${response.status}`);
-				const { code, msg, data } = (await response.json()) as Reply<T>;
-				if (code !== '0') throw new Error(`OKX REST ${code}: ${msg}`);
-				return data;
-			} catch (error) {
-				if (attempt === ATTEMPTS) throw error;
-				await sleep(1000 * 2 ** attempt);
-			}
-		}
+		const options = { name: 'OKX REST', limiter: this.#limiter, pauseMs: PAUSE_MS };
+		const { code, msg, data } = await fetchJson<Reply<T>>(`${URL}/${path}?${query}`, undefined, options);
+		if (code !== '0') throw new Error(`OKX REST ${code}: ${msg}`);
+		return data;
 	}
 }
