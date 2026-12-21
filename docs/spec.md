@@ -7,6 +7,7 @@
 Quickly see which market orders move the price, which get absorbed, and what happened at these prices before.
 The terminal shows facts about aggression and its result, not signals. Later it becomes a platform for testing statistical algorithms and strategies.
 Labels describe the past. A label is called a signal only after it passes a test on history.
+Labels, signals and alerts are optional tools that the user turns on separately. New ones are added only on request, after their results are tracked; alerts are deferred.
 
 **Out of scope:** charts, indicators, order book and limit orders, server database, accounts.
 
@@ -101,7 +102,7 @@ feed uses packages/core for every calculation
 2. **Binance terminal (built, waiting for the full-day check).** Service, tape, level table, marks, any spot, USD-M or COIN-M ticker.
    Done when: a full day has no unexplained gaps; the same stream gives identical results in a batch and trade by trade.
 3. **More exchanges.** OKX, columns and summary, then Bybit and Hyperliquid.
-4. **Convenience.** Draggable windows, alerts.
+4. **Convenience.** Draggable windows.
 5. **Trading.** Needs its own specification before any code.
 
 ### Groundwork for trading
