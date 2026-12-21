@@ -3,13 +3,13 @@ import type { LevelReader } from '../levels/index.ts';
 import { listMarks } from '../marks/index.ts';
 import type { Storage } from '../storage/index.ts';
 import { BadRequest } from './BadRequest.ts';
-import { readLevelQuery, readMarket, readNumber, readVenue } from './params.ts';
+import { readLevelQuery, readMarket, readMarkets, readNumber, readVenue } from './params.ts';
 
 const MAX_SERIES = 500;
 
 export type Services = {
 	storage: Pick<Storage, 'series' | 'marks' | 'bars'>;
-	levels: Pick<LevelReader, 'rows' | 'detail'>;
+	levels: Pick<LevelReader, 'view' | 'detail'>;
 	recorder: Pick<Recorder, 'venues' | 'markets' | 'tickers' | 'add' | 'stop' | 'status'>;
 };
 export type Routes = Record<string, (params: URLSearchParams) => unknown>;
@@ -39,14 +39,19 @@ export const createRoutes = ({ storage, levels, recorder }: Services): Routes =>
 			return recorder.markets();
 		},
 
-		'GET /api/levels': (params) => {
+		'GET /api/levels': async (params) => {
+			if (params.has('markets')) {
+				const markets = readMarkets(params, recorder.markets());
+				return levels.view(markets, readLevelQuery(params, markets));
+			}
+			// The rows of one market, for the interface until it shows several (stage 3, step S8)
 			const market = marketOf(params);
-			return levels.rows(market, readLevelQuery(params, market));
+			return (await levels.view([market], readLevelQuery(params, [market]))).columns[0]!.rows;
 		},
 
 		'GET /api/level': (params) => {
 			const market = marketOf(params);
-			return levels.detail(market, readLevelQuery(params, market), readNumber(params, 'level'));
+			return levels.detail(market, readLevelQuery(params, [market]), readNumber(params, 'level'));
 		},
 
 		'GET /api/series': (params) => {

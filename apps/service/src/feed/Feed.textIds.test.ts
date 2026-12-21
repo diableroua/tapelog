@@ -1,6 +1,6 @@
-import { DAY, MINUTE, type Trade } from '@tapelog/core';
-import { HoleCursor, RecentIds, recentTrades, type Exchange, type HolePosition } from '@tapelog/exchanges';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { DAY, MINUTE, SECOND, type Trade } from '@tapelog/core';
+import { HoleCursor, RecentIds, recentTrades, type Exchange, type Hole } from '@tapelog/exchanges';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openStorage, type Storage } from '../storage/index.ts';
 import { dumpStored, settledSeries } from '../testing/compare.ts';
 import { market } from '../testing/market.ts';
@@ -9,47 +9,98 @@ import { makeTrades } from '../testing/trades.ts';
 import { Feed } from './Feed.ts';
 
 /**
- * An exchange whose trade ids are text and not ordered, like Bybit: gaps are known only from reconnections, and
- * holes are filled from day archives and a list of the latest trades through HoleCursor.
+ * Exchanges whose trade ids are text and not ordered, like Bybit and Hyperliquid: gaps are known only from
+ * reconnections, a new connection may start with a list of the latest trades, and holes are filled through
+ * HoleCursor from day archives and a list of the latest trades.
  */
+
+/** Loading days of history takes a few seconds. */
+vi.setConfig({ testTimeout: 60_000 });
 
 // Multiplying by an odd number is a bijection modulo 2^32, so the ids stay unique.
 const all: Trade[] = makeTrades(8.4).map((trade, i) => ({ ...trade, id: ((i * 2654435761) % 2 ** 32).toString(36) }));
-const end = all.at(-1)!.ts;
-/** Day 8 is today, so its archive is not published. */
-const TODAY = 8;
-const days = Array.from({ length: TODAY }, (_, day) => all.filter((t) => Math.floor(t.ts / DAY) === day));
-/** The latest trades start a little before midnight. */
-const latest = all.filter((t) => t.ts >= TODAY * DAY - 10 * MINUTE);
+/** Index of the first trade of a burst after ts, so that no series is cut. */
+const at = (ts: number) => all.findIndex((t, i) => t.ts > ts && t.ts - all[i - 1]!.ts > 500);
 
-const sourceAt = ({ ts }: HolePosition) => {
-	const day = Math.floor(ts / DAY);
-	return day < TODAY ? { trades: days[day]!, fromTs: day * DAY, toTs: (day + 1) * DAY } : recentTrades(latest);
+type Venue = {
+	hasArchives: boolean;
+	/** The latest trades from REST when `end` trades have happened. */
+	latest: (end: number) => Trade[];
+	/** The trades a new connection starts with. */
+	snapshot: (end: number) => Trade[];
+};
+/** REST gives about 75 s of trades of a quiet ticker, and is what the connector starts every connection with. */
+const bybitLike: Venue = {
+	hasArchives: true,
+	latest: (end) => all.slice(0, end).filter((t) => t.ts > all[end - 1]!.ts - 75 * SECOND),
+	snapshot: (end) => bybitLike.latest(end),
+};
+/** REST gives 10 trades, a subscription starts with 30, and there are no archives. */
+const hyperliquidLike: Venue = {
+	hasArchives: false,
+	latest: (end) => all.slice(end - 10, end),
+	snapshot: (end) => all.slice(end - 30, end),
 };
 
-const exchange: Exchange = {
-	name: 'Test',
-	listTickers: async () => [],
-	openStream: () => () => {},
-	type: 'usdm',
-	async *loadHole(_, hole) {
-		const cursor = new HoleCursor(hole, 'Test');
-		while (!cursor.isDone) yield* cursor.take(sourceAt(cursor.position));
-	},
-};
-
-/** Index of the first trade of a burst, so that no series is cut. */
-const burstAt = (share: number) => all.findIndex((t, i) => i > all.length * share && t.ts - all[i - 1]!.ts > 500);
-
-/** A stream connection that starts with a snapshot of the trades before `from`, as Bybit and Hyperliquid send. */
-function stream(feed: Feed, recent: RecentIds, from: number, to: number, snapshot = 0) {
-	recent.reconnect();
-	for (let i = from - snapshot; i < to; i++) {
-		recent.push(all[i]!);
-		if (i % 50 === 0) feed.flush();
-	}
-	feed.flush();
+/** The exchange, the trades that have happened on it so far and the holes it was asked for. */
+function setup(venue: Venue) {
+	const state = { end: 0, holes: [] as { hole: Hole; error?: unknown }[] };
+	const sourceAt = (ts: number) => {
+		const day = Math.floor(ts / DAY);
+		const isArchived = venue.hasArchives && day < Math.floor(all[state.end - 1]!.ts / DAY);
+		const trades = all.filter((t) => Math.floor(t.ts / DAY) === day);
+		return isArchived
+			? { trades, fromTs: day * DAY, toTs: (day + 1) * DAY }
+			: recentTrades(venue.latest(state.end));
+	};
+	const exchange: Exchange = {
+		name: 'Test',
+		type: 'usdm',
+		listTickers: async () => [],
+		openStream: () => () => {},
+		async *loadHole(_, hole) {
+			const asked: (typeof state.holes)[number] = { hole };
+			state.holes.push(asked);
+			try {
+				const cursor = new HoleCursor(hole, 'Test');
+				while (!cursor.isDone) yield* cursor.take(sourceAt(cursor.position.ts));
+			} catch (error) {
+				asked.error = error;
+				throw error;
+			}
+		},
+	};
+	const storage = openStorage(':memory:');
+	/** Trades passed as not next: where stored segments start. */
+	const starts: Trade[] = [];
+	/** A new Feed and stream after the last stored trade, as Recorder starts them. */
+	const start = () => {
+		const feed = new Feed({ storage, market, exchange });
+		feed.isConnected = true;
+		const last = storage.segments.list(0).at(-1);
+		const recent = new RecentIds(
+			(trade, isNext) => {
+				if (!isNext) starts.push(trade);
+				feed.push(trade, isNext);
+			},
+			last && { id: last.lastId, ts: last.toTs },
+		);
+		return { feed, recent };
+	};
+	/** A connection from trade `from` to `to`, starting with what the venue sends then. */
+	const connect = ({ feed, recent }: ReturnType<typeof start>, from: number, to: number) => {
+		state.end = from;
+		recent.snapshot(venue.snapshot(from));
+		for (let i = from; i < to; i++) {
+			state.end = i + 1;
+			recent.push(all[i]!);
+			if (i % 50 === 0) feed.flush();
+		}
+		feed.flush();
+	};
+	return { state, storage, starts, start, connect };
 }
+
 /** Flushes like the service does until history is complete and all series are ranked and settled. */
 const ready = (storage: Storage, feed: Feed) =>
 	vi.waitFor(() => {
@@ -59,36 +110,119 @@ const ready = (storage: Storage, feed: Feed) =>
 		expect(feed.status().loadingTs).toBeNull();
 	}, 20_000);
 
-beforeEach(() => void vi.spyOn(console, 'error').mockImplementation(() => {}));
+let nowMs = 0;
+beforeEach(() => {
+	nowMs = 0;
+	const realNow = Date.now.bind(Date);
+	vi.spyOn(Date, 'now').mockImplementation(() => realNow() + nowMs);
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+});
 afterEach(() => vi.restoreAllMocks());
 
-it('gives the same data as one pass with unordered text ids', { timeout: 60_000 }, async () => {
-	const storage = openStorage(':memory:');
-	const feed = new Feed({ storage, market, exchange });
-	const passed: Trade[] = [];
-	const recent = new RecentIds((trade, isNext) => {
-		if (!isNext) passed.push(trade);
-		feed.push(trade, isNext);
-	});
-	const [a, b, c, d] = [0.962, 0.97, 0.975, 0.98].map(burstAt) as [number, number, number, number];
-	// The history before a starts at midnight of day 0 and comes from day archives, then from the latest trades.
-	stream(feed, recent, a, b);
-	await ready(storage, feed);
-	// A reconnection without loss: the snapshot repeats trades already passed on.
-	stream(feed, recent, b, c, 30);
-	// Trades from c to d were missed; the snapshot brings back the last 10 of them.
-	stream(feed, recent, d, all.length, 10);
-	await ready(storage, feed);
-	feed.flush();
+it('gives the same data as one pass when lists of the latest trades cover every reconnection', async () => {
+	const { state, storage, starts, start, connect } = setup(bybitLike);
+	// History before a comes from day archives and, after midnight, from the latest trades, which still reach it.
+	const [a, b, c] = [8 * DAY + 5 * SECOND, 8 * DAY + 45 * SECOND, 8.1 * DAY].map(at) as [number, number, number];
+	const d = at(all[c]!.ts + 30 * SECOND);
+	const [e, f] = [at(8.2 * DAY), at(8.2 * DAY + 20 * SECOND)];
+	let recording = start();
+	connect(recording, a, b);
+	await ready(storage, recording.feed);
+	const asked = state.holes.length;
+	// A reconnection without loss, and one that lost trades from c to d that the list brings back.
+	connect(recording, b, c);
+	connect(recording, d, e);
+	expect(state.holes).toHaveLength(asked);
+	expect(storage.segments.list(0)).toHaveLength(1);
+	// A restart: the list repeats stored trades and brings the ones missed meanwhile.
+	recording.feed.close();
+	recording = start();
+	connect(recording, f, all.length);
+	await ready(storage, recording.feed);
+	expect(state.holes).toHaveLength(asked);
 
-	expect(passed.map((t) => t.id)).toEqual([all[a]!.id, all[b]!.id, all[d - 10]!.id]);
+	const end = all.at(-1)!.ts;
+	expect(starts).toEqual([bybitLike.snapshot(a)[0]]);
 	expect(dumpStored(storage, end)).toEqual(dumpStored(storeAll(all), end));
-	const [actual, reference] = [storage, storeAll(all)].map((source) => settledSeries(source, passed, end)) as [
-		string[],
-		string[],
-	];
-	const known = new Set(reference);
-	expect(reference.length).toBeGreaterThan(500);
-	expect(actual.filter((s) => !known.has(s)).length).toBeLessThanOrEqual(reference.length * 0.01);
-	expect(Math.abs(actual.length - reference.length)).toBeLessThanOrEqual(3);
+	// The restart continues the stored segment, so series around it are as in one pass. Only the live start is a join.
+	const [actual, reference] = [storage, storeAll(all)].map((source) => settledSeries(source, starts, end));
+	expect(reference!.length).toBeGreaterThan(500);
+	expect(actual).toEqual(reference);
+});
+
+describe.each([
+	['Bybit', bybitLike],
+	['Hyperliquid', hyperliquidLike],
+])('like %s', (_, venue) => {
+	it('continues without a hole after a reconnection that the snapshot shows lost nothing', () => {
+		const { state, storage, starts, start, connect } = setup(venue);
+		const [a, b, c] = [8.1 * DAY, 8.11 * DAY, 8.12 * DAY].map(at) as [number, number, number];
+		const recording = start();
+		connect(recording, a, b);
+		connect(recording, b, c);
+		expect(state.holes.filter(({ hole }) => hole.after)).toEqual([]);
+		expect(starts).toHaveLength(1);
+		expect(storage.segments.list(0)).toMatchObject([{ firstId: starts[0]!.id, lastId: all[c - 1]!.id }]);
+		recording.feed.close();
+	});
+
+	it('keeps a hole the sources cannot fill as a gap, and tries again less and less often', async () => {
+		const { state, storage, start, connect } = setup(venue);
+		const [a, b] = [8.1 * DAY, 8.11 * DAY].map(at) as [number, number];
+		const c = at(all[b]!.ts + 5 * MINUTE);
+		const recording = start();
+		connect(recording, a, b);
+		connect(recording, c, c + 100);
+		const attempts = () => state.holes.filter(({ hole }) => hole.after?.id === all[b - 1]!.id);
+		const idle = async () => {
+			for (let i = 0; i < 20 || recording.feed.status().loadingTs !== null; i++) {
+				recording.feed.flush();
+				await new Promise((resolve) => setTimeout(resolve, 1));
+			}
+		};
+		await vi.waitFor(() => expect(attempts()).toHaveLength(1), 20_000);
+		await idle();
+		expect(String(attempts()[0]!.error)).toContain('no longer has trade');
+		expect(recording.feed.status().error).toContain('Cannot load history');
+
+		const lastTs = all[b - 1]!.ts;
+		const nextTs = storage.segments.list(0).at(-1)!.fromTs;
+		expect(nextTs).toBeGreaterThan(lastTs + 3 * MINUTE);
+		const loaded = recording.feed.status().loaded;
+		expect(loaded.some(({ fromTs, toTs }) => fromTs <= lastTs + SECOND && toTs >= nextTs - SECOND)).toBe(false);
+		// Nothing is stored for the missing time, not even empty bars.
+		expect(storage.bars.range(0, lastTs + SECOND, nextTs - SECOND)).toEqual([]);
+
+		// Attempts wait 30 s, then 60 s.
+		const after = async (ms: number) => {
+			nowMs += ms;
+			await idle();
+			return attempts().length;
+		};
+		expect([await after(0), await after(31_000), await after(31_000), await after(30_000)]).toEqual([1, 2, 2, 3]);
+		recording.feed.close();
+	});
+
+	it('continues the stored segment after a restart within the reach of the snapshot', () => {
+		const { state, storage, starts, start, connect } = setup(venue);
+		const [a, b] = [8.1 * DAY, 8.11 * DAY].map(at) as [number, number];
+		// The snapshot after the restart brings the trades from b to c, made while nothing was recording.
+		const [c, end] = [b + 5, b + 105];
+		let recording = start();
+		connect(recording, a, b);
+		recording.feed.close();
+		recording = start();
+		connect(recording, c, end);
+		recording.feed.close();
+
+		expect(state.holes.filter(({ hole }) => hole.after)).toEqual([]);
+		expect(starts).toHaveLength(1);
+		expect(storage.segments.list(0)).toHaveLength(1);
+		// Everything since the first stored trade is stored as in one pass, series around the restart too.
+		const expected = storeAll(all.slice(all.indexOf(starts[0]!), end));
+		const lastTs = all[end - 1]!.ts;
+		expect(dumpStored(storage, lastTs)).toEqual(dumpStored(expected, lastTs));
+		const series = (source: Storage) => source.ranks.range(0, 0).map(({ sizeClass: _, ...entry }) => entry);
+		expect(series(storage)).toEqual(series(expected));
+	});
 });

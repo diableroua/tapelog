@@ -25,3 +25,26 @@ export type VisitRow = {
 
 /** GET /api/level */
 export type LevelDetail = { visits: VisitRow[]; series: SeriesRow[] };
+
+/** Levels of one market. Its level minus `shift` is the reference market's level at the same price. */
+export type LevelColumn = {
+	market: number;
+	/** null when the market cannot be compared with the reference: it is left out of the summary. */
+	shift: number | null;
+	/** Median of the market's price minus the reference price, null without common seconds. */
+	offset: number | null;
+	rows: LevelRow[];
+};
+
+/** Volume of the aligned columns at one level of the reference market. */
+export type SummaryRow = {
+	level: number;
+	price: number;
+	buyUsd: number;
+	sellUsd: number;
+	/** Markets whose volume here is at or above their confirmation threshold, in column order. */
+	confirmedBy: number[];
+};
+
+/** GET /api/levels?markets=: the first market is the reference. Summary rows from the highest. */
+export type LevelsView = { columns: LevelColumn[]; summary: SummaryRow[] };

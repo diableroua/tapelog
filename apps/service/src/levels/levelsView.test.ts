@@ -1,0 +1,90 @@
+import type { Market } from '@tapelog/contracts';
+import type { Side } from '@tapelog/core';
+import { expect, it } from 'vitest';
+import { Ingest } from '../feed/Ingest.ts';
+import { openStorage, type Storage } from '../storage/index.ts';
+import { market } from '../testing/market.ts';
+import { storeAll } from '../testing/storeAll.ts';
+import { makeTrades } from '../testing/trades.ts';
+import { BarCache } from './BarCache.ts';
+import { levelRows } from './levelRows.ts';
+import { levelColumn, levelsView } from './levelsView.ts';
+
+const marketWithId = (id: number): Market => ({ ...market, id, symbol: `M${id}` });
+const query = { fromTs: 0, toTs: 60_000, step: 10, xBps: 20, horizonMs: 60_000 };
+
+/** What LevelReader gives, without workers. */
+function viewOf(storage: Storage, markets: Market[], levelQuery = query) {
+	const cache = new BarCache(storage);
+	const reference = markets[0]!.id;
+	const columns = markets.map((market, i) =>
+		levelColumn(storage, cache, market, i ? reference : undefined, levelQuery),
+	);
+	return levelsView(columns, levelQuery.step);
+}
+
+/** One trade per second from `startTs`, each with its price and size. */
+function store(storage: Storage, id: number, side: Side, startTs: number, prices: number[], sizes: number[]) {
+	const ingest = new Ingest({ storage, market: marketWithId(id) });
+	prices.forEach((price, i) => ingest.push({ id: i + 1, ts: startTs + i * 1000, price, qty: sizes[i]!, side }));
+	ingest.commit(true);
+}
+
+/** The reference market, and market 1 priced 7.3 higher in the same seconds. */
+function twoMarkets() {
+	const storage = openStorage(':memory:');
+	// Levels 5000, 5001 and 5002 with 1, 2 and 3 coins
+	store(storage, 0, 1, 0, [50_005, 50_015, 50_025], [1, 2, 3]);
+	// Levels 5001, 5002 and 5003, aligned to 5000, 5001 and 5002, with 4, 1 and 1 coins
+	store(storage, 1, -1, 0, [50_012.3, 50_022.3, 50_032.3], [4, 1, 1]);
+	return storage;
+}
+
+it('sums aligned levels of all markets and tells which markets confirm them', () => {
+	const view = viewOf(twoMarkets(), [marketWithId(0), marketWithId(1)]);
+	expect(view.columns.map(({ market, shift, offset }) => [market, shift, offset])).toEqual([
+		[0, 0, 0],
+		[1, 1, expect.closeTo(7.3, 9)],
+	]);
+	expect(view.columns[1]!.rows.map((row) => row.level)).toEqual([5003, 5002, 5001]);
+	// The 80th percentile of three volumes is the largest one
+	expect(view.summary).toEqual([
+		{ level: 5002, price: 50_020, buyUsd: 150_075, sellUsd: expect.closeTo(50_032.3, 6), confirmedBy: [0] },
+		{ level: 5001, price: 50_010, buyUsd: 100_030, sellUsd: expect.closeTo(50_022.3, 6), confirmedBy: [] },
+		{ level: 5000, price: 50_000, buyUsd: 50_005, sellUsd: expect.closeTo(200_049.2, 6), confirmedBy: [1] },
+	]);
+});
+
+it('keeps markets that cannot be aligned out of the summary', () => {
+	const storage = twoMarkets();
+	store(storage, 2, 1, 10_000, [50_005, 50_015], [1, 1]); // no common seconds
+	store(storage, 3, 1, 0, [51_100, 51_110], [1, 1]); // 1095 above: more than 2% of price
+	const markets = [0, 2, 3, 1].map(marketWithId);
+	const view = viewOf(storage, markets);
+	expect(view.columns.map(({ market, shift, offset }) => [market, shift, offset])).toEqual([
+		[0, 0, 0],
+		[2, null, null],
+		[3, null, 1095],
+		[1, 1, expect.closeTo(7.3, 9)],
+	]);
+	expect(view.columns[1]!.rows.map((row) => row.level)).toEqual([5001, 5000]);
+	expect(view.columns[2]!.rows.map((row) => row.level)).toEqual([5111, 5110]);
+	expect(view.summary).toEqual(viewOf(twoMarkets(), [0, 1].map(marketWithId)).summary);
+});
+
+it('gives a single market its usual rows and a summary of them', () => {
+	const trades = makeTrades(1);
+	const storage = storeAll(trades);
+	const day = { ...query, toTs: trades.at(-1)!.ts + 60_000, step: 50 };
+	const rows = levelRows(storage, new BarCache(storage), market, day);
+	const view = viewOf(storage, [market], day);
+	expect(view.columns).toEqual([{ market: 0, shift: 0, offset: 0, rows }]);
+	expect(view.summary.map(({ level, buyUsd, sellUsd }) => ({ level, buyUsd, sellUsd }))).toEqual(
+		rows.map(({ level, buyUsd, sellUsd }) => ({ level, buyUsd, sellUsd })),
+	);
+	const volumes = rows.map((row) => row.buyUsd + row.sellUsd).sort((a, b) => b - a);
+	const confirmed = view.summary.filter((row) => row.confirmedBy.length > 0);
+	// At or above the 80th percentile: about the top fifth of the levels
+	expect(confirmed.length).toBe(volumes.length - Math.ceil(0.8 * volumes.length) + 1);
+	expect(confirmed.every((row) => row.buyUsd + row.sellUsd >= volumes[confirmed.length - 1]!)).toBe(true);
+});

@@ -40,6 +40,8 @@ export async function* loadHole(
 ): AsyncGenerator<SequentialTrade[]> {
 	const endId = before.id as number;
 	let nextId = after && (after.id as number) + 1;
+	/** Without a stored trade before the hole, history starts here even when an archive day starts earlier. */
+	const startTs = Math.max(fromTs, listedTs ?? -Infinity);
 	let ts = Math.max(after?.ts ?? fromTs, listedTs ?? -Infinity);
 	/** Days without an archive were passed while looking for the first trade. */
 	let isSkipped = false;
@@ -50,6 +52,7 @@ export async function* loadHole(
 
 	/** True when the trade belongs to the hole. */
 	const take = (trade: SequentialTrade) => {
+		if (nextId === undefined && trade.ts < startTs) return false;
 		if (isSkipped && !isFirst?.(trade)) throw new Error(`${name} has no archive for this history`);
 		isSkipped = false;
 		if (trade.id >= endId || (nextId !== undefined && trade.id < nextId)) return false;

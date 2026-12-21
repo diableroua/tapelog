@@ -18,6 +18,7 @@ The numbers are starting values. Tune them only on the training period.
 | Term | Definition |
 |---|---|
 | Trade | An execution from the exchange: time, price, size in coin and USD, aggressor side |
+| Off-book trade | A trade agreed outside the order book, such as a block trade. It is not aggression, so it counts in level volume only: it is not part of series, prices, visits or the current price |
 | Series | Trades of one exchange, ticker and side with pauses of at most 50 ms. Known 50 ms after its last trade (at 200 ms, separate orders merged into series up to 20 s long). This is an approximation: exchanges do not reveal the exact size of the original order |
 | Size | Series total in USD and its percentile among series of the past 24 h |
 | Effect | Move from the last price before the series to its last price, in bps, signed by side |
@@ -46,6 +47,9 @@ The tape shows series at or above the 90th size percentile. Level volume include
 - **Level:** a price bucket. The base step is about 0.02% of price, rounded to 1, 2 or 5 times a power of ten that the tick size allows (BTC: $10). It is fixed when a ticker is first recorded, because stored levels are counted in it. The interface can use a larger step.
 - **Visit:** price entered the bucket. A new visit counts only after price has moved at least one step away.
 - **Reaction:** which comes first from the entry price: X in the direction of travel (**broken**) or X against it (**held**). X is at least one step. If neither happens within the horizon (5, 15 or 60 min): **no reaction**. Prices after a data gap never decide a visit made before it: its result is **unknown**.
+- **Alignment:** markets of one coin on several exchanges trade at slightly different prices. The first market on the screen is the reference. Another market's offset is the median of its 1-second close minus the reference close over common seconds of the period (a long period samples every n-th second, at most 50 000). Its shift is the offset in whole steps, rounded; its level minus the shift is the reference level at the same price. Without common seconds, or with an offset over 2% of the reference price, the market is not aligned: it keeps its column but stays out of the summary.
+- **Summary:** volume of all aligned markets added up by reference level. Its price is the reference price of that level.
+- **Confirmation:** a market confirms a level when its volume there is at or above the 80th percentile of its own level volumes in the period (nearest rank: the smallest volume with at least 80% of the levels at or below it).
 
 The bounds are symmetric, so a random walk gives about 50% held. Always show the visit count next to the share.
 
@@ -61,7 +65,7 @@ One column per exchange: levels on top, tape below. A summary column on the left
 - The tape stands still while the pointer is over it and shows how many new rows are waiting.
 - **Tape row:** time, side, size, effect, efficiency, retention, label. Retention fills in as it becomes known.
 - **Level row:** price, buys, sells, delta, trade count, visits, held/broken, largest series, last visit, comparison of the two halves of the period. Click to list large series and visits.
-- **Summary:** levels of all exchanges aligned by the median price difference over the period. Shows how many exchanges confirm a level.
+- **Summary:** levels of all exchanges aligned by the median price difference over the period (see Levels). Shows how many exchanges confirm a level. Period and step are shared; visits and reactions are counted on each market's own prices; the range around the current price is taken on the reference price and aligned levels.
 - **Marks:** the U and D keys record that the user expects a move up or down. The terminal shows the move after 5, 15 and 60 min, entering 1 s later, and the mean after fees. This measures whether the user's own reading has an edge.
 - Data gaps and the state of every connection are visible.
 - The layout is stored as configuration.
@@ -83,7 +87,7 @@ feed uses packages/core for every calculation
 - **Holes that cannot be filled** do not stop the others from loading. The terminal shows the error and tries again less and less often, at least every 30 min. When loading has failed for an hour, at least 5 times, and 24 h after such a hole are stored, it becomes permanent: it stays visible as missing data, and ranking starts without it.
 - **One writer:** a database is locked by the process that records into it; a second one refuses to start.
 - **Gaps:** the connector tells which trades may be missing (Binance: by trade ids) and loads them. After a disconnect or restart the missing trades load the same way. Volume at the joins is exact; one series at a join can be cut or lost.
-- Updates reach the interface through server-sent events. Level queries run in a worker thread.
+- Updates reach the interface through server-sent events. Level queries run in worker threads, the markets of a view in parallel; each worker keeps the bars of its markets between queries.
 - Choose Electron or Tauri packaging before stage 5.
 
 ## Testing on history

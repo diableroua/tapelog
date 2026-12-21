@@ -102,3 +102,32 @@ it('sends nothing without onOpen and ping', async () => {
 	latest().onmessage!({ data: 'trade' });
 	expect(latest().sent).toEqual([]);
 });
+
+it('logs an error of a handler and keeps the socket running', async () => {
+	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+	const messages: string[] = [];
+	openSocket('wss://test', {
+		onMessage: (data) => {
+			if (data === 'bad') throw new Error('cannot parse');
+			messages.push(data);
+		},
+		onState: () => {},
+		onOpen: () => {
+			throw new Error('cannot subscribe');
+		},
+		ping: 'ping',
+	});
+	const socket = latest();
+	expect(() => socket.onopen!()).not.toThrow();
+	expect(() => socket.onmessage!({ data: 'bad' })).not.toThrow();
+	socket.onmessage!({ data: 'good' });
+	await vi.advanceTimersByTimeAsync(5000);
+	expect(messages).toEqual(['good']);
+	expect(socket.sent).toEqual(['ping']);
+	expect(socket.isClosed).toBe(false);
+	expect(log.mock.calls.map(([, error]) => String(error))).toEqual([
+		'Error: cannot subscribe',
+		'Error: cannot parse',
+	]);
+	log.mockRestore();
+});

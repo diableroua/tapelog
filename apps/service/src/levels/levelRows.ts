@@ -1,14 +1,15 @@
 import type { LevelRow, Market } from '@tapelog/contracts';
 import { MAX_LAG_MS, levelHistory } from '@tapelog/core';
 import type { Storage } from '../storage/index.ts';
-import { readParts } from './readParts.ts';
+import type { BarCache } from './BarCache.ts';
 import type { LevelQuery } from './types.ts';
 
 const NO_HISTORY = { visits: 0, held: 0, broken: 0, lastVisitTs: null, largest: null };
 
 /** Every level traded in the period, from the highest. */
 export function levelRows(
-	storage: Pick<Storage, 'bars' | 'series' | 'segments'>,
+	storage: Pick<Storage, 'bars' | 'series'>,
+	cache: BarCache,
 	market: Market,
 	query: LevelQuery,
 ): LevelRow[] {
@@ -20,7 +21,7 @@ export function levelRows(
 		rows.set(volume.level, { ...volume, price: volume.level * step, recentShare, ...NO_HISTORY });
 	}
 	const { visits, reactions } = levelHistory(
-		readParts(storage, market.id, fromTs, toTs + horizonMs + MAX_LAG_MS),
+		cache.parts(market.id, fromTs, toTs + horizonMs + MAX_LAG_MS),
 		step,
 		xBps,
 		horizonMs,

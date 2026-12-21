@@ -32,6 +32,16 @@ function serve(files: Record<string, string | number>) {
 	return fetch;
 }
 
+/** Moves fake time on until the check passes, letting real file operations finish in between. */
+const until = (check: () => void) =>
+	vi.waitFor(
+		async () => {
+			await vi.advanceTimersByTimeAsync(500);
+			check();
+		},
+		{ timeout: 4000, interval: 5 },
+	);
+
 it('saves a file whose checksum matches, and does not download it again', async () => {
 	const fetch = serve({ [URL]: BODY, [`${URL}.CHECKSUM`]: `${SHA256}  day.zip\n` });
 	expect(await downloadFile(URL, path, { name: 'Test', sha256Url: `${URL}.CHECKSUM` })).toBe(true);
@@ -63,7 +73,7 @@ it('refuses a file whose checksum differs', async () => {
 });
 
 it('tries again after a server error, then gives up', async () => {
-	vi.useFakeTimers();
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 	const fetch = serve({ [URL]: 503 });
 	const download = downloadFile(URL, path, { name: 'Test' });
 	const failed = expect(download).rejects.toThrow('Test 503');
@@ -73,7 +83,90 @@ it('tries again after a server error, then gives up', async () => {
 
 	fetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
 	fetch.mockResolvedValueOnce(new Response(BODY));
-	const retried = downloadFile(URL, path, { name: 'Test' });
-	await vi.runAllTimersAsync();
-	expect(await retried).toBe(true);
+	let isSaved: boolean | undefined;
+	void downloadFile(URL, path, { name: 'Test' }).then((result) => (isSaved = result));
+	await until(() => expect(isSaved).toBe(true));
+	expect(readFileSync(path, 'utf8')).toBe(BODY);
+});
+
+/** A body whose chunks the test sends one by one. */
+function controlledBody() {
+	let control!: ReadableStreamDefaultController<Uint8Array>;
+	const body = new ReadableStream<Uint8Array>({ start: (controller) => void (control = controller) });
+	return {
+		body,
+		send: (text: string) => control.enqueue(new TextEncoder().encode(text)),
+		end: () => control.close(),
+	};
+}
+
+it('writes the body to the part file while it arrives', async () => {
+	const { body, send, end } = controlledBody();
+	vi.stubGlobal('fetch', async () => new Response(body));
+	const download = downloadFile(URL, path, { name: 'Test' });
+	send('trades of ');
+	await vi.waitFor(() => expect(readFileSync(`${path}.part`, 'utf8')).toBe('trades of '));
+	expect(existsSync(path)).toBe(false);
+	send('the day');
+	end();
+	expect(await download).toBe(true);
+	expect(readFileSync(path, 'utf8')).toBe(BODY);
+});
+
+it('checks the checksum of a streamed body', async () => {
+	const { body, send, end } = controlledBody();
+	serve({ [`${URL}.CHECKSUM`]: SHA256 });
+	const fetch = vi.mocked(globalThis.fetch);
+	fetch
+		.mockImplementationOnce(async () => new Response(SHA256))
+		.mockImplementationOnce(async () => new Response(body));
+	const download = downloadFile(URL, path, { name: 'Test', sha256Url: `${URL}.CHECKSUM` });
+	await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+	send('trades of the night');
+	end();
+	await expect(download).rejects.toThrow('Checksum mismatch');
+	expect(existsSync(path) || existsSync(`${path}.part`)).toBe(false);
+});
+
+it('starts again when nothing arrives for a while', async () => {
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+	const stalled = controlledBody();
+	const fetch = vi.fn().mockResolvedValueOnce(new Response(stalled.body)).mockResolvedValueOnce(new Response(BODY));
+	vi.stubGlobal('fetch', fetch);
+	const download = downloadFile(URL, path, { name: 'Test', stallMs: 10_000 });
+	stalled.send('trades');
+	await vi.waitFor(() => expect(readFileSync(`${path}.part`, 'utf8')).toBe('trades'));
+	await vi.advanceTimersByTimeAsync(9_000);
+	expect(fetch).toHaveBeenCalledTimes(1);
+	await until(() => expect(fetch).toHaveBeenCalledTimes(2));
+	expect(await download).toBe(true);
+	expect(readFileSync(path, 'utf8')).toBe(BODY);
+});
+
+it('gives up a download that keeps stalling, with the reason', async () => {
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+	vi.stubGlobal('fetch', async () => new Response(controlledBody().body));
+	let error: unknown;
+	downloadFile(URL, path, { name: 'Test', stallMs: 10_000 }).catch((reason: unknown) => (error = reason));
+	await until(() => expect(error).toBeDefined());
+	expect(String(error)).toContain('Test sent nothing for 10 s');
+	expect(existsSync(path)).toBe(false);
+});
+
+it('waits for a slow download as long as data keeps coming', async () => {
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+	const { body, send, end } = controlledBody();
+	const fetch = vi.fn(async () => new Response(body));
+	vi.stubGlobal('fetch', fetch);
+	const download = downloadFile(URL, path, { name: 'Test' });
+	// Ten minutes in all, far beyond any fixed timeout, but never a minute without data.
+	for (let i = 1; i <= 20; i++) {
+		send('x');
+		await vi.waitFor(() => expect(readFileSync(`${path}.part`, 'utf8')).toHaveLength(i));
+		await vi.advanceTimersByTimeAsync(30_000);
+	}
+	end();
+	expect(await download).toBe(true);
+	expect(readFileSync(path, 'utf8')).toBe('x'.repeat(20));
+	expect(fetch).toHaveBeenCalledOnce();
 });

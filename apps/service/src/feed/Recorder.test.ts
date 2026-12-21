@@ -1,5 +1,5 @@
 import type { MarketType, Ticker } from '@tapelog/contracts';
-import type { Exchange, StreamHandlers } from '@tapelog/exchanges';
+import type { Exchange, StreamHandlers, TradePoint } from '@tapelog/exchanges';
 import { expect, it, vi } from 'vitest';
 import { openStorage } from '../storage/index.ts';
 import { Recorder } from './Recorder.ts';
@@ -7,25 +7,27 @@ import { Recorder } from './Recorder.ts';
 const ticker: Ticker = { symbol: 'SOLUSDC', base: 'SOL', contractSize: null, tickSize: 0.01, price: 60, volumeUsd: 1 };
 const venue = (exchange: string, type: MarketType) => ({ exchange, type });
 
-/** Exchanges named by `name:type`. Open streams are kept by `name:type:symbol`. */
+/** Exchanges named by `name:type`. Open streams and the stored trade each started after are kept by `name:type:symbol`. */
 function setup(venues = ['Binance:usdm', 'Binance:spot', 'Binance:coinm'], storage = openStorage(':memory:')) {
 	const streams = new Map<string, StreamHandlers>();
+	const afters = new Map<string, TradePoint | undefined>();
 	const exchangeOf = (key: string): Exchange => {
 		const [name, type] = key.split(':') as [string, MarketType];
 		return {
 			name,
 			type,
 			listTickers: vi.fn(async () => [ticker]),
-			openStream(instrument, handlers) {
+			openStream(instrument, handlers, after) {
 				const stream = `${key}:${instrument.symbol}`;
 				streams.set(stream, handlers);
+				afters.set(stream, after);
 				return () => void streams.delete(stream);
 			},
 			async *loadHole() {},
 		};
 	};
 	const exchanges = venues.map(exchangeOf);
-	return { streams, exchanges, storage, recorder: new Recorder({ storage, exchanges }) };
+	return { streams, afters, exchanges, storage, recorder: new Recorder({ storage, exchanges }) };
 }
 
 it('records added tickers until they are stopped', async () => {
@@ -86,6 +88,8 @@ it('keeps exchanges of the same type apart', async () => {
 	await expect(recorder.tickers(venue('OKX', 'usdm'))).rejects.toThrow('OKX usdm is not connected');
 });
 
+const idle = (market: number) => ({ market, connected: false, lastTs: null, price: null, loadingTs: null, loaded: [] });
+
 it('skips a stored ticker whose exchange is not connected', async () => {
 	const storage = openStorage(':memory:');
 	const { recorder: first } = setup(['Binance:usdm', 'Bybit:usdm'], storage);
@@ -100,8 +104,14 @@ it('skips a stored ticker whose exchange is not connected', async () => {
 	]);
 	log.mockRestore();
 	expect([...streams.keys()]).toEqual(['Bybit:usdm:SOLUSDC']);
-	expect(recorder.status().map((item) => item.market)).toEqual([2]);
+	expect(recorder.status()).toEqual([
+		expect.objectContaining({ market: 2, connected: false, error: null }),
+		{ ...idle(0), error: 'Binance usdm is not connected' },
+		{ ...idle(1), error: 'Binance usdm is not connected' },
+	]);
 	expect(recorder.markets().map((market) => market.id)).toEqual([0, 1, 2]);
+	recorder.stop(0);
+	expect(recorder.status().map((item) => item.market)).toEqual([2, 1]);
 });
 
 it('asks for tickers again after a failure', async () => {
@@ -109,4 +119,20 @@ it('asks for tickers again after a failure', async () => {
 	vi.mocked(exchanges[1]!.listTickers).mockRejectedValueOnce(new Error('no connection'));
 	await expect(recorder.tickers(venue('Binance', 'spot'))).rejects.toThrow('no connection');
 	expect(await recorder.tickers(venue('Binance', 'spot'))).toEqual([ticker]);
+});
+
+it('starts a stream after the last stored trade of its market', async () => {
+	const { streams, afters, storage, recorder } = setup(['Bybit:usdm']);
+	await recorder.add(venue('Bybit', 'usdm'), 'SOLUSDC');
+	expect(afters.get('Bybit:usdm:SOLUSDC')).toBeUndefined();
+	const stream = streams.get('Bybit:usdm:SOLUSDC')!;
+	stream.onTrade({ id: 'x', ts: 1000, price: 61, qty: 1, side: 1 }, false);
+	stream.onTrade({ id: 'y', ts: 2000, price: 61, qty: 1, side: 1 }, true);
+	recorder.stop(2);
+
+	await recorder.add(venue('Bybit', 'usdm'), 'SOLUSDC');
+	expect(afters.get('Bybit:usdm:SOLUSDC')).toEqual({ id: 'y', ts: 2000 });
+	recorder.close();
+	const restarted = setup(['Bybit:usdm'], storage);
+	expect(restarted.afters.get('Bybit:usdm:SOLUSDC')).toEqual({ id: 'y', ts: 2000 });
 });

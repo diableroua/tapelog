@@ -1,36 +1,103 @@
-import type { Trade } from '@tapelog/core';
-import type { StreamHandlers } from './types.ts';
+import { MINUTE, type Trade } from '@tapelog/core';
+import type { StreamHandlers, TradePoint } from './types.ts';
+
+/**
+ * How long ids are kept behind the last trade. A subscription snapshot is at most about 20 s old and a resend comes
+ * within seconds, so a minute covers both, and memory stays within the trades of one minute.
+ */
+const KEEP_MS = MINUTE;
+
+const iso = (ts: number) => new Date(ts).toISOString();
 
 /**
  * Live trades of an exchange whose ids are not ordered, so they cannot show a gap: only a new connection can.
- * Drops trades sent again, by a resend or by the snapshot that comes with a subscription.
+ * Drops trades sent again, by a resend or by a snapshot of the latest trades. A snapshot that reaches back past the
+ * last trade proves that nothing was missed, so the trades after it are next.
  */
 export class RecentIds {
 	#onTrade: StreamHandlers['onTrade'];
-	#lastTs = -Infinity;
-	/** Ids of the trades at lastTs. */
-	#ids = new Set<Trade['id']>();
-	#isNext = false;
+	#last: TradePoint | undefined;
+	/** Times of the passed trades no older than KEEP_MS before the last one, by id, oldest first. */
+	#times = new Map<Trade['id'], number>();
+	/** Time of the first trade after a possible loss: unknown older trades belong to the hole it starts. */
+	#sinceTs = -Infinity;
+	/** Nothing was missed since the last trade on this connection. */
+	#isConnected = false;
+	/** A trade was missed on this connection. */
+	#isLost = false;
 
-	constructor(onTrade: StreamHandlers['onTrade']) {
+	/**
+	 * `after` is the last stored trade. Trades up to it are dropped, and a snapshot that reaches back past it proves
+	 * that nothing was missed since.
+	 */
+	constructor(onTrade: StreamHandlers['onTrade'], after?: TradePoint) {
 		this.#onTrade = onTrade;
+		if (!after) return;
+		this.#remember(after);
+		this.#sinceTs = after.ts;
 	}
 
-	/** Call on every connection: trades may have been missed before the next one. */
+	/** Call on every connection that does not start with a snapshot: trades may have been missed before the next one. */
 	reconnect() {
-		this.#isNext = false;
+		this.#isConnected = false;
 	}
 
-	/** Passes the trade on unless it is older than the last one or was already seen in the same millisecond. */
+	/** Passes the trade on unless it was already seen or is older than the last one. */
 	push(trade: Trade) {
-		if (trade.ts < this.#lastTs || (trade.ts === this.#lastTs && this.#ids.has(trade.id))) return;
-		if (trade.ts > this.#lastTs) {
-			this.#lastTs = trade.ts;
-			this.#ids.clear();
+		if (this.#times.has(trade.id)) return;
+		if (this.#last && trade.ts < this.#last.ts) {
+			// A new connection may resend trades from before the hole that its first trade starts.
+			if (this.#isConnected) this.#lose(trade, 'came after a later trade');
+			return;
 		}
-		this.#ids.add(trade.id);
-		const isNext = this.#isNext;
-		this.#isNext = true;
+		this.#pass(trade);
+	}
+
+	/** The latest trades, oldest first, that a new connection starts with. Call instead of reconnect. */
+	snapshot(trades: Trade[]) {
+		const last = this.#last;
+		// The oldest millisecond of a list may be cut, so only an older first trade shows that it covers the last one.
+		const isCovering = last !== undefined && trades.length > 0 && trades[0]!.ts < last.ts;
+		const lastAt = isCovering ? trades.findIndex((trade) => trade.id === last.id) : -1;
+		if (isCovering && lastAt < 0) {
+			console.error(`Trades since ${iso(trades[0]!.ts)} lack trade ${last.id} of ${iso(last.ts)}`);
+		}
+		if (lastAt < 0) {
+			this.reconnect();
+			for (const trade of trades) this.push(trade);
+			return;
+		}
+		this.#isConnected = true;
+		for (const trade of trades.slice(0, lastAt)) if (this.#isMissed(trade)) this.#lose(trade, 'was never received');
+		for (const trade of trades.slice(lastAt + 1)) this.push(trade);
+	}
+
+	/** True for a trade before the last one that should have been passed on and was not. */
+	#isMissed({ id, ts }: Trade): boolean {
+		return !this.#times.has(id) && ts > this.#sinceTs && ts >= this.#last!.ts - KEEP_MS;
+	}
+
+	/** It is not stored: trades after it are. The next trade starts a hole, so that the loader checks the time after it. */
+	#lose(trade: Trade, why: string) {
+		console.error(`Trade ${trade.id} of ${iso(trade.ts)} ${why}, last ${iso(this.#last!.ts)}: not stored`);
+		this.#isLost = true;
+	}
+
+	#pass(trade: Trade) {
+		const isNext = this.#isConnected && !this.#isLost;
+		if (!isNext) this.#sinceTs = trade.ts;
+		this.#isConnected = true;
+		this.#isLost = false;
+		this.#remember(trade);
 		this.#onTrade(trade, isNext);
+	}
+
+	#remember({ id, ts }: TradePoint) {
+		this.#last = { id, ts };
+		this.#times.set(id, ts);
+		for (const [oldId, oldTs] of this.#times) {
+			if (oldTs >= ts - KEEP_MS) break;
+			this.#times.delete(oldId);
+		}
 	}
 }

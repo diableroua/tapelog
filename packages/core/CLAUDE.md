@@ -8,7 +8,7 @@ Pure calculations used by the service and the research. The interface takes only
 - Metric parameters: `params.ts`
 - Percentiles, size classes, pushed and absorbed labels: `ranking/`
 - 1-second bars, volume by level, retention and reversal from bars: `bars/`
-- Level bucket, visits, held/broken, level history, level step for a ticker: `levels/`
+- Level bucket, visits, held/broken, level history, level step for a ticker, aligning markets and confirmation: `levels/`
 
 ## Rules
 
@@ -16,6 +16,7 @@ Pure calculations used by the service and the research. The interface takes only
 - No dependencies, DOM, Node API, timers or system clock. `.claude/hooks/check-core.mjs` checks this after the Edit and Write tools, but not after changes made from a shell.
 - Every change comes with a test. Check new formulas against a hand-calculated example.
 - Input comes in time order. A result at time t uses nothing after t.
+- An off-book trade (`Trade.offBook`) adds only to level cells: `SeriesBuilder` ignores it and `Aggregator` keeps it out of bars, so nothing that reads prices sees it.
 
 ## Not visible from the code
 

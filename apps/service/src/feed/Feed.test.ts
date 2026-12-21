@@ -97,6 +97,26 @@ it('loses nothing when saving fails for a while', { timeout: 60_000 }, async () 
 	expect(dump(storage)).toEqual(dump(storeAll(all)));
 });
 
+it('continues the stored segment after a restart whose first trade is next', { timeout: 60_000 }, async () => {
+	const storage = openStorage(':memory:');
+	const [a, b] = [0.97, 0.98].map(burstAt) as [number, number];
+	const before = new Feed({ storage, market, exchange });
+	send(before, a, b);
+	await ready(storage, before);
+	before.close();
+	const loadHole = vi.fn(exchange.loadHole);
+	const after = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
+	expect(after.after).toEqual({ id: all[b - 1]!.id, ts: all[b - 1]!.ts });
+	resume(after, b, all.length);
+	await ready(storage, after);
+	expect(loadHole).not.toHaveBeenCalled();
+
+	expected = storeAll(all);
+	expect(dump(storage)).toEqual(dump(expected));
+	// Series and their ranks around the restart are as in one pass. Only the start of the stream is a join.
+	expect(settledSeries(storage, [all[a]!])).toEqual(settledSeries(expected, [all[a]!]));
+});
+
 it('reports a failed load and tries again later', { timeout: 60_000 }, async () => {
 	const loadHole = vi.fn(exchange.loadHole).mockImplementationOnce(() => {
 		throw new Error('no connection');
@@ -162,6 +182,19 @@ it('loads nothing before the first trade', () => {
 	const feed = new Feed({ storage: openStorage(':memory:'), market, exchange });
 	expect(feed.flush()).toEqual([]);
 	expect(feed.status()).toMatchObject({ lastTs: null, price: null, loadingTs: null, loaded: [] });
+});
+
+it('shows the price of book trades only and stores off-book volume in cells only', () => {
+	const storage = openStorage(':memory:');
+	const feed = new Feed({ storage, market, exchange });
+	const book = all[0]!;
+	feed.push(book, false);
+	feed.push({ ...book, id: Number(book.id) + 1, ts: book.ts + 1500, price: book.price * 2, offBook: true }, true);
+	feed.flush();
+	expect(feed.status()).toMatchObject({ lastTs: book.ts + 1500, price: book.price });
+	expect(storage.bars.range(market.id, 0, book.ts + 2000)).toHaveLength(1);
+	expect(storage.bars.volumes(market.id, 0, book.ts + 2000, 1).map((row) => row.trades)).toEqual([1, 1]);
+	feed.close();
 });
 
 it('keeps all volume when saving fails just before ranking starts', { timeout: 60_000 }, async () => {

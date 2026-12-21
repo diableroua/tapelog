@@ -1,6 +1,6 @@
 import type { Market, SeriesRow, Status, Ticker, Venue } from '@tapelog/contracts';
 import { MINUTE, baseStepFor } from '@tapelog/core';
-import type { Exchange } from '@tapelog/exchanges';
+import type { Exchange, StreamHandlers } from '@tapelog/exchanges';
 import type { Storage } from '../storage/index.ts';
 import { Feed } from './Feed.ts';
 
@@ -17,6 +17,8 @@ export class Recorder {
 	/** By venue key, in the order they were given. */
 	#exchanges: Map<string, Exchange>;
 	#recordings = new Map<number, Recording>();
+	/** Stored markets whose exchange is not connected, with the reason. */
+	#unconnected = new Map<number, string>();
 	#tickers = new Map<string, { list: Promise<Ticker[]>; until: number }>();
 
 	constructor({ storage, exchanges }: Options) {
@@ -66,7 +68,17 @@ export class Recorder {
 	}
 
 	status(): Status[] {
-		return [...this.#recordings.values()].map(({ feed }) => feed.status());
+		const recorded = [...this.#recordings.values()].map(({ feed }) => feed.status());
+		const unconnected = [...this.#unconnected].map(([market, error]) => ({
+			market,
+			connected: false,
+			lastTs: null,
+			price: null,
+			loadingTs: null,
+			error,
+			loaded: this.#storage.segments.list(market).map(({ fromTs, toTs }) => ({ fromTs, toTs })),
+		}));
+		return [...recorded, ...unconnected];
 	}
 
 	/** Saves live data and returns new and changed series. */
@@ -82,18 +94,23 @@ export class Recorder {
 		const exchange = this.#exchanges.get(keyOf(market));
 		if (!exchange) {
 			// Its data stays, and recording resumes once the exchange is connected again.
-			console.error(`${market.exchange} ${market.type} is not connected: ${market.symbol} is not recorded`);
+			const error = `${market.exchange} ${market.type} is not connected`;
+			console.error(`${error}: ${market.symbol} is not recorded`);
+			this.#unconnected.set(market.id, error);
 			return;
 		}
 		const feed = new Feed({ storage: this.#storage, market, exchange });
-		const closeStream = exchange.openStream(market, {
+		const handlers: StreamHandlers = {
 			onTrade: (trade, isNext) => feed.push(trade, isNext),
 			onState: (isConnected) => void (feed.isConnected = isConnected),
-		});
+		};
+		// A stream that starts with past trades must not pass the stored ones again: volumes would double.
+		const closeStream = exchange.openStream(market, handlers, feed.after);
 		this.#recordings.set(market.id, { feed, closeStream });
 	}
 
 	#close(id: number) {
+		this.#unconnected.delete(id);
 		const recording = this.#recordings.get(id);
 		this.#recordings.delete(id);
 		recording?.closeStream();

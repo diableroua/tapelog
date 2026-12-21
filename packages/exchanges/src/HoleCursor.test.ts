@@ -98,6 +98,29 @@ describe('HoleCursor', () => {
 		);
 	});
 
+	it('refuses a day archive with a trade stamped at the next midnight instead of taking it twice', () => {
+		const t = (id: string, ts: number): Trade => ({ id, ts, price: 1, qty: 1, side: 1 });
+		const cursor = new HoleCursor(
+			{ after: { id: 'a', ts: DAY - 5 }, fromTs: 0, before: { id: 'd', ts: DAY + 9 } },
+			'Test',
+		);
+		const rounded = { trades: [t('a', DAY - 5), t('b', DAY)], fromTs: 0, toTs: DAY };
+		expect(() => [...cursor.take(rounded)]).toThrow(`Test gave trade b of 1970-01-02T00:00:00.000Z outside`);
+	});
+
+	it('refuses a source with a trade before its start', () => {
+		const day = archive(1);
+		const early = { ...day, trades: [all[47]!, ...day.trades] };
+		expect(() => fill({ after: point(50), fromTs: 0, before: point(70) }, () => early)).toThrow('outside');
+	});
+
+	it('finds the trade before the hole in the cut oldest millisecond of the latest trades', () => {
+		// Trades 100 and 101 share the oldest millisecond of the list.
+		expect(fill({ after: point(101), fromTs: 0, before: point(105) }, () => rest(100)).taken).toEqual(
+			ids(102, 105),
+		);
+	});
+
 	it('gives a large hole in batches', () => {
 		const many: Trade[] = Array.from({ length: 45_000 }, (_, i) => ({ id: i, ts: i, price: 1, qty: 1, side: 1 }));
 		const cursor = new HoleCursor(

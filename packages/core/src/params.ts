@@ -8,6 +8,7 @@ export const DEFAULTS = {
 	absorbedMax: 20,
 	revertShare: 0.5,
 	revertMs: 60_000,
+	confirmPct: 80,
 };
 
 export type Params = typeof DEFAULTS;
