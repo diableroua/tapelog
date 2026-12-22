@@ -59,3 +59,15 @@ it('holds back every request of the limiter when the exchange says it is asked t
 	// The pause starts at the answer and is longer than the delay before the next attempt.
 	expect(times).toEqual([0, 30_000, 35_000]);
 });
+
+it('treats a busy answer as a 429 and tries again', async () => {
+	const limiter = new RateLimiter(100);
+	const { times } = serve(
+		() => Response.json({ code: '50013' }),
+		() => Response.json({ code: '0' }),
+	);
+	const isBusy = ({ code }: { code: string }) => code === '50013';
+	const request = fetchJson(URL, undefined, { name: 'Test', limiter, pauseMs: 5000, isBusy });
+	expect(await settle(request)).toEqual({ code: '0' });
+	expect(times).toEqual([0, 5000]);
+});

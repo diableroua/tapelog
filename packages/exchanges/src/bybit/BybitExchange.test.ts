@@ -35,14 +35,20 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-/** Opens a stream and gives the handlers that openSocket received, and the trades passed on. */
-function open(after?: TradePoint) {
+/**
+ * Opens a stream and gives the handlers that openSocket received, and the trades passed on. onTrade throws for
+ * the trade with the id `failOn`, after recording it.
+ */
+function open(after?: TradePoint, failOn?: Trade['id']) {
 	const passed: [Trade['id'], boolean][] = [];
 	const missed: [Trade['id'], Trade['id']][] = [];
 	const close = new BybitExchange('unused').openStream(
 		BTC,
 		{
-			onTrade: (trade, isNext) => void passed.push([trade.id, isNext]),
+			onTrade: (trade, isNext) => {
+				passed.push([trade.id, isNext]);
+				if (trade.id === failOn) throw new Error('storage failed');
+			},
 			onMissed: (before, next) => void missed.push([before.id, next.id]),
 			onState: () => {},
 		},
@@ -213,4 +219,34 @@ it('ignores latest trades that arrive after their connection was replaced or the
 	answers.shift()!(latest);
 	await new Promise((resolve) => setTimeout(resolve, 10));
 	expect(passed).toHaveLength(2);
+});
+
+it('passes the held trades once when the subscription is answered twice', async () => {
+	const { passed, connect, receive, answer } = open();
+	connect();
+	receive(ACK, ACK, stream[5]!);
+	await vi.waitFor(() => expect(answers).toHaveLength(2));
+	await answer(latest);
+	answers.shift()!(latest);
+	await new Promise((resolve) => setTimeout(resolve, 10));
+	expect(passed).toEqual(idsOf(latest).map((id, i) => [id, i > 0]));
+});
+
+it('marks the next trade instead of crashing when passing the trades of a new connection throws', async () => {
+	const ids = idsOf(latest);
+	const { passed, connect, receive, answer } = open(undefined, ids[1]);
+	connect();
+	receive(ACK, stream[5]!);
+	await answer(latest);
+	// The trades after the failed one were dropped, and the next live trade starts a hole.
+	expect(passed).toEqual([
+		[ids[0], false],
+		[ids[1], true],
+	]);
+	expect(console.error).toHaveBeenCalledWith(
+		'Bybit BTCUSDT: passing the trades of a new connection failed',
+		expect.any(Error),
+	);
+	receive(later);
+	expect(passed.at(-1)).toEqual(['later', false]);
 });

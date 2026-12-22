@@ -5,7 +5,7 @@ Everything that differs between exchanges: addresses, limits, formats, units of 
 ## Where to look
 
 - What a connector must do: `src/types.ts`
-- Shared by all connectors: reconnecting, subscribing, pings and a restart when a handler throws in `openSocket.ts`, request rate in `RateLimiter.ts`, retries in `fetchJson.ts` and `retry.ts`, archive files in `archive/`
+- Shared by all connectors: reconnecting, subscribing, pings and a restart when a handler throws in `openSocket.ts`, request rate in `RateLimiter.ts`, retries in `fetchJson.ts` and `retry.ts`, archive files in `archive/` (two read at once per process, Bybit and OKX days kept 9 days, Binance's kept for research)
 - Consecutive ids (Binance, OKX): choice between archive and REST and the check for missing trades in `sequential/loadHole.ts`, live trades in `sequential/passNew.ts`
 - Unordered ids (Bybit, Hyperliquid): duplicates and `isNext` in `RecentIds.ts`, holes in `HoleCursor.ts`
 - Addresses, limits and REST depth: `binance/endpoints.ts` (by market type), `okx/OkxExchange.ts` (also archive days) with paging in `okx/rest.ts` and archives in `okx/archive.ts`, `bybit/rest.ts`, `hyperliquid/info.ts`
@@ -29,7 +29,7 @@ Everything that differs between exchanges: addresses, limits, formats, units of 
 - Binance futures REST goes back 2 days. Older holes, however short, come from archives.
 - OKX REST gives 100 trades a request: about 750 trades a second, so a day of BTC takes over an hour. Archive days end at 16:00 UTC and appear about 7 h later, so up to 31 h come through REST.
 - Bybit sends no past trades on subscribe, so every connection starts with the last 1000 trades from REST (`bybit/BybitExchange.ts`); they reach back 20-60 s for BTC. A day's archive (91 MB) appears around 01:10 UTC the next day, so today's part of a longer hole waits until then; a hole that starts before yesterday still loads its closed days first. Archives are read as a stream, cut where a millisecond ends (`bybit/ArchiveDays.ts`).
-- Hyperliquid keeps only the last 10 trades: its holes are almost never filled and become permanent after the retries (`apps/service/src/feed/Feed.ts`). Only its subscription snapshot of the last 30 trades bridges a reconnection or restart, and for BTC it reaches back only seconds. Each ticker uses one of the 10 WebSocket connections allowed per IP.
+- Hyperliquid keeps only the last 10 trades: its holes are almost never filled and become permanent after the retries (`apps/service/src/feed/Feed.ts`). Only its subscription snapshot of the last 30 trades bridges a reconnection or restart, and for BTC it reaches back only seconds. All coins share one WebSocket (`hyperliquid/TradeSocket.ts`): 10 are allowed per IP, and an unknown coin closes it, so subscriptions go one at a time and a coin the socket closes on 3 times is dropped.
 - All requests of one connector share one rate limit, and the limit counts per IP: a second running copy uses it too.
 - Spot and futures share symbols, so each market type needs its own archive folder.
 

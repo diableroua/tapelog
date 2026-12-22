@@ -66,3 +66,15 @@ it('tries a request again after a server error', async () => {
 	expect(await settle(new BybitExchange('unused').listTickers())).toEqual([]);
 	expect(fetch).toHaveBeenCalledTimes(3);
 });
+
+it('tries a request again when Bybit answers that it is busy', async () => {
+	let failures = 2;
+	vi.mocked(fetch).mockImplementation(async (url) => {
+		if (String(url).includes('/tickers') && failures-- > 0) {
+			return Response.json({ retCode: failures ? 10006 : 10016, retMsg: 'Too many visits', result: {} });
+		}
+		return Response.json({ retCode: 0, retMsg: 'OK', result: { list: [] } });
+	});
+	expect(await settle(new BybitExchange('unused').listTickers())).toEqual([]);
+	expect(fetch).toHaveBeenCalledTimes(4);
+});
