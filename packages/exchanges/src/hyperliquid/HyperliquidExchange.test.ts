@@ -348,6 +348,80 @@ describe('openStream', () => {
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(restart).toHaveBeenCalledTimes(2);
 	});
+
+	/** Times out ETH twice, so that a minute after the first list it is checked against a list that waits for `list`. */
+	async function retryWithSlowList() {
+		const shared = exchange();
+		shared.open('ETH');
+		await flush();
+		await vi.advanceTimersByTimeAsync(60_000);
+		await shared.connect();
+		await vi.advanceTimersByTimeAsync(10_000);
+		await shared.connect();
+		let list = (_: Response) => {};
+		vi.mocked(fetch).mockImplementationOnce(() => new Promise((resolve) => (list = resolve)));
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(fetch).toHaveBeenCalledTimes(2);
+		expect(shared.sent).toEqual([request('ETH'), request('ETH')]);
+		return { ...shared, list: () => list(Response.json([{ universe: [{ name: 'ETH', szDecimals: 0 }] }, []])) };
+	}
+
+	it('does not subscribe again when the answer comes while the list is fetched', async () => {
+		const { sent, receive, list } = await retryWithSlowList();
+		receive([stream[0]!]);
+		list();
+		await flush();
+		expect(sent).toHaveLength(2);
+	});
+
+	it('subscribes once when the socket reconnects while the list is fetched', async () => {
+		const { sent, connect, list } = await retryWithSlowList();
+		await connect();
+		list();
+		await flush();
+		expect(sent).toEqual([request('ETH'), request('ETH'), request('ETH')]);
+	});
+
+	it('answers from the last list when fetching a new one fails, without waiting for it', async () => {
+		const { sent, connect, open } = exchange();
+		open('ETH');
+		await connect();
+		await vi.advanceTimersByTimeAsync(60_000);
+		vi.mocked(fetch).mockRejectedValue(new TypeError('fetch failed'));
+		open('NEW');
+		open('BTC');
+		await flush();
+		expect(sent).toEqual([request('ETH'), request('BTC')]);
+		await vi.advanceTimersByTimeAsync(40_000);
+		expect(console.error).toHaveBeenCalledWith(
+			'Hyperliquid: no new list of coins, the last one is used',
+			expect.any(TypeError),
+		);
+		expect(console.error).toHaveBeenCalledWith(
+			'Hyperliquid does not list NEW: not subscribed, checked again every minute',
+		);
+	});
+
+	it('checks the coins sent when connections keep closing before any answer', async () => {
+		const { sent, connect, open } = exchange();
+		open('ETH');
+		open('BTC');
+		await flush();
+		await vi.advanceTimersByTimeAsync(60_000);
+		listed = ['ETH'];
+		await connect();
+		await connect();
+		await connect();
+		expect(console.error).not.toHaveBeenCalled();
+		await connect();
+		expect(console.error).toHaveBeenCalledWith('Hyperliquid: 3 connections closed before answering ETH, BTC');
+		expect(console.error).toHaveBeenCalledWith(
+			'Hyperliquid does not list BTC: not subscribed, checked again every minute',
+		);
+		sent.length = 0;
+		await connect();
+		expect(sent).toEqual([request('ETH')]);
+	});
 });
 
 describe('loadHole', () => {
