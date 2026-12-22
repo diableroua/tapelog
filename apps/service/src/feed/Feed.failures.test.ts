@@ -70,8 +70,9 @@ const ranked = (storage: Storage, from: number, to: number) =>
 
 beforeEach(() => {
 	nowMs = 0;
-	const realNow = Date.now.bind(Date);
-	vi.spyOn(Date, 'now').mockImplementation(() => realNow() + nowMs);
+	// Time passes only when a test says so: results must not depend on how fast the machine is.
+	const startMs = Date.now();
+	vi.spyOn(Date, 'now').mockImplementation(() => startMs + nowMs);
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => vi.restoreAllMocks());
@@ -326,7 +327,6 @@ function withShortHoles(storage: Storage, ...before: number[]) {
 		if (state.isPartial) {
 			const from = Number(hole.after!.id) - 999;
 			yield all.slice(from, from + 5);
-			passHours(0.001); // the writer saves at most once a second
 			yield all.slice(from + 5, from + 10);
 			throw new Error('cut off');
 		}

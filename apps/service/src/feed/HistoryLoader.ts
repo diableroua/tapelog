@@ -15,7 +15,7 @@ type Options = {
 };
 /**
  * `isQuiet`: a short hole failed with an error of the exchange. A failure to store is never quiet.
- * `isCounted`: the exchange gave nothing. A failure to store, or one after some trades were stored, is not the
+ * `isCounted`: the exchange gave nothing. A failure to store, or one after some trades came (they are kept), is not the
  * hole's fault.
  */
 export type HoleFailure = { hole: FoundHole; error: unknown; isQuiet: boolean; isCounted: boolean };
@@ -85,7 +85,7 @@ export class HistoryLoader {
 		try {
 			let hole;
 			while ((hole = this.findHole(startTs, { skipped: failed }))) {
-				const progress = { hasWritten: false };
+				const progress = { hasReceived: false };
 				try {
 					// Ranks after a hole that is still to be filled would be wrong, and would make it permanent.
 					// Series after a late one are ranked already.
@@ -95,7 +95,7 @@ export class HistoryLoader {
 					failed.add(hole.right.firstId);
 					isWaiting ||= !hole.isLate;
 					const isSaving = error instanceof SaveError;
-					const isCounted = !isSaving && !progress.hasWritten;
+					const isCounted = !isSaving && !progress.hasReceived;
 					failures.push({ hole, error, isQuiet: hole.isShort && !isSaving, isCounted });
 				}
 			}
@@ -109,7 +109,7 @@ export class HistoryLoader {
 		{ left, right, isShort }: FoundHole,
 		fromTs: number,
 		isRanking: boolean,
-		progress: { hasWritten: boolean },
+		progress: { hasReceived: boolean },
 	) {
 		// A short hole is tried often and usually gives nothing: it shows as loading only when trades come.
 		this.#loadingTs = isShort ? null : fromTs;
@@ -130,6 +130,7 @@ export class HistoryLoader {
 					fromTs,
 					isRanking,
 				};
+				progress.hasReceived ||= trades.length > 0;
 				writer ??= saving(() => new HoleWriter(options));
 				this.#loadingTs = saving(() => writer!.add(trades));
 				await setImmediate(); // let live trades in
@@ -141,8 +142,11 @@ export class HistoryLoader {
 				// The first trade may come long after the start: a quiet or a new ticker.
 				if (!left) this.#storage.segments.startFrom(right.id, fromTs);
 			});
+		} catch (error) {
+			// What was received is kept: the next attempt continues after it.
+			if (writer && !(error instanceof SaveError) && !this.#signal.aborted) saving(() => writer!.keep());
+			throw error;
 		} finally {
-			progress.hasWritten = writer?.hasSaved ?? false;
 			if (writer && !this.#signal.aborted) this.#onWritten();
 		}
 	}

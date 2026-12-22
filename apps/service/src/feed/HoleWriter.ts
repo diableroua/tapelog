@@ -20,8 +20,6 @@ export class HoleWriter {
 	#reachedTs: number;
 	#settledTs: number;
 	#committedAt = Date.now();
-	/** Whether some trades of the hole are stored already. */
-	hasSaved = false;
 
 	constructor({ storage, market, hole: { left, right }, fromTs, isRanking }: Options) {
 		this.#storage = storage;
@@ -45,6 +43,14 @@ export class HoleWriter {
 		return this.#reachedTs;
 	}
 
+	/**
+	 * After a failure: saves the trades so far, so that the next attempt continues after them. Not when they reach
+	 * the second shared with the stored trades, which has to be saved once.
+	 */
+	keep() {
+		if (this.#reachedTs < this.#join.ts) this.#commit(false);
+	}
+
 	/** Saves the rest. Returns the id of the segment, undefined when there was nothing to save. */
 	finish(): number | undefined {
 		this.#commit(true);
@@ -53,7 +59,6 @@ export class HoleWriter {
 
 	#commit(isFinal: boolean) {
 		this.#ingest.commit(isFinal, this.#join);
-		this.hasSaved = true;
 		settle(this.#storage, this.#market, this.#settledTs - SETTLE_LOOKBACK_MS, this.#reachedTs);
 		this.#settledTs = this.#reachedTs;
 		this.#committedAt = Date.now();

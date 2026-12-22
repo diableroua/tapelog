@@ -114,8 +114,9 @@ const ready = (storage: Storage, feed: Feed) =>
 let nowMs = 0;
 beforeEach(() => {
 	nowMs = 0;
-	const realNow = Date.now.bind(Date);
-	vi.spyOn(Date, 'now').mockImplementation(() => realNow() + nowMs);
+	// Time passes only when a test says so: results must not depend on how fast the machine is.
+	const startMs = Date.now();
+	vi.spyOn(Date, 'now').mockImplementation(() => startMs + nowMs);
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => vi.restoreAllMocks());
@@ -195,17 +196,17 @@ describe.each([
 		// Nothing is stored for the missing time, not even empty bars.
 		expect(storage.bars.range(0, lastTs + SECOND, nextTs - SECOND)).toEqual([]);
 
-		// Attempts wait 30 s, then longer. They follow the waited-for hole with the fewest failures, which can be the
-		// history before `a` when an attempt stored part of it, so the exact steps depend on timing.
+		// Attempts wait 30 s, then 60 s. They follow the waited-for hole with the fewest failures: with archives that
+		// is the history before `a`, whose first attempt brought the archived days. Those are kept, and the attempt
+		// is not counted as a failure, so the next one comes 30 s later again.
 		const after = async (ms: number) => {
 			nowMs += ms;
 			await idle();
 			return attempts().length;
 		};
-		const counts = [];
-		for (const ms of [0, 31_000, 31_000, 30_000, 60_000, 120_000]) counts.push(await after(ms));
-		expect(counts.slice(0, 2)).toEqual([1, 2]);
-		expect(counts.at(-1)).toBeLessThanOrEqual(5); // every 30 s would be 10
+		expect([await after(0), await after(31_000), await after(31_000), await after(30_000)]).toEqual(
+			venue.hasArchives ? [1, 2, 3, 3] : [1, 2, 2, 3],
+		);
 		recording.feed.close();
 	});
 
