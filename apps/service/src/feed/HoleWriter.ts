@@ -20,6 +20,8 @@ export class HoleWriter {
 	#reachedTs: number;
 	#settledTs: number;
 	#committedAt = Date.now();
+	/** Whether some trades of the hole are stored already. */
+	hasSaved = false;
 
 	constructor({ storage, market, hole: { left, right }, fromTs, isRanking }: Options) {
 		this.#storage = storage;
@@ -51,6 +53,7 @@ export class HoleWriter {
 
 	#commit(isFinal: boolean) {
 		this.#ingest.commit(isFinal, this.#join);
+		this.hasSaved = true;
 		settle(this.#storage, this.#market, this.#settledTs - SETTLE_LOOKBACK_MS, this.#reachedTs);
 		this.#settledTs = this.#reachedTs;
 		this.#committedAt = Date.now();

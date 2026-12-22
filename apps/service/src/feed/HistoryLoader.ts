@@ -13,8 +13,12 @@ type Options = {
 	/** Called at once after trades of a hole were stored, even when its loading failed later. Must not throw. */
 	onWritten: () => void;
 };
-/** `isQuiet`: a short hole failed with an error of the exchange. A failure to store is never quiet. */
-export type HoleFailure = { hole: FoundHole; error: unknown; isQuiet: boolean };
+/**
+ * `isQuiet`: a short hole failed with an error of the exchange. A failure to store is never quiet.
+ * `isCounted`: the exchange gave nothing. A failure to store, or one after some trades were stored, is not the
+ * hole's fault.
+ */
+export type HoleFailure = { hole: FoundHole; error: unknown; isQuiet: boolean; isCounted: boolean };
 
 /** Stored data could not be saved: unlike a short hole the exchange cannot fill, this is an error. */
 class SaveError extends Error {
@@ -81,15 +85,18 @@ export class HistoryLoader {
 		try {
 			let hole;
 			while ((hole = this.findHole(startTs, { skipped: failed }))) {
+				const progress = { hasWritten: false };
 				try {
 					// Ranks after a hole that is still to be filled would be wrong, and would make it permanent.
 					// Series after a late one are ranked already.
-					await this.#fill(hole, hole.left?.toTs ?? startTs, !isWaiting);
+					await this.#fill(hole, hole.left?.toTs ?? startTs, !isWaiting, progress);
 				} catch (error) {
 					this.#signal.throwIfAborted();
 					failed.add(hole.right.firstId);
 					isWaiting ||= !hole.isLate;
-					failures.push({ hole, error, isQuiet: hole.isShort && !(error instanceof SaveError) });
+					const isSaving = error instanceof SaveError;
+					const isCounted = !isSaving && !progress.hasWritten;
+					failures.push({ hole, error, isQuiet: hole.isShort && !isSaving, isCounted });
 				}
 			}
 		} finally {
@@ -98,7 +105,12 @@ export class HistoryLoader {
 		return failures;
 	}
 
-	async #fill({ left, right, isShort }: FoundHole, fromTs: number, isRanking: boolean) {
+	async #fill(
+		{ left, right, isShort }: FoundHole,
+		fromTs: number,
+		isRanking: boolean,
+		progress: { hasWritten: boolean },
+	) {
 		// A short hole is tried often and usually gives nothing: it shows as loading only when trades come.
 		this.#loadingTs = isShort ? null : fromTs;
 		const batches = this.#exchange.loadHole(this.#market, {
@@ -130,6 +142,7 @@ export class HistoryLoader {
 				if (!left) this.#storage.segments.startFrom(right.id, fromTs);
 			});
 		} finally {
+			progress.hasWritten = writer?.hasSaved ?? false;
 			if (writer && !this.#signal.aborted) this.#onWritten();
 		}
 	}

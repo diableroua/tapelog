@@ -59,6 +59,10 @@ export class Feed {
 	/** Each hole by the first trade after it: failures are counted only while connected through an attempt. */
 	#attempts = new Map<Segment['firstId'], Attempts>();
 	#retryAt = 0;
+	/** Changes when a new hole appears, so that an attempt does not delay the try of a hole it did not know. */
+	#holesMade = 0;
+	/** Failed passes for reasons outside the holes, such as ranking: they slow attempts down too. */
+	#passErrors = 0;
 	/** What happened after series is known up to here. */
 	#settledTs: number | undefined;
 	#prunedTs = 0;
@@ -148,6 +152,7 @@ export class Feed {
 	#startLive(stored?: Segment) {
 		this.#isReady = false;
 		this.#retryAt = 0; // a new hole is tried at once
+		this.#holesMade++;
 		if (!stored) return new Ingest({ storage: this.#storage, market: this.market });
 		const fromTs = stored.fromTs - (stored.fromTs % SECOND);
 		const priceBefore = this.#storage.bars.lastClose(this.market.id, fromTs, stored.toTs);
@@ -172,9 +177,14 @@ export class Feed {
 		this.#loadError = null;
 		const wasConnected = this.isConnected;
 		const changes = this.#connectionChanges;
+		const holesMade = this.#holesMade;
+		let step = 'Cannot read stored data';
+		let hasFailed = false;
+		let failures: HoleFailure[] = [];
 		try {
-			const failures = await this.#loader.fillHoles(startTs);
+			failures = await this.#loader.fillHoles(startTs);
 			if (this.#closing.signal.aborted) return;
+			step = 'Cannot rank history';
 			this.#count(startTs, failures, wasConnected && this.isConnected && changes === this.#connectionChanges);
 			const live = this.#live;
 			if (!live.ranker) {
@@ -196,10 +206,17 @@ export class Feed {
 			this.#attempts.clear();
 		} catch (error) {
 			if (this.#closing.signal.aborted) return;
-			// Not the fault of a hole: counted for none.
-			this.#loadError = this.#report('Cannot load history', error);
-			this.#retryAt = Date.now() + RETRY_MS;
+			// Not the fault of a hole: counted for none, but it slows attempts down without hurrying them.
+			hasFailed = true;
+			this.#loadError = this.#report(step, error);
+			const delay = Math.min(MAX_RETRY_MS, RETRY_MS * 2 ** this.#passErrors++);
+			this.#retryAt = Math.max(this.#retryAt, Date.now() + delay);
 		} finally {
+			if (!hasFailed) this.#passErrors = 0;
+			// A hole made during the attempt and not tried in it is tried at once.
+			const live = this.#live.segmentId;
+			const isTried = failures.some(({ hole }) => hole.right.id === live);
+			if (holesMade !== this.#holesMade && !isTried) this.#retryAt = 0;
 			this.#isFilling = false;
 			this.#isRanking = false;
 		}
@@ -207,16 +224,19 @@ export class Feed {
 
 	/**
 	 * Counts the failures of the holes tried, when the connection lasted through the attempt, and plans the next one.
-	 * Holes that series wait for are tried at 0, 30 and 90 s each, the others less and less often.
+	 * Every hole still to fill is tried at each attempt. The attempts follow the hole that series wait for with the
+	 * fewest failures: 30 s after its first, doubling up to 30 min. Without such a hole, the one with the fewest.
 	 */
-	#count(startTs: number, failures: HoleFailure[], isCounted: boolean) {
+	#count(startTs: number, failures: HoleFailure[], isConnected: boolean) {
 		const holes = this.#loader.holes(startTs);
 		const ids = new Set(holes.map((hole) => hole.right.firstId));
 		for (const id of this.#attempts.keys()) if (!ids.has(id)) this.#attempts.delete(id);
 		if (!failures.length) return;
-		for (const { hole } of failures) {
-			const attempts = this.#attempts.get(hole.right.firstId) ?? { failures: 0, sinceTs: Date.now() };
-			if (isCounted) this.#attempts.set(hole.right.firstId, { ...attempts, failures: attempts.failures + 1 });
+		for (const { hole, isCounted } of failures) {
+			const id = hole.right.firstId;
+			if (!isConnected || !isCounted || !ids.has(id)) continue;
+			const attempts = this.#attempts.get(id) ?? { failures: 0, sinceTs: Date.now() };
+			this.#attempts.set(id, { ...attempts, failures: attempts.failures + 1 });
 		}
 		// A short hole that is tried again is not an error: it shows as a gap.
 		const shown = failures.find((failure) => !failure.isQuiet);
