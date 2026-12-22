@@ -56,7 +56,7 @@ export class HistoryLoader {
 
 	findHole(
 		startTs: number,
-		options: { skipped?: Set<Segment['firstId']>; isPendingOnly?: boolean; isLongOnly?: boolean } = {},
+		options: Omit<Parameters<typeof findHole>[1], 'startTs' | 'rankedTs'> = {},
 	): FoundHole | undefined {
 		const { id } = this.#market;
 		const rankedTs = this.#storage.ranks.lastRankedTs(id);

@@ -60,11 +60,14 @@ export class Feed {
 	#failingSince: number | undefined;
 	/** That hole, by the first trade after it, or null when no series wait. */
 	#failingHole: Segment['firstId'] | null = null;
+	/** Failed attempts since the newest hole appeared: a short one gets its own attempts too. */
+	#newHoleFailures = 0;
 	/** What happened after series is known up to here. */
 	#settledTs: number | undefined;
 	#prunedTs = 0;
 	#saveError: string | null = null;
 	#loadError: string | null = null;
+	#rankError: string | null = null;
 
 	constructor({ storage, market, exchange }: Options) {
 		this.market = market;
@@ -139,7 +142,7 @@ export class Feed {
 			price: this.#last?.price ?? null,
 			loadingTs:
 				this.#loader.loadingTs ?? (this.#isRanking || this.#isSettling ? (this.#last?.ts ?? null) : null),
-			error: this.#saveError ?? this.#loadError,
+			error: this.#saveError ?? this.#loadError ?? this.#rankError,
 			loaded: this.#storage.segments.list(this.market.id).map(({ fromTs, toTs }) => ({ fromTs, toTs })),
 		};
 	}
@@ -147,8 +150,10 @@ export class Feed {
 	/** Trades after a possible loss, or trades that continue the stored segment. */
 	#startLive(stored?: Segment) {
 		this.#isReady = false;
-		// A new hole is tried at once. Failures stay counted for the hole that series wait for, unless that changes.
+		// A new hole is tried at once and, if short, gets its own attempts. Failures stay counted for the hole that
+		// series wait for, unless that changes.
 		this.#retryAt = 0;
+		this.#newHoleFailures = 0;
 		if (!stored) return new Ingest({ storage: this.#storage, market: this.market });
 		const fromTs = stored.fromTs - (stored.fromTs % SECOND);
 		const priceBefore = this.#storage.bars.lastClose(this.market.id, fromTs, stored.toTs);
@@ -198,8 +203,9 @@ export class Feed {
 				// After an interruption the hole is not known until something after it is saved. The next flush does that.
 				const last = this.#storage.segments.list(this.market.id).at(-1);
 				if (last?.id !== live.segmentId) return;
-				const options = { isPendingOnly: true, isLongOnly: this.#canPassShort() };
-				if (this.#loader.findHole(startTs, options) && !this.#canGiveUp()) {
+				const isWaitingLong = this.#loader.findHole(startTs, { isPendingOnly: true, isLongOnly: true });
+				const isWaitingShort = this.#loader.findHole(startTs, { isPendingOnly: true, isShortOnly: true });
+				if ((isWaitingLong && !this.#canGiveUp()) || (isWaitingShort && !this.#canPassShort())) {
 					await this.#settleHistory(); // later holes may be filled
 					return;
 				}
@@ -234,9 +240,11 @@ export class Feed {
 		);
 	}
 
-	/** A short hole holds ranking back only for a few attempts: it is still tried after that. */
+	/** A short hole holds ranking back only for a few attempts, each new one too: it is still tried after that. */
 	#canPassShort(): boolean {
-		return this.isConnected && this.#failures >= SHORT_HOLE_FAILURES;
+		return (
+			this.isConnected && this.#failures >= SHORT_HOLE_FAILURES && this.#newHoleFailures >= SHORT_HOLE_FAILURES
+		);
 	}
 
 	/**
@@ -257,7 +265,7 @@ export class Feed {
 			// Live series wait for ranks again, and the next steps rank them from what is stored.
 			live.ranker = undefined;
 			this.#isReady = false;
-			this.#loadError = this.#report('Cannot read stored ranks', error);
+			this.#rankError = this.#report('Cannot read stored ranks', error);
 		}
 	}
 
@@ -271,6 +279,7 @@ export class Feed {
 			const step = ranking.next();
 			if (step.done) {
 				live.ranker = step.value;
+				this.#rankError = null;
 				return true;
 			}
 			await setImmediate();
@@ -299,6 +308,7 @@ export class Feed {
 		this.#retryAt = 0;
 		this.#failingSince = undefined;
 		this.#failingHole = null;
+		this.#newHoleFailures = 0;
 	}
 
 	/** An attempt that the connection did not last through is not counted, and is tried again soon. */
@@ -310,6 +320,7 @@ export class Feed {
 		if (!isCounted) return;
 		this.#failingSince ??= Date.now();
 		this.#failures++;
+		this.#newHoleFailures++;
 	}
 
 	#prune(now: number) {

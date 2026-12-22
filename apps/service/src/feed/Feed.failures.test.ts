@@ -432,6 +432,33 @@ it('counts an attempt once even when settling fails after loading', async () => 
 	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
 });
 
+for (const by of ['an interruption', 'a failed save']) {
+	it(`gives a short hole after ${by} its own attempts while an older one is waited for`, async () => {
+		const storage = openStorage(':memory:');
+		const [a, b, d, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
+		const c = afterShortPause(all, b);
+		const e = d + 3; // the trades from d to e are lost
+		expect(all[c]!.ts - all[b - 1]!.ts + all[e]!.ts - all[d - 1]!.ts).toBeLessThanOrEqual(300_000);
+		const { feed, asked } = withShortHoles(storage, c, e);
+		push(feed, a, b);
+		push(feed, c, d);
+		await waitAttempts(storage, feed, asked, 2);
+		if (by === 'an interruption') push(feed, e, end);
+		else {
+			for (let i = d; i < e; i++) feed.push(all[i]!, true);
+			vi.spyOn(storage, 'save').mockImplementationOnce(() => {
+				throw new Error('database is locked');
+			});
+			feed.flush();
+			for (let i = e; i < end; i++) feed.push(all[i]!, true);
+		}
+		await waitAttempts(storage, feed, () => asked(e), 3);
+		expect(asked().length).toBeGreaterThanOrEqual(5); // the older hole had 3 long before
+		expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+		expect(storage.segments.list(0)).toHaveLength(3);
+	});
+}
+
 it('counts only attempts that the connection lasted through, and keeps the count over a reconnection', async () => {
 	const storage = openStorage(':memory:');
 	const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
