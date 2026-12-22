@@ -77,8 +77,11 @@ export class HistoryLoader {
 		return findHole(this.#storage.segments.list(id), { startTs, rankedTs, ...options });
 	}
 
-	/** Tries every hole once. A hole that cannot be filled does not stop the others. Returns those that failed. */
-	async fillHoles(startTs: number): Promise<HoleFailure[]> {
+	/**
+	 * Tries every hole once. A hole that cannot be filled does not stop the others. Returns those that failed.
+	 * `isWaitedFor` tells the holes that series wait for: after one of them fails, later holes are stored unranked.
+	 */
+	async fillHoles(startTs: number, isWaitedFor: (hole: FoundHole) => boolean): Promise<HoleFailure[]> {
 		const failures: HoleFailure[] = [];
 		const failed = new Set<Segment['firstId']>();
 		let isWaiting = false;
@@ -88,12 +91,12 @@ export class HistoryLoader {
 				const progress = { hasSaved: false };
 				try {
 					// Ranks after a hole that is still to be filled would be wrong, and would make it permanent.
-					// Series after a late one are ranked already.
+					// Series after a late one are ranked already, unless it was cut and still holds ranking.
 					await this.#fill(hole, hole.left?.toTs ?? startTs, !isWaiting, progress);
 				} catch (error) {
 					this.#signal.throwIfAborted();
 					failed.add(hole.right.firstId);
-					isWaiting ||= !hole.isLate;
+					isWaiting ||= isWaitedFor(hole);
 					const isSaving = error instanceof SaveError;
 					const isCounted = !isSaving && !progress.hasSaved;
 					failures.push({

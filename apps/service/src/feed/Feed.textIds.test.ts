@@ -2,7 +2,7 @@ import { setImmediate } from 'node:timers/promises';
 import { DAY, MINUTE, SECOND, type Trade } from '@tapelog/core';
 import { HoleCursor, RecentIds, recentTrades, type Exchange, type Hole } from '@tapelog/exchanges';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openStorage, type Storage } from '../storage/index.ts';
+import { openStorage, type RankEntry, type Storage } from '../storage/index.ts';
 import { dumpStored, settledSeries } from '../testing/compare.ts';
 import { market } from '../testing/market.ts';
 import { storeAll } from '../testing/storeAll.ts';
@@ -241,17 +241,23 @@ describe('a cut that is not a short hole together with an earlier one', () => {
 	})!;
 	const c = all.findIndex((t) => t.ts > all[b - 1]!.ts + 299_000);
 	const missed = all.findIndex((t, i) => i > c + 100 && t.ts - all[i - 1]!.ts > 1000);
-	const [cut, end] = [missed + 5, missed + 600];
+	const [cut, end] = [missed + 30, missed + 600];
 	/** Live trades between the cut and the fill: about 2 min. */
-	const filled = missed + 60;
+	const filled = missed + 90;
 	/** The latest trades reach back to the cut, but not to the pause. */
 	const venue: Venue = {
 		...bybitLike,
 		latest: (n) => all.slice(0, n).filter((t) => t.ts > Math.min(all[n - 1]!.ts - 75 * SECOND, all[c + 50]!.ts)),
 	};
 
-	/** Records to the fill of the cut, whose first attempts fail. */
-	async function cutAndFill(failures: number) {
+	/** Trades lost by a reconnection after the cut. */
+	const [lostFrom, lostTo] = [filled, filled + 60];
+
+	/**
+	 * Records to the fill of the cut, whose first attempts fail. `hasGap`: a reconnection after the cut loses trades
+	 * that the latest trades still have. `offline`: turns during which the connection is down.
+	 */
+	async function cutAndFill(failures: number, { hasGap = false, offline = 0 } = {}) {
 		const { state, storage, starts, start, connect } = setup(venue);
 		const recording = start();
 		const { feed, recent } = recording;
@@ -275,13 +281,33 @@ describe('a cut that is not a short hole together with an earlier one', () => {
 		// The connection loses a trade, and the next one starts with a list that has it.
 		const isCut = (hole: Hole) => hole.after?.id === all[missed - 1]!.id;
 		let failed = 0;
-		state.fails = (hole) => isCut(hole) && failed++ < failures;
+		/** Rank entries of the series of the lost trades just before the cut is filled. */
+		let lostEntries: RankEntry[] = [];
+		state.fails = (hole) => {
+			if (!isCut(hole)) return false;
+			if (failed === failures) lostEntries = storage.ranks.range(0, all[lostFrom]!.ts, all[lostTo]!.ts);
+			return failed++ < failures;
+		};
 		for (let i = missed + 1; i < cut; i++) recent.push(all[i]!);
 		connect(recording, cut, filled);
 		expect(storage.segments.list(0).slice(-2)).toMatchObject([
 			{ lastId: all[missed - 1]!.id },
 			{ firstId: all[missed + 1]!.id },
 		]);
+		let next = filled;
+		if (hasGap) {
+			recent.reconnect();
+			for (next = lostTo; next < lostTo + 10; next++) recent.push(all[next]!);
+			state.end = next;
+			feed.flush();
+		}
+		if (offline) {
+			feed.isConnected = false;
+			for (let i = 0; i < offline; i++) await turn();
+			// Failures without a connection say nothing about the hole: series still wait for it.
+			expect(storage.ranks.firstUnrankedTs(0)).not.toBeNull();
+			feed.isConnected = true;
+		}
 		// It is late at once, as series after it are ranked, and still loaded.
 		await vi.waitFor(async () => {
 			await turn();
@@ -289,7 +315,7 @@ describe('a cut that is not a short hole together with an earlier one', () => {
 			expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
 		}, 20_000);
 		expect(state.holes.filter(({ hole }) => isCut(hole))).toHaveLength(failures + 1);
-		for (let i = filled; i < end; i++) {
+		for (let i = next; i < end; i++) {
 			recent.push(all[i]!);
 			if (i % 50 === 0) feed.flush();
 		}
@@ -302,9 +328,9 @@ describe('a cut that is not a short hole together with an earlier one', () => {
 		const restarted = storeAll([...all.slice(0, b), ...all.slice(c, end)]);
 		const stored = (source: Storage) => source.bars.range(0, all[c]!.ts, endTs + 1);
 		expect(stored(storage)).toEqual(stored(restarted));
-		const joins = [starts[0]!, all[c]!, all[missed]!, all[cut]!];
+		const joins = [starts[0]!, all[c]!, all[missed]!, all[cut]!, ...(hasGap ? [all[lostFrom]!, all[lostTo]!] : [])];
 		const series = (source: Storage) => settledSeries(source, joins, endTs);
-		return { storage, restarted, series };
+		return { storage, restarted, series, lostEntries };
 	}
 
 	it('holds ranking while its first attempts fail, so that series after it get labels', async () => {
@@ -313,10 +339,24 @@ describe('a cut that is not a short hole together with an earlier one', () => {
 		expect(series(storage)).toEqual(series(restarted));
 	});
 
+	it('holds back the ranks of a later hole that is filled while it fails', async () => {
+		const { storage, restarted, series, lostEntries } = await cutAndFill(2, { hasGap: true });
+		// They were stored unranked, as series after the cut wait for it, and ranked only once it was filled.
+		expect(lostEntries.length).toBeGreaterThan(0);
+		expect(lostEntries.filter(({ sizeClass }) => sizeClass !== null)).toEqual([]);
+		expect(series(storage)).toEqual(series(restarted));
+	});
+
+	it('holds ranking while its attempts fail without a connection, as they are not counted', async () => {
+		const { storage, restarted, series } = await cutAndFill(6, { offline: 5 });
+		expect(series(storage)).toEqual(series(restarted));
+	});
+
 	it('is filled after ranking went on across it: series meanwhile stay without ranks, later ones get them', async () => {
 		const { storage, restarted, series } = await cutAndFill(3);
-		const [meanwhileTs, laterTs] = [all[cut]!.ts, all[filled]!.ts + 2 * SECOND];
-		const meanwhile = storage.series.since(0, meanwhileTs).filter((row) => row.knownTs < laterTs);
+		const [meanwhileTs, laterTs] = [all[cut]!.ts + 2 * SECOND, all[filled]!.ts + 2 * SECOND];
+		// Known before the fill: a series still open then is ranked when it ends.
+		const meanwhile = storage.series.since(0, meanwhileTs).filter((row) => row.knownTs < all[filled]!.ts);
 		expect(meanwhile.length).toBeGreaterThan(0);
 		expect(meanwhile.every((row) => row.sizeRank === null && row.label === null)).toBe(true);
 		const isLater = (row: string) => JSON.parse(row).knownTs > laterTs;

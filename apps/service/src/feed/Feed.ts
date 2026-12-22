@@ -242,7 +242,7 @@ export class Feed {
 		let hasFailed = false;
 		let failures: HoleFailure[] = [];
 		try {
-			failures = await this.#loader.fillHoles(startTs);
+			failures = await this.#loader.fillHoles(startTs, (hole) => this.#isWaitedFor(hole));
 			if (this.#closing.signal.aborted) return;
 			step = 'Cannot rank history';
 			this.#count(startTs, failures, wasConnected && this.isConnected && changes === this.#connectionChanges);
