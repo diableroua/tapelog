@@ -11,7 +11,6 @@ Everything that differs between exchanges: addresses, limits, formats, units of 
 - Addresses, limits and REST depth: `binance/endpoints.ts` (by market type), `okx/OkxExchange.ts` (also archive days) with paging in `okx/rest.ts` and archives in `okx/archive.ts`, `bybit/rest.ts`, `hyperliquid/info.ts`
 - Which tickers are offered: `binance/tickers.ts`, `okx/tickers.ts`, `bybit/tickers.ts`, `hyperliquid/tickers.ts` (also the tick rule)
 - Formats: `binance/rest.ts` (also used for the stream), `binance/archive/`, `okx/trades.ts` (all three OKX sources), `bybit/trades.ts`, `bybit/archive.ts`
-- Bybit decisions pending a comparison with the archive: `ARCHIVE_TIME` in `bybit/archive.ts`, `BLOCK_TRADES` in `bybit/trades.ts`
 
 ## Rules
 

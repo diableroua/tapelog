@@ -33,11 +33,9 @@ it('reverses REST into the order of the stream, within a millisecond too', () =>
 	expect(restTrades(rest)[0]).toMatchObject({ id: '1313c0b3-4b3f-586b-b9e4-98d3264ee06d', side: -1 });
 });
 
-it('keeps block trades as ordinary ones by default, and can drop them', () => {
-	const live = stream[0]!.data.map((trade, i) => ({ ...trade, BT: i === 0 }));
-	const listed = rest.slice(0, 3).map((trade, i) => ({ ...trade, isBlockTrade: i === 0 }));
-	expect(streamTrades(live)).toHaveLength(2);
+it('keeps block trades as ordinary ones, as the archive does', () => {
+	const live = stream[0]!.data.map((trade) => ({ ...trade, BT: true }));
+	const listed = rest.slice(0, 3).map((trade) => ({ ...trade, isBlockTrade: true }));
+	expect(streamTrades(live).map((trade) => trade.id)).toEqual(live.map((trade) => trade.i));
 	expect(restTrades(listed)).toHaveLength(3);
-	expect(streamTrades(live, 'dropped').map((trade) => trade.id)).toEqual([live[1]!.i]);
-	expect(restTrades(listed, 'dropped').map((trade) => trade.id)).toEqual([listed[2]!.execId, listed[1]!.execId]);
 });

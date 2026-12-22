@@ -7,9 +7,9 @@ async function* chunksOf(text: string, length: number) {
 	for (let at = 0; at < text.length; at += length) yield text.slice(at, at + length);
 }
 
-const parse = async (chunks: AsyncIterable<string>, rounding?: 'truncate' | 'round') => {
+const parse = async (chunks: AsyncIterable<string>) => {
 	const trades = [];
-	for await (const batch of parseArchive(chunks, rounding)) trades.push(...batch);
+	for await (const batch of parseArchive(chunks)) trades.push(...batch);
 	return trades;
 };
 
@@ -47,21 +47,21 @@ it('pads timestamps whose trailing zeros are stripped', async () => {
 });
 
 it('computes ms from the digits and refuses other forms', () => {
-	expect(archiveMs('1797724801.0129', 'truncate')).toBe(1797724801012);
-	expect(archiveMs('1797724800.0123', 'round')).toBe(1797724800012);
+	expect(archiveMs('1797724801.0129')).toBe(1797724801012);
+	expect(archiveMs('1797811199.9999')).toBe(1797811199999);
 	expect(() => archiveMs('1797724801.01234')).toThrow('Bybit archive time');
 	expect(() => archiveMs('1.79e9')).toThrow('Bybit archive time');
 });
 
-it('truncates by default and can round instead, keeping every trade in the day of its file', () => {
-	expect(archiveMs('1797724801.0124')).toBe(1797724801012);
-	expect(archiveMs('1797724801.0125', 'truncate')).toBe(1797724801012);
-	expect(archiveMs('1797724801.0124', 'round')).toBe(1797724801012);
-	expect(archiveMs('1797724801.0125', 'round')).toBe(1797724801013);
-	// 2026-12-20 ends at 1797811200 s. Rounded up, the last trade would fall on the next day's first ms.
-	expect(archiveMs('1797811199.9996', 'truncate')).toBe(1797811199999);
-	expect(archiveMs('1797811199.9996', 'round')).toBe(1797811199999);
-	expect(archiveMs('1797811199.9994', 'round')).toBe(1797811199999);
-	expect(archiveMs('1797811199.9985', 'round')).toBe(1797811199999);
-	expect(archiveMs('1797811199.9984', 'round')).toBe(1797811199998);
+it('drops the 4th decimal, which gives the time of the same trade in the stream', async () => {
+	// Rows of the archive of 2026-12-21 and the T the stream gave the same trades: rounding would add 1 ms to both.
+	const rows = [
+		'1797844346.7827,BTCUSDT,Buy,0.016,45394.80,ZeroPlusTick,ea0f1bf6-b4f0-55c2-b46a-4b07f3b247c2,7.263168e+10,0.016,726.3168000000001,0',
+		'1797844346.7859,BTCUSDT,Buy,0.004,45394.80,ZeroPlusTick,1c9d0c98-a6c1-52db-9c2e-65081f460820,1.815792e+10,0.004,181.57920000000001,0',
+	];
+	const trades = await parse(chunksOf(rows.join('\n'), 1000));
+	expect(trades.map(({ id, ts }) => [id, ts])).toEqual([
+		['ea0f1bf6-b4f0-55c2-b46a-4b07f3b247c2', 1797844346782],
+		['1c9d0c98-a6c1-52db-9c2e-65081f460820', 1797844346785],
+	]);
 });
