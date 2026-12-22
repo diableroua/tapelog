@@ -1,6 +1,6 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { Layout } from '@tapelog/contracts';
 import { expect, it } from 'vitest';
 import { LayoutFile } from './LayoutFile.ts';
@@ -16,6 +16,9 @@ it('accepts only layouts of the known shape', () => {
 	expect(parseLayout(layout)).toEqual(layout);
 	expect(parseLayout({ version: 1, root: null, closed: [] })).toEqual({ version: 1, root: null, closed: [] });
 	const split = (children: unknown[], sizes: unknown[] = children.map(() => 1)) => ({ dir: 'row', children, sizes });
+	/** `splits` nested splits, each with a window of its own: splits + 1 windows. */
+	const chain = (splits: number): unknown =>
+		Array.from({ length: splits }, (_, i) => i).reduce<unknown>((node, i) => split([`w${i}`, node]), 'last');
 	const bad = [
 		null,
 		'a',
@@ -26,15 +29,18 @@ it('accepts only layouts of the known shape', () => {
 		{ ...layout, root: 'x'.repeat(65) },
 		{ ...layout, root: { ...split(['a', 'b']), dir: 'diagonal' } },
 		{ ...layout, root: split([]) },
+		{ ...layout, root: split(['a']) },
 		{ ...layout, root: split(['a', 'b'], [1]) },
 		{ ...layout, root: split(['a', 'b'], [1, 0]) },
 		{ ...layout, root: split(['a', 'b'], [1, null]) },
 		{ ...layout, root: split(['a', 'a']) },
 		{ ...layout, root: split(['a', 5]) },
 		{ ...layout, root: split(Array.from({ length: 65 }, (_, i) => `w${i}`)) },
-		{ ...layout, root: Array.from({ length: 9 }).reduce<unknown>((node) => split([node, 'b']), 'a') },
+		{ ...layout, root: chain(64) },
 	];
 	for (const value of bad) expect(parseLayout(value)).toBeNull();
+	// The deepest tree of 64 windows: every split holds one window and the next split.
+	expect(parseLayout({ ...layout, root: chain(63) })).toEqual({ ...layout, root: chain(63) });
 });
 
 it('keeps the layout in a file and reads a missing or broken one as none', () => {
@@ -44,6 +50,10 @@ it('keeps the layout in a file and reads a missing or broken one as none', () =>
 	file.write(layout);
 	expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(layout);
 	expect(new LayoutFile(path).read()).toEqual(layout);
+	const changed = { ...layout, closed: [] };
+	file.write(changed);
+	expect(file.read()).toEqual(changed);
+	expect(readdirSync(dirname(path))).toEqual(['layout.json']);
 	writeFileSync(path, '{"version":1,');
 	expect(file.read()).toBeNull();
 	writeFileSync(path, JSON.stringify({ ...layout, version: 0 }));

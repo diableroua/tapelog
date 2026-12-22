@@ -212,3 +212,23 @@ it('keeps the layout of the windows', async () => {
 	expect((await put(JSON.stringify(saved), { origin: 'http://evil.com' })).code).toBe(403);
 	expect(layout.write).toHaveBeenCalledTimes(1);
 });
+
+it('says nothing about a layout whose sender went away', async () => {
+	layout.write.mockClear();
+	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+	const req = request({
+		host: '127.0.0.1',
+		port: PORT,
+		method: 'PUT',
+		path: '/api/layout',
+		headers: { ...own, 'content-length': '1000' },
+	});
+	req.on('error', () => {});
+	req.write('{"version":1,');
+	await new Promise((resolve) => setTimeout(resolve, 50));
+	req.destroy();
+	await new Promise((resolve) => setTimeout(resolve, 50));
+	expect(log).not.toHaveBeenCalled();
+	expect(layout.write).not.toHaveBeenCalled();
+	log.mockRestore();
+});

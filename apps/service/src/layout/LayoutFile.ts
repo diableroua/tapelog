@@ -27,7 +27,7 @@ export class LayoutFile {
 
 	/** Whole or not at all: a crash while writing leaves the old file. */
 	write(layout: Layout) {
-		const temp = `${this.#path}.tmp`;
+		const temp = `${this.#path}.${process.pid}.tmp`;
 		writeFileSync(temp, JSON.stringify(layout));
 		renameSync(temp, this.#path);
 	}

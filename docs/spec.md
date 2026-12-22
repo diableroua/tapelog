@@ -73,7 +73,7 @@ One coin of one market type. A column per exchange that offers the type. The scr
   - **Tape:** one window per column, titled with the exchange, ticker and connection, with the minimum size of the column. It belongs to the exchange, not the ticker, so it keeps its place when the coin changes. A hidden column's tape window goes away; a column without a place in the layout gets one beside the other tapes, in column order.
   - **Status:** price, connection, loading and gaps of every market shown. **Level detail** opens when a level is clicked, even if it was closed. The U and D keys add marks while the marks window is open.
   - The level under the pointer is highlighted in the levels and in every tape.
-- The layout (window tree, split ratios, closed windows) is configuration kept by the service in `layout.json` beside the database, saved half a second after a change. A missing, broken or unknown layout gives the default. Filters stay in the browser.
+- The layout (window tree, split ratios, closed windows) is configuration kept by the service beside the database, in a file named after it (`data/tapelog.layout.json`), saved half a second after a change. A missing, broken or unknown layout gives the default. Filters stay in the browser.
 
 ## Architecture
 

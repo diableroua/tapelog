@@ -9,10 +9,18 @@ import { sendFile } from './sendFile.ts';
 /** The only body is a layout: a few KB. */
 const MAX_BODY = 32_768;
 
+/** The client went away while sending its request: nobody waits for an answer. */
+class Aborted extends Error {}
+
 /** The JSON body of a request. Reads it whole even when it is refused, so that the refusal reaches the client. */
 async function readBody(req: IncomingMessage): Promise<unknown> {
+	req.setEncoding('utf8');
 	let text = '';
-	for await (const chunk of req) if (text.length <= MAX_BODY) text += chunk;
+	try {
+		for await (const chunk of req) if (text.length <= MAX_BODY) text += chunk;
+	} catch {
+		throw new Aborted();
+	}
 	if (text.length > MAX_BODY) throw new BadRequest('Request too large');
 	try {
 		return JSON.parse(text);
@@ -46,7 +54,7 @@ export function startServer({ webRoot, port, origins = [], ...services }: Option
 			const body = req.method === 'PUT' ? await readBody(req) : undefined;
 			reply(200, await handle(params, abandoned.signal, body));
 		} catch (error) {
-			if (abandoned.signal.aborted && error === abandoned.signal.reason) return; // nobody waits for it
+			if (error instanceof Aborted || (abandoned.signal.aborted && error === abandoned.signal.reason)) return; // nobody waits for it
 			if (error instanceof BadRequest) return reply(400, { error: error.message });
 			console.error(error);
 			reply(500, { error: 'Internal error' });
