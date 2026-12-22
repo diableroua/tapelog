@@ -18,8 +18,15 @@ export class RecentIds {
 	#onTrade: StreamHandlers['onTrade'];
 	#onMissed: StreamHandlers['onMissed'];
 	#last: TradePoint | undefined;
-	/** Times of the passed trades no older than KEEP_MS before the last one, by id, oldest first. */
+	/**
+	 * Times of the passed trades by id, in the order passed, which is also time order: those no older than KEEP_MS
+	 * before the last one, and the newest older one, so that every trade in that time has the one before it.
+	 */
 	#times = new Map<Trade['id'], number>();
+	/** Times of the trades reported missing no older than KEEP_MS, by id: they are loaded, never passed. */
+	#reported = new Map<Trade['id'], number>();
+	/** The trade after the last reported run, so that a run is reported once. */
+	#reportedBefore: Trade['id'] | undefined;
 	/** Time of the first trade after a possible loss: unknown older trades belong to the hole it starts. */
 	#sinceTs = -Infinity;
 	/** Nothing was missed since the last trade on this connection. */
@@ -44,12 +51,19 @@ export class RecentIds {
 		this.#isConnected = false;
 	}
 
-	/** Passes the trade on unless it was already seen or is older than the last one. */
+	/**
+	 * Passes the trade on unless it was already seen or is older than the last one. An older one that came on this
+	 * connection is reported missing when no passed trade shares its millisecond: then the passed trades around it in
+	 * time are those around it in the stream.
+	 */
 	push(trade: Trade) {
-		if (this.#times.has(trade.id)) return;
+		if (this.#times.has(trade.id) || this.#reported.has(trade.id)) return;
 		if (this.#last && trade.ts < this.#last.ts) {
 			// A new connection may resend trades from before the hole that its first trade starts.
-			if (this.#isConnected) this.#lose(trade, 'came after a later trade');
+			if (!this.#isConnected) return;
+			const around = trade.ts > this.#sinceTs ? this.#around(trade.ts) : undefined;
+			if (!around) return this.#lose(trade, 'came after a later trade');
+			this.#reportRun(around[0], around[1], [trade]);
 			return;
 		}
 		this.#pass(trade);
@@ -79,9 +93,12 @@ export class RecentIds {
 		for (const trade of trades) if (!last || trade.ts > last.ts) this.push(trade);
 	}
 
-	/** True for a trade before the last one that should have been passed on and was not. */
+	/**
+	 * True for a trade before the last one that should have been passed on and was not. A trade in the millisecond of
+	 * the first trade after a loss is not counted even when it came after that trade: the list cannot show which.
+	 */
 	#isMissed({ id, ts }: TradePoint): boolean {
-		return !this.#times.has(id) && ts > this.#sinceTs && ts >= this.#last!.ts - KEEP_MS;
+		return !this.#times.has(id) && !this.#reported.has(id) && ts > this.#sinceTs && ts >= this.#last!.ts - KEEP_MS;
 	}
 
 	/**
@@ -89,31 +106,46 @@ export class RecentIds {
 	 * around it: the list keeps the order of the stream, so nothing else came between them.
 	 */
 	#reportMissed(trades: Trade[]) {
-		let isMissing = false;
-		for (const { id, ts } of trades) {
-			if (!this.#times.has(id)) {
-				isMissing ||= this.#isMissed({ id, ts });
+		let run: Trade[] = [];
+		for (const trade of trades) {
+			if (!this.#times.has(trade.id)) {
+				if (this.#isMissed(trade)) run.push(trade);
 				continue;
 			}
-			if (!isMissing) continue;
-			isMissing = false;
-			const after = this.#previous(id);
-			const what = `Trades before ${id} of ${isoTime(ts)} were never received`;
-			if (!after) {
-				console.error(`${what}, and the trade before them is forgotten: not stored`);
-				continue;
-			}
-			console.error(`${what}: reported as a hole after ${after.id} of ${isoTime(after.ts)}`);
-			this.#onMissed(after, { id, ts });
+			if (!run.length) continue;
+			const after = this.#previous(trade.id);
+			if (after) this.#reportRun(after, trade, run);
+			else console.error(`Trades before ${trade.id} of ${isoTime(trade.ts)} were never received: not stored`);
+			run = [];
 		}
 	}
 
-	/** The trade passed just before the one with this id, if still remembered. */
+	#reportRun(after: TradePoint, before: TradePoint, run: Trade[]) {
+		for (const { id, ts } of run) this.#reported.set(id, ts);
+		if (before.id === this.#reportedBefore) return;
+		this.#reportedBefore = before.id;
+		const what = `${run.length} trades from ${isoTime(run[0]!.ts)} were never received in time`;
+		console.error(`${what}: reported as missing between ${after.id} and ${before.id}`);
+		this.#onMissed({ id: after.id, ts: after.ts }, { id: before.id, ts: before.ts });
+	}
+
+	/** The trade passed just before the one with this id. */
 	#previous(id: Trade['id']): TradePoint | undefined {
 		let previous: TradePoint | undefined;
 		for (const [oldId, ts] of this.#times) {
 			if (oldId === id) return previous;
 			previous = { id: oldId, ts };
+		}
+		return undefined;
+	}
+
+	/** The passed trades just before and after ts, when none was at ts. */
+	#around(ts: number): [TradePoint, TradePoint] | undefined {
+		let previous: TradePoint | undefined;
+		for (const [id, oldTs] of this.#times) {
+			if (oldTs === ts) return undefined;
+			if (oldTs > ts) return previous && [previous, { id, ts: oldTs }];
+			previous = { id, ts: oldTs };
 		}
 		return undefined;
 	}
@@ -136,9 +168,13 @@ export class RecentIds {
 	#remember({ id, ts }: TradePoint) {
 		this.#last = { id, ts };
 		this.#times.set(id, ts);
+		const fromTs = ts - KEEP_MS;
+		let older: Trade['id'] | undefined;
 		for (const [oldId, oldTs] of this.#times) {
-			if (oldTs >= ts - KEEP_MS) break;
-			this.#times.delete(oldId);
+			if (oldTs >= fromTs) break;
+			if (older !== undefined) this.#times.delete(older);
+			older = oldId;
 		}
+		for (const [oldId, oldTs] of this.#reported) if (oldTs < fromTs) this.#reported.delete(oldId);
 	}
 }

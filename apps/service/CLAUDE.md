@@ -23,7 +23,7 @@ Takes trades, stores results in SQLite, answers the interface. Path of a trade: 
 
 ## Not visible from the code
 
-- A segment means "every trade in this time is processed". Its trades are never added again: volumes would double. When the connector reports trades missed inside it, `Feed.cut` splits it, so they load as a hole. After a restart the first trade continues the last segment when it is next to it (`Feed.after`); series open at the restart end there.
+- A segment means "every trade in this time is processed". Its trades are never added again: volumes would double. When the connector reports trades missed inside it, `Feed.cut` splits it, so they load as a hole; a cut that is not a short hole restarts live ranking as a reconnection does. After a restart the first trade continues the last segment when it is next to it (`Feed.after`); series open at the restart end there.
 - `fromTs` of a segment can be earlier than its first trade, when it is known that nothing was traded before.
 - A ticker's id and base step never change: stored levels are counted in them.
 - In `feed/Feed.ts` nothing may wait between the last step of ranking and the switch to the new ranker: live series in between would stay without ranks.

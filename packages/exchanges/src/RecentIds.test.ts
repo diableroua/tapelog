@@ -68,9 +68,22 @@ describe('push', () => {
 		]);
 	});
 
-	it('reports an unknown older trade on the same connection and marks the next trade', () => {
-		const { passed, recent } = setup();
-		for (const t of trades(['a', 10], ['b', 20], ['late', 15], ['c', 30], ['d', 40])) recent.push(t);
+	it('reports an unknown older trade on the same connection by the passed trades around it in time', () => {
+		const { passed, missed, recent } = setup();
+		for (const t of trades(['a', 10], ['b', 20], ['c', 20], ['late', 15], ['d', 30], ['late', 15])) recent.push(t);
+		expect(missed).toEqual([['a', 'b']]);
+		expect(passed).toEqual([
+			['a', false],
+			['b', true],
+			['c', true],
+			['d', true],
+		]);
+	});
+
+	it('marks the next trade after an older trade in the millisecond of a passed one, whose place is unknown', () => {
+		const { passed, missed, recent } = setup();
+		for (const t of trades(['a', 10], ['b', 20], ['late', 10], ['c', 30], ['d', 40])) recent.push(t);
+		expect(missed).toEqual([]);
 		expect(passed).toEqual([
 			['a', false],
 			['b', true],
@@ -81,10 +94,12 @@ describe('push', () => {
 		expect(String(log.mock.calls[0]![0])).toContain('late');
 	});
 
-	it('forgets ids two minutes behind the last trade', () => {
+	it('forgets ids two minutes behind the last trade but the newest of them', () => {
 		const { passed, recent } = setup();
 		const keep = 2 * MINUTE;
-		for (const t of trades(['a', 0], ['b', keep], ['a', keep], ['c', keep + 1], ['a', keep + 1])) recent.push(t);
+		for (const t of trades(['a', 0], ['b', 1], ['a', keep], ['c', keep + 2], ['b', keep + 2], ['a', keep + 2])) {
+			recent.push(t);
+		}
 		expect(passed.map(([id]) => id)).toEqual(['a', 'b', 'c', 'a']);
 	});
 });
@@ -179,13 +194,31 @@ describe('snapshot', () => {
 		expect(missed).toEqual([['b', 'c']]);
 	});
 
-	it('only logs missed trades when the trade before them is forgotten', () => {
+	it('keeps the trade before missed ones on a thin market, even when it is older than two minutes', () => {
 		const { missed, recent } = setup();
 		const keep = 2 * MINUTE;
 		for (const t of trades(['a', 0], ['b', keep + 1])) recent.push(t);
 		recent.snapshot(trades(['m', 2], ['b', keep + 1]));
-		expect(missed).toEqual([]);
-		expect(String(log.mock.calls[0]![0])).toContain('forgotten');
+		expect(missed).toEqual([['a', 'b']]);
+	});
+
+	it('reports missed trades once, and drops them when they come later', () => {
+		const { passed, missed, recent } = setup();
+		for (const t of trades(['a', 1], ['b', 3], ['c', 5])) recent.push(t);
+		const list = trades(['a', 1], ['m', 2], ['b', 3], ['n', 5], ['c', 5]);
+		recent.snapshot(list);
+		recent.push(trade('n', 5)); // in the millisecond of the last trade
+		// The next connection starts with the same list, and the stream brings the missed trades late.
+		recent.snapshot([...list, trade('d', 6)]);
+		for (const t of trades(['m', 2], ['n', 5], ['e', 7])) recent.push(t);
+		expect(missed).toEqual([
+			['a', 'b'],
+			['b', 'c'],
+		]);
+		expect(passed.slice(3)).toEqual([
+			['d', true],
+			['e', true],
+		]);
 	});
 
 	it('reports missed trades after the stored trade of a restart', () => {

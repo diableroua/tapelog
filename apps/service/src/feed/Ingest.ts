@@ -43,7 +43,7 @@ export class Ingest {
 		return this.#segmentId;
 	}
 
-	/** The segment that the trades to come continue: the later part when the segment was cut. */
+	/** The segment that the trades to come continue: the later part when it was cut. Call only after commit(). */
 	set segmentId(segmentId: number | undefined) {
 		this.#segmentId = segmentId;
 	}

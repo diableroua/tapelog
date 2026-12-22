@@ -156,23 +156,29 @@ it('gives the same data as one pass when lists of the latest trades cover every 
 	expect(actual).toEqual(reference);
 });
 
-it('fills a trade that the stream never brought late, after the series behind it are ranked', async () => {
-	const { storage, starts, start, connect } = setup(bybitLike);
+it('fills a trade that the stream never brought late, after the series behind it are ranked, once', async () => {
+	const { state, storage, starts, start, connect } = setup(bybitLike);
 	const [a, b, missed] = [8 * DAY + 5 * SECOND, 8 * DAY + 45 * SECOND, 8.05 * DAY].map(at) as [
 		number,
 		number,
 		number,
 	];
-	const [c, end] = [missed + 5, missed + 15];
+	const [c, filled, end] = [missed + 5, missed + 15, missed + 18];
 	const recording = start();
 	connect(recording, a, b);
 	await ready(storage, recording.feed);
 	// The connection loses the first trade of a burst, and the latest trades the next one starts with have it.
 	connect(recording, b, missed);
 	for (let i = missed + 1; i < c; i++) recording.recent.push(all[i]!);
-	connect(recording, c, end);
+	connect(recording, c, filled);
 	expect(storage.segments.list(0)).toHaveLength(2);
 	await ready(storage, recording.feed);
+	// The next connection starts with a list that still has the trade: it is not loaded again.
+	const asked = state.holes.length;
+	connect(recording, filled, end);
+	expect(storage.segments.list(0)).toHaveLength(1);
+	await ready(storage, recording.feed);
+	expect(state.holes).toHaveLength(asked);
 
 	const endTs = all[end - 1]!.ts;
 	const onePass = storeAll(all.slice(0, end));
@@ -182,6 +188,71 @@ it('fills a trade that the stream never brought late, after the series behind it
 	expect(reference!.length).toBeGreaterThan(100);
 	expect(actual).toEqual(reference);
 	recording.feed.close();
+});
+
+it('starts ranking over after a cut that is not a short hole together with an earlier one', async () => {
+	const { storage, start, connect } = setup(bybitLike);
+	const a = at(8 * DAY + 5 * SECOND);
+	// A pause of just under 5 min after b - 1, so that any cut after it makes the holes too long together.
+	const ends = Array.from({ length: 40 }, (_, i) => at(8 * DAY + 45 * SECOND) + i);
+	const b = ends.find((end) => {
+		const pauseTs = all[end - 1]!.ts + 299_000;
+		return all.find((t) => t.ts > pauseTs)!.ts <= pauseTs + 1000;
+	})!;
+	const c = all.findIndex((t) => t.ts > all[b - 1]!.ts + 299_000);
+	const missed = all.findIndex((t, i) => i > c + 100 && t.ts - all[i - 1]!.ts > 1000);
+	const recording = start();
+	const { feed, recent } = recording;
+	connect(recording, a, b);
+	await ready(storage, feed);
+	// A connection without a list of the latest trades: the short hole fails 3 times, then ranking goes across it.
+	recent.reconnect();
+	for (let i = c; i < missed; i++) recent.push(all[i]!);
+	const ranked = (fromTs: number) => storage.series.since(0, fromTs).filter((row) => row.sizeRank !== null);
+	await vi.waitFor(async () => {
+		nowMs += 31_000;
+		for (let i = 0; i < 20; i++) {
+			feed.flush();
+			await setImmediate();
+		}
+		expect(ranked(all[c]!.ts).length).toBeGreaterThan(0);
+	}, 20_000);
+	// The connection loses a trade, and the next one starts with a list that has it.
+	for (let i = missed + 1; i < missed + 5; i++) recent.push(all[i]!);
+	connect(recording, missed + 5, missed + 300);
+	expect(storage.segments.list(0).slice(-2)).toMatchObject([
+		{ lastId: all[missed - 1]!.id },
+		{ firstId: all[missed + 1]!.id },
+	]);
+	for (let i = 0; i < 20; i++) {
+		feed.flush();
+		await setImmediate();
+	}
+	// Series after the cut wait for a new warm-up instead of being ranked across the long hole.
+	const after = storage.series.since(0, all[missed + 5]!.ts);
+	expect(after.length).toBeGreaterThan(0);
+	expect(ranked(all[missed + 5]!.ts)).toEqual([]);
+	feed.close();
+});
+
+it('cuts nothing unless both trades lie inside the live segment', () => {
+	const { storage, start, connect } = setup(bybitLike);
+	const [a, b, c] = [8.1 * DAY, 8.11 * DAY, 8.12 * DAY].map(at) as [number, number, number];
+	const recording = start();
+	connect(recording, a, a + 20);
+	// Too late for the latest trades to reach back: a new segment.
+	connect(recording, b, c);
+	const segments = storage.segments.list(0);
+	expect(segments).toHaveLength(2);
+	const { feed } = recording;
+	feed.cut(all[a + 5]!, all[a + 7]!); // in an earlier segment
+	feed.cut(all[c - 1]!, all[c - 1]!); // after the end
+	const first = all.findIndex((t) => t.id === segments[1]!.firstId);
+	feed.cut(all[first - 1]!, all[first]!); // before the start, across the hole
+	expect(storage.segments.list(0)).toEqual(segments);
+	feed.cut(all[b + 5]!, all[b + 7]!);
+	expect(storage.segments.list(0)).toHaveLength(3);
+	feed.close();
 });
 
 describe.each([

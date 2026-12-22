@@ -5,7 +5,7 @@ import type { Exchange, TradePoint } from '@tapelog/exchanges';
 import type { Segment, Storage } from '../storage/index.ts';
 import { HistoryLoader, type HoleFailure } from './HistoryLoader.ts';
 import { Ingest } from './Ingest.ts';
-import { SHORT_RETRY_MS, type FoundHole } from './findHole.ts';
+import { SHORT_RETRY_MS, isShortHole, type FoundHole } from './findHole.ts';
 import { RANK_WINDOW_MS, hasFullWindow, rankerAt } from './MarketRanker.ts';
 import { rankPending } from './rankPending.ts';
 import { SETTLE_LOOKBACK_MS, settle } from './settle.ts';
@@ -73,6 +73,8 @@ export class Feed {
 	#saveError: string | null = null;
 	#loadError: string | null = null;
 	#rankError: string | null = null;
+	/** Missing trades that could not be marked stay inside stored data: shown until a restart. */
+	#cutError: string | null = null;
 
 	constructor({ storage, market, exchange }: Options) {
 		this.market = market;
@@ -106,20 +108,38 @@ export class Feed {
 	}
 
 	/**
-	 * Trades between two passed ones turned out to be missing: the stored segment is cut between them, so that they
-	 * are loaded as a hole. Nothing is cut when the two are not in the last segment: a hole is between them already.
+	 * Trades between two passed ones turned out to be missing: the live segment is cut between them, so that they are
+	 * loaded as a hole. When the two are not both inside it, as after a failed save, nothing is cut: if a hole lies
+	 * between them it is loaded anyway, otherwise the missing trades stay unmarked, which is logged.
+	 * A cut that is not a short hole restarts the live series as a reconnection does, so that the ranker that went
+	 * across it is dropped and ranking after the hole starts over.
 	 */
 	cut(after: TradePoint, before: TradePoint) {
 		const live = this.#live;
-		const isCut = this.#save(() => {
-			live.commit();
+		if (!this.#save(() => live.commit())) return;
+		let segments: Segment[];
+		try {
 			const segment = this.#storage.segments.list(this.market.id).at(-1);
-			if (!segment || !holds(segment, after, before)) return false;
-			const laterId = this.#storage.segments.split(this.market.id, segment, after, before);
-			if (live.segmentId === segment.id) live.segmentId = laterId;
-			return true;
+			if (!segment || segment.id !== live.segmentId || !holds(segment, after, before)) {
+				console.error(
+					this.market.symbol,
+					`Missing trades before ${before.id} are not in the live data: not cut`,
+				);
+				return;
+			}
+			live.segmentId = this.#storage.segments.split(this.market.id, segment, after, before);
+			segments = this.#storage.segments.list(this.market.id);
+		} catch (error) {
+			this.#cutError = this.#report(`Cannot mark missing trades before ${before.id}`, error);
+			return;
+		}
+		this.#attempts.delete(before.id);
+		if (!live.ranker || isShortHole(segments, segments.length - 1)) return this.#newHole();
+		const stored = this.#save(() => {
+			live.commit(true);
+			return this.#storage.segments.list(this.market.id).at(-1);
 		});
-		if (isCut) this.#newHole();
+		if (stored) this.#live = this.#startLive(stored);
 	}
 
 	/** Saves live data and returns new and changed series. */
@@ -164,7 +184,7 @@ export class Feed {
 			price: this.#last?.price ?? null,
 			loadingTs:
 				this.#loader.loadingTs ?? (this.#isRanking || this.#isSettling ? (this.#last?.ts ?? null) : null),
-			error: this.#saveError ?? this.#loadError ?? this.#rankError,
+			error: this.#saveError ?? this.#cutError ?? this.#loadError ?? this.#rankError,
 			loaded: this.#storage.segments.list(this.market.id).map(({ fromTs, toTs }) => ({ fromTs, toTs })),
 		};
 	}
@@ -332,11 +352,13 @@ export class Feed {
 		}
 	}
 
-	/** Returns false when the stream was interrupted or saving failed meanwhile: the next flush starts over. */
+	/** Returns false when the stream was interrupted, a hole was cut or saving failed meanwhile: the next flush starts over. */
 	async #startRanking(live: Ingest): Promise<boolean> {
 		const ranking = rankPending(this.#storage, this.market.id);
+		// A cut adds a hole that series may have to wait for.
+		const holesMade = this.#holesMade;
 		for (;;) {
-			if (live !== this.#live || this.#closing.signal.aborted) return false;
+			if (live !== this.#live || holesMade !== this.#holesMade || this.#closing.signal.aborted) return false;
 			// No pause from here to the switch: a live series in between would stay without ranks.
 			if (!this.#save(() => live.commit())) return false;
 			const step = ranking.next();
