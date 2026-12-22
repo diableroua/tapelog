@@ -29,7 +29,6 @@ const restTrade = (id: string, ts: number): RawRestTrade => ({
 	side: 'Sell',
 	size: '0.002',
 	price: '45000.10',
-	isBlockTrade: false,
 });
 
 /** The last trades of 2026-12-20, two of them in its last ms. */
