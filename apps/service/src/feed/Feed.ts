@@ -26,6 +26,8 @@ const GIVE_UP_MS = HOUR;
 const GIVE_UP_FAILURES = 5;
 /** Failed attempts after which ranking goes on across a short hole: at 0, 30 and 90 s, so about 1.5 min. */
 const SHORT_HOLE_FAILURES = 3;
+/** Errors logged in full, remembered up to this many: one repeated later is logged as one line. */
+const LOGGED_KEEP = 100;
 /** How long a cut is remembered by trade time: connectors report trades missed in the last 2 min. */
 const CUT_KEEP_MS = 2 * MINUTE;
 
@@ -108,6 +110,8 @@ export class Feed {
 	 * second cut would load the hole's trades again and double their volume.
 	 */
 	#cutBefore = new Map<Trade['id'], number>();
+	/** Messages of the errors logged in full, as a known one that an exchange gives at every attempt. */
+	#logged = new Set<string>();
 	/** Stored segments for the status: read again when they change other than by live trades extending the last. */
 	#segments: Segment[] = [];
 
@@ -497,8 +501,16 @@ export class Feed {
 		this.#prunedTs = now;
 	}
 
+	/** Logs an error in full the first time, and as one line when the same one repeats. */
 	#report(what: string, error: unknown): string {
+		const message = `${what}: ${error instanceof Error ? error.message : String(error)}`;
+		if (this.#logged.has(message)) {
+			console.error(this.market.symbol, message);
+			return message;
+		}
+		if (this.#logged.size >= LOGGED_KEEP) this.#logged.clear();
+		this.#logged.add(message);
 		console.error(this.market.symbol, what, error);
-		return `${what}: ${error instanceof Error ? error.message : String(error)}`;
+		return message;
 	}
 }

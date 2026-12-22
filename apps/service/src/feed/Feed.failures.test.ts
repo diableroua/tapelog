@@ -829,3 +829,25 @@ it('fills a new short hole between the batches of a long one that is still loadi
 	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
 	expectAlmostAll(storage, a, end);
 });
+
+it('logs a repeated error of loading as one line after the first full log', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, c, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
+	let asked = 0;
+	const feed = start(storage, async function* (instrument, hole) {
+		if (!hole.after) return yield* exchange.loadHole(instrument, hole);
+		asked++;
+		throw new Error(asked === 3 ? 'socket hang up' : 'keeps no trade history');
+	});
+	const log = vi.mocked(console.error);
+	push(feed, a, b);
+	push(feed, c, end);
+	while (asked < 4) {
+		passHours(0.5);
+		await idle(feed);
+	}
+	const logged = log.mock.calls.filter((args) => String(args.slice(1).join(' ')).includes('Cannot load history'));
+	expect(logged).toHaveLength(4);
+	expect(logged.map((args) => args.at(-1) instanceof Error)).toEqual([true, false, true, false]);
+	expect(logged[1]).toEqual([market.symbol, 'Cannot load history: keeps no trade history']);
+});
