@@ -80,12 +80,11 @@ export class Feed {
 		return this.#isConnected;
 	}
 
-	/** Errors while disconnected say nothing about a hole: counting starts again on every connection. */
+	/** Errors while disconnected say nothing about a hole: an attempt the connection broke in is not counted. */
 	set isConnected(isConnected: boolean) {
 		if (isConnected === this.#isConnected) return;
 		this.#isConnected = isConnected;
 		this.#connectionChanges++;
-		if (isConnected) this.#forgetFailures();
 	}
 
 	/** isNext is false when trades before this one may be missing. */
@@ -148,7 +147,8 @@ export class Feed {
 	/** Trades after a possible loss, or trades that continue the stored segment. */
 	#startLive(stored?: Segment) {
 		this.#isReady = false;
-		this.#forgetFailures(); // a new hole, with its own attempts
+		// A new hole is tried at once. Failures stay counted for the hole that series wait for, unless that changes.
+		this.#retryAt = 0;
 		if (!stored) return new Ingest({ storage: this.#storage, market: this.market });
 		const fromTs = stored.fromTs - (stored.fromTs % SECOND);
 		const priceBefore = this.#storage.bars.lastClose(this.market.id, fromTs, stored.toTs);
@@ -173,6 +173,13 @@ export class Feed {
 		this.#loadError = null;
 		const wasConnected = this.isConnected;
 		const changes = this.#connectionChanges;
+		let hasFailed = false;
+		/** At most one failure per attempt, and only when the connection lasted through it. */
+		const fail = (error: unknown, isShown: boolean) => {
+			const isCounted = !hasFailed && wasConnected && this.isConnected && changes === this.#connectionChanges;
+			hasFailed = true;
+			this.#failLoading(error, isShown, isCounted);
+		};
 		try {
 			const failure = await this.#loader
 				.fillHoles(startTs)
@@ -184,9 +191,8 @@ export class Feed {
 				this.#failingSince = undefined;
 				this.#failingHole = waitingFor;
 			}
-			const isCounted = wasConnected && this.isConnected && changes === this.#connectionChanges;
 			// A short hole that is tried again is not an error: it shows as a gap.
-			if (failure) this.#failLoading(failure.error, !failure.isQuiet, isCounted);
+			if (failure) fail(failure.error, !failure.isQuiet);
 			const live = this.#live;
 			if (!live.ranker) {
 				// After an interruption the hole is not known until something after it is saved. The next flush does that.
@@ -207,7 +213,7 @@ export class Feed {
 			this.#isReady = true;
 			this.#forgetFailures();
 		} catch (error) {
-			this.#failLoading(error);
+			fail(error, true);
 		} finally {
 			this.#isFilling = false;
 			this.#isRanking = false;
@@ -242,10 +248,17 @@ export class Feed {
 		const live = this.#live;
 		// No pause from the save to the switch: a live series in between would be missing from the new ranker.
 		if (!live.ranker || !this.#save(() => live.commit())) return;
-		const { id } = this.market;
-		const segments = this.#storage.segments.list(id);
-		const ts = (this.#storage.ranks.lastRankedTs(id) ?? 0) + 1;
-		live.ranker = rankerAt(this.#storage, id, segments, segments.length - 1, ts);
+		try {
+			const { id } = this.market;
+			const segments = this.#storage.segments.list(id);
+			const ts = (this.#storage.ranks.lastRankedTs(id) ?? 0) + 1;
+			live.ranker = rankerAt(this.#storage, id, segments, segments.length - 1, ts);
+		} catch (error) {
+			// Live series wait for ranks again, and the next steps rank them from what is stored.
+			live.ranker = undefined;
+			this.#isReady = false;
+			this.#loadError = this.#report('Cannot read stored ranks', error);
+		}
 	}
 
 	/** Returns false when the stream was interrupted or saving failed meanwhile: the next flush starts over. */

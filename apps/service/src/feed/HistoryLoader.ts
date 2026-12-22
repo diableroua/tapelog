@@ -10,10 +10,10 @@ type Options = {
 	market: Market;
 	exchange: Exchange;
 	signal: AbortSignal;
-	/** Called at once after trades of a hole were stored, even when its loading failed later. */
+	/** Called at once after trades of a hole were stored, even when its loading failed later. Must not throw. */
 	onWritten: () => void;
 };
-/** `isQuiet`: only short holes failed, and only because the exchange gave nothing. */
+/** `isQuiet`: only short holes failed, each with an error of the exchange. A failure to store is never quiet. */
 export type LoadFailure = { error: unknown; isQuiet: boolean };
 
 /** Stored data could not be saved: unlike a short hole the exchange cannot fill, this is an error. */

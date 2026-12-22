@@ -388,7 +388,51 @@ it('fills a short hole that failed once before ranking goes past it', async () =
 	expectAlmostAll(storage, a, end);
 });
 
-it('counts only attempts that the connection lasted through, and counts again after it comes back', async () => {
+it('gives up a long hole even when reconnections and new holes come between the attempts', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, c, d] = [8.2, 8.5, 8.6, 9.7].map(at) as [number, number, number, number];
+	const { feed, asked } = withShortHoles(storage, c); // this one is long
+	push(feed, a, b);
+	push(feed, c, d);
+	await idle(feed);
+	for (let i = 1; i <= 8 && storage.ranks.firstUnrankedTs(0) !== null; i++) {
+		feed.isConnected = false;
+		feed.isConnected = true;
+		const next = at(9.7 + i * 0.01);
+		push(feed, next, next + 100); // a new hole, filled at once
+		passHours(0.3);
+		await idle(feed);
+	}
+	expect(asked().length).toBeGreaterThanOrEqual(5);
+	expect(asked().at(-1)! - asked()[0]!).toBeGreaterThanOrEqual(3600_000);
+	expect(storage.segments.list(0)).toHaveLength(2);
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+	expect(feed.status().error).toBeNull();
+});
+
+it('counts an attempt once even when settling fails after loading', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, c, d] = [8.2, 8.5, 8.6, 9.7].map(at) as [number, number, number, number];
+	const { feed, asked } = withShortHoles(storage, c); // this one is long
+	vi.spyOn(storage.series, 'firstUnsettledTs').mockImplementation(() => {
+		throw new Error('database is locked');
+	});
+	push(feed, a, b);
+	push(feed, c, d);
+	await idle(feed);
+	for (let i = 0; i < 3; i++) {
+		passHours(0.6); // more than an hour in all
+		await idle(feed);
+	}
+	expect(asked()).toHaveLength(4);
+	expect(storage.ranks.firstUnrankedTs(0)).not.toBeNull(); // 4 failures, not 8
+	passHours(0.6);
+	await idle(feed);
+	expect(asked()).toHaveLength(5);
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+});
+
+it('counts only attempts that the connection lasted through, and keeps the count over a reconnection', async () => {
 	const storage = openStorage(':memory:');
 	const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
 	const c = afterShortPause(all, b);
@@ -406,7 +450,7 @@ it('counts only attempts that the connection lasted through, and counts again af
 		feed.isConnected = false;
 		feed.isConnected = true;
 	};
-	await attempt(); // a connection that broke during attempts, which then start at once
+	await attempt(); // the connection broke during this one
 	state.onAsk = () => {};
 	await attempt();
 	await attempt();
@@ -414,9 +458,8 @@ it('counts only attempts that the connection lasted through, and counts again af
 	expect(storage.ranks.firstUnrankedTs(0)).not.toBeNull();
 	feed.isConnected = false;
 	feed.isConnected = true;
-	const counted = asked().length;
-	await waitAttempts(storage, feed, asked, counted + 3);
-	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+	await waitAttempts(storage, feed, asked, 8);
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull(); // the third counted one
 });
 
 it('gives a hole after a failed save its own attempts, without the delay of an old hole', async () => {
