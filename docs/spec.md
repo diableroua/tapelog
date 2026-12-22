@@ -1,6 +1,6 @@
 # Tapelog specification
 
-**Current stage: 3, more exchanges.** Built and waiting for its acceptance run, see Stages. Stage 1 is done, see `docs/hypotheses.md`.
+**Current stage: 3, more exchanges.** Built and waiting for its acceptance run, see Stages. Stage 4 is built. Stage 1 is done, see `docs/hypotheses.md`.
 
 ## Goal
 
@@ -56,7 +56,7 @@ Level history is descriptive: on two months of data it did not predict the next 
 
 ## Screen
 
-One coin of one market type. A column per exchange that offers the type: levels on top, tape below. A summary column on the left. Price scale, scrolling and highlighting are shared.
+One coin of one market type. A column per exchange that offers the type. The screen is made of windows (see Windows): the level table, a tape per column, filters, status, level detail and marks.
 
 - **Market:** type (spot, USD-M, COIN-M), then a coin listed or recorded on any exchange of that type. Each column shows the coin's ticker on its exchange; where an exchange records several (BTCUSDT and BTCUSDC), the user picks one. Columns can be hidden. Only tickers quoted in dollars or dollar stablecoins are offered. A coin is its priced unit, so `1000PEPE` and `PEPE` are different coins.
 - **Recording:** a column whose exchange does not record the coin offers its most traded ticker; choosing it starts its recording, which goes on in the background until the user stops it. Stored data stays, and a ticker added again loads only what was missed.
@@ -68,7 +68,12 @@ One coin of one market type. A column per exchange that offers the type: levels 
 - **Summary:** volume of the aligned columns by reference level, and how many of them confirm it (see Levels). The reference is the first column with levels. A column that is not aligned (no common seconds, or an offset over 2% of the price) stays at its own prices, says so in its header, and stays out of the summary. When an aligned column is incomplete (gaps over 5 min in total in the period), every summary volume is shown as "≥" and the summary names the incomplete exchanges. Confirmation is shown as "n/m": m counts the aligned columns that are not incomplete. Period and step are shared; visits and reactions are counted on each market's own prices; the range around the current price is taken on the reference price and aligned levels.
 - **Marks:** the U and D keys record that the user expects a move up or down, for the first ticker shown. The terminal shows the move after 5, 15 and 60 min, entering 1 s later, and the mean after fees. This measures whether the user's own reading has an edge.
 - Data gaps and the state of every connection are visible. The status line and the levels find gaps by the same rule (see Summary), every gap counted, however short.
-- The layout is stored as configuration.
+- **Windows** tile the screen without overlapping. A window is dragged by its title bar onto another and dropped at that window's edge, which splits its place, or in its middle, which swaps the two; a preview shows where it lands. Splitters between windows resize them. A window closes with its × and opens again from the Windows menu, which also resets the layout to the default: filters on top, levels over a row of tapes, status, level detail and marks on the right.
+  - **Levels:** one window with the summary on the left and a column per exchange, each with its header (ticker, recording, offset). Rows are aligned by price and scroll together.
+  - **Tape:** one window per column, titled with the exchange, ticker and connection, with the minimum size of the column. It belongs to the exchange, not the ticker, so it keeps its place when the coin changes. A hidden column's tape window goes away; a column without a place in the layout gets one beside the other tapes, in column order.
+  - **Status:** price, connection, loading and gaps of every market shown. **Level detail** opens when a level is clicked, even if it was closed. The U and D keys add marks while the marks window is open.
+  - The level under the pointer is highlighted in the levels and in every tape.
+- The layout (window tree, split ratios, closed windows) is configuration kept by the service in `layout.json` beside the database, saved half a second after a change. A missing, broken or unknown layout gives the default. Filters stay in the browser.
 
 ## Architecture
 
@@ -113,7 +118,8 @@ feed uses packages/core for every calculation
    Done when: a full day has no unexplained gaps; the same stream gives identical results in a batch and trade by trade. Checked in the stage 3 run, which includes Binance.
 3. **More exchanges (current: built, waiting for the acceptance run).** Connectors for OKX, Bybit and Hyperliquid; one coin across exchanges with aligned level columns and a summary; short holes and cuts.
    Done when: a 1 h run, then a 24 h run, recording one coin on all four exchanges: every gap is explained, minute volumes match the exchange's 1-minute candles, memory use does not keep growing, and the same stream gives identical results in a batch and trade by trade.
-4. **Convenience (not started).** Draggable windows.
+4. **Convenience (built).** Tiled windows, see Screen.
+   Done when: on a terminal recording two exchanges, dragging to an edge (left, bottom) and to the middle, a drop preview, resizing, closing, reopening, reset, hiding and showing a column and reloading all keep the layout as expected; the layout file survives a restart, and a broken one gives the default. Checked in headless Chrome driven over its debugging protocol, with the service on its own database.
 5. **Trading (not started).** Needs its own specification before any code.
 
 ### Groundwork for trading

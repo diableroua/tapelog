@@ -1,11 +1,13 @@
-/* Header, levels and tape of a column share its track. Levels are a subgrid of all tracks. */
+/* Header and levels of a column share its track. Levels are a subgrid of all tracks. */
 .board {
+	flex: 1;
 	display: grid;
 	grid-template-columns: 220px repeat(var(--columns), minmax(0, 1fr));
-	grid-template-rows: auto minmax(0, 3fr) minmax(0, 2fr);
-	gap: 6px;
+	grid-template-rows: auto minmax(0, 1fr);
+	gap: 4px;
 	min-width: 0;
 	min-height: 0;
+	padding: 4px;
 }
 .head {
 	display: flex;

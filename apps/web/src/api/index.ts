@@ -1,5 +1,7 @@
 export {
+	LAYOUT_VERSION,
 	MARKET_TYPES,
+	type Layout,
 	type Interval,
 	type LevelColumn,
 	type LevelRow,

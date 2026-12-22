@@ -1,1 +1,1 @@
-export { Board, type Column } from './Board';
+export { LevelsBoard, type Column } from './LevelsBoard';

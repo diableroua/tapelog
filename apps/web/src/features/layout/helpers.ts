@@ -1,0 +1,75 @@
+import type { Layout } from '../../api';
+import { insertWindow, keepWindows, leavesOf, normalize, type Edge, type TileNode } from '../../components';
+import { SIDE, TAPE, WINDOWS } from './constants';
+
+export const tapeWindow = (exchange: string) => `${TAPE}${exchange}`;
+export const isTape = (id: string) => id.startsWith(TAPE);
+const isKnown = (id: string) => isTape(id) || (WINDOWS as readonly string[]).includes(id);
+
+/** Filters on top; levels over a row of tapes; status, level detail and marks on the right. */
+export function defaultLayout(tapes: string[]): TileNode | null {
+	return normalize({
+		dir: 'column',
+		children: [
+			'filters',
+			{
+				dir: 'row',
+				children: [
+					{ dir: 'column', children: ['levels', { dir: 'row', children: tapes, sizes: [] }], sizes: [6, 4] },
+					{ dir: 'column', children: SIDE, sizes: [2, 4, 4] },
+				],
+				sizes: [78, 22],
+			},
+		],
+		sizes: [7, 93],
+	});
+}
+
+/** A saved layout made valid, without windows this interface does not know; null when there is none. */
+export function repairLayout(saved: Layout | null): Pick<Layout, 'root' | 'closed'> | null {
+	if (!saved) return null;
+	const root = keepWindows(normalize(saved.root), isKnown);
+	const open = new Set(leavesOf(root));
+	const closed = [...new Set(saved.closed)].filter((id) => isKnown(id) && !open.has(id));
+	return { root, closed };
+}
+
+/** Where a window without a place goes: beside its neighbours in the default layout, else at an edge of all. */
+function placeOf(id: string, root: TileNode | null, present: string[]): [string | null, Edge, number] {
+	const shown = leavesOf(root);
+	const neighbours = (group: string[]) => {
+		const index = group.indexOf(id);
+		const before = group.slice(0, index).findLast((other) => shown.includes(other));
+		const after = group.slice(index + 1).find((other) => shown.includes(other));
+		return { before, after };
+	};
+	if (isTape(id)) {
+		const { before, after } = neighbours(present.filter(isTape));
+		if (before) return [before, 'right', 0.5];
+		if (after) return [after, 'left', 0.5];
+		return shown.includes('levels') ? ['levels', 'bottom', 0.4] : [null, 'bottom', 0.4];
+	}
+	if (SIDE.includes(id)) {
+		const { before, after } = neighbours(SIDE);
+		if (before) return [before, 'bottom', 0.5];
+		if (after) return [after, 'top', 0.5];
+		return [null, 'right', 0.22];
+	}
+	if (id === 'filters') return [null, 'top', 0.07];
+	const tape = shown.find(isTape);
+	return tape ? [tape, 'top', 0.6] : [null, 'left', 0.7];
+}
+
+/**
+ * The windows to show: only those of `present`, in the order of the screen, each where the layout puts it.
+ * A present window that is neither placed nor closed gets a default place.
+ */
+export function arrange(root: TileNode | null, closed: string[], present: string[]): TileNode | null {
+	let shown = keepWindows(root, (id) => present.includes(id));
+	for (const id of present) {
+		if (closed.includes(id) || leavesOf(shown).includes(id)) continue;
+		const [target, edge, share] = placeOf(id, shown, present);
+		shown = insertWindow(shown, id, target, edge, share);
+	}
+	return shown;
+}

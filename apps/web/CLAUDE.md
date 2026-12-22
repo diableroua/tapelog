@@ -4,7 +4,8 @@ Shows service data and calculates nothing about the market itself. Preact, CSS m
 
 ## Where to look
 
-- Screen layout and what features share: `app/Terminal/Terminal.tsx`; the columns (header, levels, tape): `app/Board/Board.tsx`; a column's header (ticker, offset, minimum size, status): `app/ColumnHead/ColumnHead.tsx`
+- Windows and what features share (highlighted level, levels view): `app/Terminal/Terminal.tsx`; the levels window: `app/LevelsBoard/LevelsBoard.tsx`, a column's header (ticker, offset) `app/ColumnHead/ColumnHead.tsx`; a tape window's title (connection, minimum size): `app/TapeHead/TapeHead.tsx`
+- Tiled windows, dragging, splitters, tree operations: `components/Tiling/`, rules in `components/Tiling/helpers.ts`. Which windows exist, the default layout, where a new window goes, saving: `features/layout/`
 - Market type, coin, ticker per exchange, tickers cache: `features/markets/`
 - Filters, the saved view (coin, hidden and chosen columns), steps: `features/filters/`, rules in `features/filters/helpers.ts`
 - Levels of all columns on the reference scale, summary, details: `features/levels/`, start with `LevelsGrid`
@@ -30,7 +31,8 @@ Shows service data and calculates nothing about the market itself. Preact, CSS m
 - Text fields use `DraftInput`: a plain controlled input loses unfinished text when something redraws it.
 - Long tables redraw often: rows use `memo`, so pass them unchanged objects and stable callbacks. The levels grid keeps unchanged rows between polls (`reuseRows`) and reads the price only as level numbers, so a price tick does not redraw it.
 - `usePolling` aborts the old request on a new key and asks nothing while the tab is hidden. Levels of long periods are polled less often, and a period that has ended only once (`refreshMs`).
-- The levels grid is a CSS subgrid of the board, so its columns line up with the headers and tapes. Its scrollbar is not subtracted from the last track: those cells keep room for it.
+- The levels grid is a CSS subgrid of the levels window, so its columns line up with the headers. Its scrollbar is not subtracted from the last track: those cells keep room for it.
+- The layout is a file of the service (`GET`/`PUT /api/layout`); filters stay in `localStorage`. Tape windows are keyed by exchange. A window moved to another split is mounted again, so it loads again. A splitter changes only styles while dragged and saves on release.
 - Saved filters can come from an older version or name a ticker that is no longer recorded.
 
 ## After a change
