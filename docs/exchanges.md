@@ -1,6 +1,6 @@
 # Exchanges
 
-Perpetuals settled in USDT (Hyperliquid: USDC), for Binance also spot and COIN-M. "Verified" means a live API response on 2026-12-20.
+Futures settled in USDT (Binance USD-M: also USDC; Hyperliquid: USDC), for Binance also spot and COIN-M. OKX, Bybit and Hyperliquid offer only their USDT (USDC) perpetuals, shown as USD-M. "Verified" means a live API response on the date given, 2026-12-20 where none is.
 Public data needs no keys.
 
 ## Trade streams (verified)
@@ -20,14 +20,14 @@ OKX: port 443 verified on 2026-12-21. The public `trades` channel merges fills; 
 
 | Exchange | REST | Daily archive, BTC |
 |---|---|---|
-| Binance spot | `/api/v3/aggTrades`: 1000 records, weight 4 of 6000 per minute, any age | `data.binance.vision`, 21 MB |
+| Binance spot | `/api/v3/aggTrades`: 1000 records, weight 4 of 6000 per minute, about 2 years back | `data.binance.vision`, 21 MB |
 | Binance USD-M | `/fapi/v1/aggTrades`: 1000 records, weight 20 of 2400 per minute, last 2 days only | `data.binance.vision`, 32 MB |
 | Binance COIN-M | `/dapi/v1/aggTrades`: same as USD-M | `data.binance.vision`, 1.5 MB |
 | OKX | `/api/v5/market/history-trades`: 100 records, 20 requests per 2 s, about 88 days back | `www.okx.com/cdn/okex/traderecords`, 22-35 MB |
 | Bybit | `/v5/market/recent-trade`: last 1000 (19-60 s for BTC) | `public.bybit.com/trading`, 91 MB |
 | Hyperliquid | `recentTrades`: last 10 | none: history exists only in our own recording |
 
-Yesterday's archive was available on three exchanges at 08:36 UTC. For Bybit and Hyperliquid, the current day exists only in our own recording.
+On 2026-12-20, yesterday's archive was available on Binance, OKX and Bybit at 08:36 UTC; OKX and Bybit publication times are below. Bybit REST reaches back only seconds and Hyperliquid has no history, so on Bybit the current day, and on Hyperliquid every day, exists only in our own recording.
 
 Archive paths:
 
@@ -43,7 +43,8 @@ Archive paths:
 - **Binance spot:** archives have no header, time is in microseconds (REST and stream: milliseconds), and there is one more field at the end.
 - **Binance COIN-M:** sizes are in contracts: $100 for BTC, $10 for the others (`contractSize` in `exchangeInfo`). The next quarter's contracts have no archives, so they are not offered.
 - **Binance futures:** the first trade of a ticker has id 1. A missing archive alone does not prove that nothing was traded.
-- **Binance, quiet tickers:** minutes can pass without a trade, so the connection is checked by a second stream that sends every second (`btcusdt@markPrice@1s`, spot: `btcusdt@miniTicker`).
+- **Binance spot:** `aggTrades?fromId=0` returned BTCUSDT trades of 2024-12-22, so REST reaches back about 2 years (2026-12-22).
+- **Binance, quiet tickers:** minutes can pass without a trade, so the connection is checked by a second stream that sends every second, the same for every ticker: `btcusdt@markPrice@1s` on USD-M, `btcusd_perp@markPrice@1s` on COIN-M, `btcusdt@miniTicker` on spot.
 - **OKX** (verified 2026-12-21):
   - `sz` is in contracts of `ctVal` coins of `ctValCcy` (BTC 0.01, ETH 0.1) in the stream, REST and archive. `side` is the taker side (per the docs). `source = 1` (enhanced liquidity orders, 0.5% of BTC rows) are ordinary trades in all three sources.
   - Trade ids of an instrument start at 1 and are consecutive in the stream, REST and archive. A new socket continues the same ids.
@@ -58,7 +59,7 @@ Archive paths:
   - REST `recent-trade?category=linear&symbol=BTCUSDT&limit=1000`: newest first, `execId` equals the stream's `i`, `time` its `T`; reversed, trades of one ms are in the stream's order. The oldest ms can be cut (12 of 80 fills). `seq` repeats, so it cannot show gaps. Every new connection starts with this list: a restart of 2.4 s was bridged without a hole.
   - Archive `public.bybit.com/trading/BTCUSDT/BTCUSDT2026-12-20.csv.gz`: a UTC day, 91 MB, 2.63M rows, oldest first, published around 01:10 UTC the next day, 404 before. Header `timestamp,symbol,side,size,price,tickDirection,trdMatchID,grossValue,homeNotional,foreignNotional,RPI`; `trdMatchID` is the stream's `i`. The time is seconds with up to 4 decimals and trailing zeros stripped (`1797724801.01`). Parsed as a stream it takes 5.5 s and 104 MB of memory. Loaded from archives, 7 whole days matched the daily candles' `turnover` exactly, and so did 12 recorded minutes.
   - Compared with the archive of 2026-12-21 (2026-12-22): 1,528,853 trades recorded live over 10 h (09:12-11:05 and 13:01-21:12 UTC, no reconnection) were all in the archive and the archive had none more in those windows: same ids, prices, sizes, sides and order within a ms, so per-minute volumes are equal. The archive time with the 4th decimal dropped equals the stream's `T` for every trade (the 4th decimal is spread evenly over 0-9, so rounding would have moved half of them). No block or RPI trade was seen live, and all 3.09M archive rows have RPI 0. The archive has no block-trade column, so block trades (`BT`, REST `isBlockTrade`) are kept as ordinary trades: history could not drop them.
-  - Known limit: a hole of the current UTC day can be filled only from its archive, published about 01:10 UTC the next day. A short hole is tried for 24 h after it, so one between 00:00 and about 01:10 UTC becomes permanent before its archive appears.
+  - Known limit: a hole of the current UTC day that the latest trades do not reach can be filled only from its archive, published about 01:10 UTC the next day. A hole is tried only until 24 h after it are stored, so one between 00:00 and about 01:10 UTC becomes permanent before its archive appears.
 - **Hyperliquid** (verified 2026-12-21):
   - `side` is the aggressor side: `B` bought, `A` sold. Over 10 min, `B` trades were at or above the best ask 96.4% of the time and `A` at or below the best bid 93.5% (a 5-min run: 99.5% and 98.3%), compared with the last `bbo` before the trade.
   - Trades `{channel:"trades", data:[{coin, side, px, sz, time, hash, tid, users}]}`; `sz` in coins, `time` in ms. Times are ascending within a message and across messages; one message holds 1 to 469 fills.
@@ -70,4 +71,4 @@ Archive paths:
   - `metaAndAssetCtxs` lists every perpetual, all settled in USDC (235, 57 of them `isDelisted`), with `markPx` and the 24 h volume in dollars `dayNtlVlm`.
   - There is no fixed tick: a price has up to 5 significant figures and at most `6 - szDecimals` decimals, and whole prices are always allowed (per the docs; order books of 24 coins matched).
   - `kPEPE`-style names are priced per 1000 coins: `base` is `1000PEPE`, as on Binance and Bybit.
-  - At most 10 WebSocket connections per IP (per the docs), and every recorded ticker uses one.
+  - At most 10 WebSocket connections per IP (per the docs), and every recorded ticker uses one. The terminal does not check this limit, and a second running copy uses the same connections.
