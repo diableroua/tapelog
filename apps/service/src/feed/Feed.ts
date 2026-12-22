@@ -1,5 +1,5 @@
 import { setImmediate } from 'node:timers/promises';
-import type { Market, SeriesRow, Status } from '@tapelog/contracts';
+import type { Interval, Market, SeriesRow, Status } from '@tapelog/contracts';
 import { DAY, DEFAULTS, HOUR, MINUTE, SECOND, dayStart, type Trade } from '@tapelog/core';
 import type { Exchange, TradePoint } from '@tapelog/exchanges';
 import { gapsOf, type Segment, type Storage } from '../storage/index.ts';
@@ -31,10 +31,10 @@ const CUT_KEEP_MS = 2 * MINUTE;
 
 type Options = { storage: Storage; market: Market; exchange: Exchange };
 
-/** Gaps of the last 8 days, which hold everything the interface can show: see Status.gaps. */
-export function statusGaps(segments: Segment[], isLive: boolean) {
+/** All gaps up to now, see Status.gaps: time before the first stored trade is missing too. */
+export function statusGaps(segments: Segment[], offline: Interval[]) {
 	const now = Date.now();
-	return gapsOf(segments, now - HISTORY_DAYS * DAY, now, isLive);
+	return gapsOf(segments, 0, now, offline, now);
 }
 
 /** A short or late hole that failed with an error of the exchange shows as a gap. A failure to store never does. */
@@ -59,6 +59,13 @@ export class Feed {
 	/** The last stored trade. A first trade that is next to it continues its segment. */
 	readonly after: TradePoint | undefined;
 	#isConnected = false;
+	/**
+	 * Spans without a connection since the last stored trade, by the clock: after it, only these are known to be
+	 * missing, and a quiet market is not. The first starts at the last stored trade, as nothing was recording before.
+	 */
+	#offline: Interval[] = [];
+	/** Start of the span without a connection going on now. */
+	#offlineSince: number | undefined;
 	/** Changes of the connection, so that an attempt to load knows whether it broke meanwhile. */
 	#connectionChanges = 0;
 	#storage: Storage;
@@ -103,9 +110,12 @@ export class Feed {
 		this.market = market;
 		this.#storage = storage;
 		const onWritten = () => this.#afterWrite();
-		this.#loader = new HistoryLoader({ storage, market, exchange, signal: this.#closing.signal, onWritten });
+		const onSegments = () => this.#readSegments();
+		const signal = this.#closing.signal;
+		this.#loader = new HistoryLoader({ storage, market, exchange, signal, onWritten, onSegments });
 		const stored = storage.segments.list(market.id).at(-1);
 		this.after = stored && { id: stored.lastId, ts: stored.toTs };
+		this.#offlineSince = stored?.toTs;
 		this.#live = this.#startLive(stored);
 	}
 
@@ -118,6 +128,10 @@ export class Feed {
 		if (isConnected === this.#isConnected) return;
 		this.#isConnected = isConnected;
 		this.#connectionChanges++;
+		const now = Date.now();
+		if (!isConnected) this.#offlineSince = now;
+		else if (this.#offlineSince !== undefined) this.#offline.push({ fromTs: this.#offlineSince, toTs: now });
+		if (isConnected) this.#offlineSince = undefined;
 	}
 
 	/** isNext is false when trades before this one may be missing. */
@@ -217,8 +231,14 @@ export class Feed {
 			loadingTs:
 				this.#loader.loadingTs ?? (this.#isRanking || this.#isSettling ? (this.#last?.ts ?? null) : null),
 			error: this.#saveError ?? this.#loadError ?? this.#rankError ?? this.#cutError,
-			gaps: statusGaps(this.#segments, this.isConnected),
+			gaps: statusGaps(this.#segments, this.offline()),
 		};
+	}
+
+	/** Spans without a connection since the last stored trade, up to now. */
+	offline(): Interval[] {
+		const now = this.#offlineSince === undefined ? [] : [{ fromTs: this.#offlineSince, toTs: Date.now() }];
+		return [...this.#offline, ...now];
 	}
 
 	/** Live trades are saved: they extend the last segment, or start one that has to be read. */
@@ -226,16 +246,23 @@ export class Feed {
 		const last = this.#segments.at(-1);
 		const { segmentId } = this.#live;
 		if (segmentId === undefined || !this.#last) return;
-		if (last?.id === segmentId) Object.assign(last, { lastId: this.#last.id, toTs: this.#last.ts });
-		else this.#readSegments();
+		if (last?.id !== segmentId) return this.#readSegments();
+		if (this.#last.ts > last.toTs) this.#offline = [];
+		Object.assign(last, { lastId: this.#last.id, toTs: this.#last.ts });
 	}
 
+	/**
+	 * Reads the segments again. A later last stored trade drops the spans without a connection before it: from then
+	 * on the holes between segments tell what is missing.
+	 */
 	#readSegments() {
+		const lastTs = this.#segments.at(-1)?.toTs ?? -Infinity;
 		try {
 			this.#segments = this.#storage.segments.list(this.market.id);
 		} catch (error) {
 			this.#report('Cannot read stored segments', error); // the status shows the last list read
 		}
+		if ((this.#segments.at(-1)?.toTs ?? -Infinity) > lastTs) this.#offline = [];
 	}
 
 	/** Trades after a possible loss, or trades that continue the stored segment. */

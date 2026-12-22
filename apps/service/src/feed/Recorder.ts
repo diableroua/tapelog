@@ -1,4 +1,4 @@
-import type { Market, SeriesRow, Status, Ticker, Venue } from '@tapelog/contracts';
+import type { Interval, Market, SeriesRow, Status, Ticker, Venue } from '@tapelog/contracts';
 import { MINUTE, baseStepFor } from '@tapelog/core';
 import type { Exchange, StreamHandlers } from '@tapelog/exchanges';
 import type { Segment, Storage } from '../storage/index.ts';
@@ -67,9 +67,12 @@ export class Recorder {
 		this.#close(id);
 	}
 
-	/** Whether the market is recorded and its stream is connected now. */
-	isLive(id: number): boolean {
-		return this.#recordings.get(id)?.feed.isConnected ?? false;
+	/**
+	 * Spans without a connection since the market's last stored trade, up to now: see gapsOf. A market that is not
+	 * recorded has been offline since then.
+	 */
+	offline(id: number): Interval[] {
+		return this.#recordings.get(id)?.feed.offline() ?? [{ fromTs: 0, toTs: Date.now() }];
 	}
 
 	status(): Status[] {
@@ -81,7 +84,7 @@ export class Recorder {
 			price: null,
 			loadingTs: null,
 			error,
-			gaps: statusGaps(segments, false),
+			gaps: statusGaps(segments, [{ fromTs: 0, toTs: Date.now() }]),
 		}));
 		return [...recorded, ...unconnected];
 	}

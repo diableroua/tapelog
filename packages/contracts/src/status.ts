@@ -11,8 +11,8 @@ export type Status = {
 	loadingTs: number | null;
 	error: string | null;
 	/**
-	 * Parts of the last 8 days without stored data, in time order, by the rule of `LevelColumn.gaps`: while the
-	 * market is connected, time after its last stored trade is not included.
+	 * Every part without stored data up to now, in time order, by the rule of `LevelColumn.gaps`; the first starts at
+	 * 0, before anything was recorded.
 	 */
 	gaps: Interval[];
 };

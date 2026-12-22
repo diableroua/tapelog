@@ -21,7 +21,8 @@ type Recorded = {
 	emit: (event: string, value: unknown) => void;
 	terminate: () => Promise<number>;
 };
-const { started } = vi.hoisted(() => ({ started: [] as Recorded[] }));
+/** `starts`: how many of the next workers fail to start. */
+const { started, failing } = vi.hoisted(() => ({ started: [] as Recorded[], failing: { starts: 0 } }));
 
 vi.mock('node:worker_threads', async (importOriginal) => {
 	const original = await importOriginal<typeof import('node:worker_threads')>();
@@ -30,6 +31,7 @@ vi.mock('node:worker_threads', async (importOriginal) => {
 		maxWaiting = 0;
 		#waiting = 0;
 		constructor(...args: ConstructorParameters<typeof original.Worker>) {
+			if (failing.starts > 0 && failing.starts--) throw new Error('Cannot start a worker');
 			super(...args);
 			started.push(this);
 			this.on('message', () => this.#waiting--);
@@ -97,7 +99,7 @@ it('reads the markets of a view in workers as one process would, also when polle
 	const cache = new BarCache(storage);
 	const columnsFrom = (fromTs: number) =>
 		[market, other].map((m, i) =>
-			levelColumn(storage, cache, m, i ? market.id : undefined, { ...query, fromTs }, false),
+			levelColumn(storage, cache, m, i ? market.id : undefined, { ...query, fromTs }, [], Date.now()),
 		);
 	const level = columnsFrom(0)[0]!.rows.find((row) => row.visits > 1)!.level;
 
@@ -187,7 +189,7 @@ it('sends a worker one job at a time and skips the queries abandoned while they 
 		await reader.view([a, b], query);
 		const abandoned = new AbortController();
 		const kept = reader.view([a], query);
-		const dropped = reader.view([a], { ...query, toTs: 30_000 }, { signal: abandoned.signal, live: new Set([0]) });
+		const dropped = reader.view([a], { ...query, toTs: 30_000 }, { signal: abandoned.signal });
 		const detail = reader.detail(a, query, 5000, abandoned.signal);
 		abandoned.abort();
 		await expect(dropped).rejects.toMatchObject({ name: 'AbortError' });
@@ -201,14 +203,26 @@ it('sends a worker one job at a time and skips the queries abandoned while they 
 	}
 }, 20_000);
 
-it('tells a worker which markets are connected', async () => {
+it('tells a worker when each market was not connected', async () => {
 	const reader = new LevelReader(smallDatabase('live.db'));
 	try {
-		const view = await reader.view([a, b], { ...query, toTs: 400_000 }, { live: new Set([0]) });
+		const offline = new Map([[1, [{ fromTs: 0, toTs: 400_000 }]]]);
+		const view = await reader.view([a, b], { ...query, toTs: 400_000 }, { offline });
 		expect(view.columns.map((column) => [column.gaps, column.isIncomplete])).toEqual([
 			[[], false],
 			[[{ fromTs: 2000, toTs: 400_000 }], true],
 		]);
+	} finally {
+		await reader.close();
+	}
+}, 20_000);
+
+it('fails the jobs of a worker that cannot start, and starts one at its next job', async () => {
+	const reader = new LevelReader(smallDatabase('start.db'));
+	try {
+		failing.starts = 1;
+		await expect(reader.view([a], query)).rejects.toThrow('Cannot start a worker');
+		expect((await reader.view([a], query)).columns.map((column) => column.market)).toEqual([0]);
 	} finally {
 		await reader.close();
 	}

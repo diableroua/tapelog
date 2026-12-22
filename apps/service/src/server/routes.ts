@@ -10,7 +10,7 @@ const MAX_SERIES = 500;
 export type Services = {
 	storage: Pick<Storage, 'series' | 'marks' | 'bars'>;
 	levels: Pick<LevelReader, 'view' | 'detail'>;
-	recorder: Pick<Recorder, 'venues' | 'markets' | 'tickers' | 'add' | 'stop' | 'status' | 'isLive'>;
+	recorder: Pick<Recorder, 'venues' | 'markets' | 'tickers' | 'add' | 'stop' | 'status' | 'offline'>;
 };
 /** `signal` aborts when the client stops waiting for the answer. */
 export type Routes = Record<string, (params: URLSearchParams, signal: AbortSignal) => unknown>;
@@ -42,8 +42,8 @@ export const createRoutes = ({ storage, levels, recorder }: Services): Routes =>
 
 		'GET /api/levels': (params, signal) => {
 			const markets = readMarkets(params, recorder.markets());
-			const live = new Set(markets.filter((market) => recorder.isLive(market.id)).map((market) => market.id));
-			return levels.view(markets, readLevelQuery(params, markets), { live, signal });
+			const offline = new Map(markets.map((market) => [market.id, recorder.offline(market.id)]));
+			return levels.view(markets, readLevelQuery(params, markets), { offline, signal });
 		},
 
 		'GET /api/level': (params, signal) => {

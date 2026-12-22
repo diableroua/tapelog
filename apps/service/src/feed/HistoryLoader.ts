@@ -12,6 +12,8 @@ type Options = {
 	signal: AbortSignal;
 	/** Called at once after trades of a hole were stored, even when its loading failed later. Must not throw. */
 	onWritten: () => void;
+	/** Called after every change of the segment list or of a segment, before onWritten. Must not throw. */
+	onSegments: () => void;
 };
 /** `hasSaved`: some trades of the hole were stored before it failed. `isSaving`: storing them failed. */
 export type HoleFailure = { hole: FoundHole; error: unknown; hasSaved: boolean; isSaving: boolean };
@@ -39,10 +41,12 @@ export class HistoryLoader {
 	#signal: AbortSignal;
 	#loadingTs: number | null = null;
 	#onWritten: () => void;
+	#onSegments: () => void;
 
 	/** After the signal nothing more is saved, and fillHoles throws. */
-	constructor({ storage, market, exchange, signal, onWritten }: Options) {
+	constructor({ storage, market, exchange, signal, onWritten, onSegments }: Options) {
 		this.#onWritten = onWritten;
+		this.#onSegments = onSegments;
 		this.#storage = storage;
 		this.#market = market;
 		this.#exchange = exchange;
@@ -123,6 +127,7 @@ export class HistoryLoader {
 				};
 				writer ??= saving(() => new HoleWriter(options));
 				this.#loadingTs = saving(() => writer!.add(trades));
+				this.#onSegments();
 				await setImmediate(); // let live trades in
 			}
 			this.#signal.throwIfAborted();
@@ -132,9 +137,13 @@ export class HistoryLoader {
 				// The first trade may come long after the start: a quiet or a new ticker.
 				if (!left) this.#storage.segments.startFrom(right.id, fromTs);
 			});
+			this.#onSegments();
 		} catch (error) {
 			// What was received is kept: the next attempt continues after it.
-			if (writer && !(error instanceof SaveError) && !this.#signal.aborted) saving(() => writer!.keep());
+			if (writer && !(error instanceof SaveError) && !this.#signal.aborted) {
+				saving(() => writer!.keep());
+				this.#onSegments();
+			}
 			throw error;
 		} finally {
 			progress.hasSaved = writer?.hasSaved ?? false;

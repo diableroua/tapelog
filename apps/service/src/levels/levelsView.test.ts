@@ -1,4 +1,4 @@
-import type { Market } from '@tapelog/contracts';
+import type { Interval, Market } from '@tapelog/contracts';
 import type { Side } from '@tapelog/core';
 import { expect, it, vi } from 'vitest';
 import { Ingest } from '../feed/Ingest.ts';
@@ -16,12 +16,18 @@ vi.setConfig({ testTimeout: 30_000 });
 const marketWithId = (id: number): Market => ({ ...market, id, symbol: `M${id}` });
 const query = { fromTs: 0, toTs: 60_000, step: 10, xBps: 20, horizonMs: 60_000 };
 
-/** What LevelReader gives, without workers. All markets are connected unless `live` says otherwise. */
-function viewOf(storage: Storage, markets: Market[], levelQuery = query, live = new Set(markets.map((m) => m.id))) {
+/** What LevelReader gives, without workers. Markets were connected since their last trade unless `offline` says not. */
+function viewOf(
+	storage: Storage,
+	markets: Market[],
+	levelQuery = query,
+	offline = new Map<number, Interval[]>(),
+	nowTs = Date.now(),
+) {
 	const cache = new BarCache(storage);
 	const reference = markets[0]!.id;
 	const columns = markets.map((market, i) =>
-		levelColumn(storage, cache, market, i ? reference : undefined, levelQuery, live.has(market.id)),
+		levelColumn(storage, cache, market, i ? reference : undefined, levelQuery, offline.get(market.id) ?? [], nowTs),
 	);
 	return levelsView(columns, levelQuery.step);
 }
@@ -150,11 +156,12 @@ it('counts the gaps of the period together', () => {
 	expect(shorter.columns[1]!.isIncomplete).toBe(false);
 });
 
-it('counts the time after the last trade of a market that is not connected as missing', () => {
+it('counts the time after the last trade as missing only while the market was not connected', () => {
 	const storage = twoMarkets(); // both stored from 0 to 2000
 	const markets = [0, 1].map(marketWithId);
 	const long = { ...query, toTs: 400_000 };
-	const view = viewOf(storage, markets, long, new Set([0]));
+	// Not connected since its last trade, as after a restart before the first trade.
+	const view = viewOf(storage, markets, long, new Map([[1, [{ fromTs: 0, toTs: 400_000 }]]]));
 	expect(view.columns.map(({ gaps, isIncomplete }) => [gaps, isIncomplete])).toEqual([
 		[[], false],
 		[[{ fromTs: 2000, toTs: 400_000 }], true],
@@ -162,9 +169,19 @@ it('counts the time after the last trade of a market that is not connected as mi
 	// Its volume is still added, but it no longer confirms.
 	expect(view.summary.flatMap((row) => row.confirmedBy)).toEqual([0]);
 	expect(viewOf(storage, markets, long).summary.flatMap((row) => row.confirmedBy)).toEqual([0, 1]);
-	// A short disconnection is listed but does not make it incomplete.
-	expect(viewOf(storage, markets, { ...query, toTs: 60_000 }, new Set([0])).columns[1]).toMatchObject({
-		gaps: [{ fromTs: 2000, toTs: 60_000 }],
-		isIncomplete: false,
-	});
+	// A quiet market that reconnected for 2 s has a short gap, and still confirms.
+	const reconnected = viewOf(storage, markets, long, new Map([[1, [{ fromTs: 100_000, toTs: 102_000 }]]]));
+	expect(reconnected.columns[1]).toMatchObject({ gaps: [{ fromTs: 100_000, toTs: 102_000 }], isIncomplete: false });
+	expect(reconnected.summary.flatMap((row) => row.confirmedBy)).toEqual([0, 1]);
+});
+
+it('ends the gaps of a period that reaches into the future now', () => {
+	const storage = twoMarkets();
+	const offline = new Map([[1, [{ fromTs: 0, toTs: 100_000 }]]]);
+	const view = viewOf(storage, [0, 1, 2].map(marketWithId), { ...query, toTs: 400_000 }, offline, 100_000);
+	expect(view.columns.map((column) => column.gaps)).toEqual([
+		[],
+		[{ fromTs: 2000, toTs: 100_000 }],
+		[{ fromTs: 0, toTs: 100_000 }], // nothing stored
+	]);
 });

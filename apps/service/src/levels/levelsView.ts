@@ -1,4 +1,4 @@
-import type { LevelColumn, LevelRow, LevelsView, Market, SummaryRow } from '@tapelog/contracts';
+import type { Interval, LevelColumn, LevelRow, LevelsView, Market, SummaryRow } from '@tapelog/contracts';
 import { DEFAULTS, alignShift, areShortHoles, confirmThreshold, type Alignment } from '@tapelog/core';
 import { gapsOf, type Storage } from '../storage/index.ts';
 import type { BarCache } from './BarCache.ts';
@@ -12,8 +12,8 @@ const REFERENCE: Alignment = { offset: 0, shift: 0 };
 const volumeOf = (row: LevelRow) => row.buyUsd + row.sellUsd;
 
 /**
- * Levels of a market, aligned to the reference market unless it is the reference itself. `isLive`: the market is
- * connected now, so the time after its last stored trade is quiet, not missing.
+ * Levels of a market, aligned to the reference market unless it is the reference itself. `offline`: spans without
+ * a connection since its last stored trade, see gapsOf.
  */
 export function levelColumn(
 	storage: Reader,
@@ -21,9 +21,10 @@ export function levelColumn(
 	market: Market,
 	reference: number | undefined,
 	query: LevelQuery,
-	isLive: boolean,
+	offline: Interval[],
+	nowTs: number,
 ): LevelColumn {
-	const gaps = gapsOf(storage.segments.list(market.id), query.fromTs, query.toTs, isLive);
+	const gaps = gapsOf(storage.segments.list(market.id), query.fromTs, query.toTs, offline, nowTs);
 	return {
 		market: market.id,
 		...(reference === undefined ? REFERENCE : align(storage, reference, market.id, query)),

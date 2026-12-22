@@ -1,6 +1,6 @@
 import { availableParallelism } from 'node:os';
 import { Worker } from 'node:worker_threads';
-import type { LevelColumn, LevelDetail, LevelsView, Market } from '@tapelog/contracts';
+import type { Interval, LevelColumn, LevelDetail, LevelsView, Market } from '@tapelog/contracts';
 import { levelsView } from './levelsView.ts';
 import { RECENT_MS, type Answer, type Job, type LevelQuery, type Task } from './types.ts';
 
@@ -13,8 +13,11 @@ type Queued = {
 /** A worker, started at its first job, the job it runs and those waiting for it. */
 type Slot = { worker: Worker | undefined; running: Queued | undefined; queue: Queued[] };
 
-/** `live`: markets connected now, see levelColumn. `signal`: the query is no longer wanted. */
-export type ViewOptions = { live?: ReadonlySet<number>; signal?: AbortSignal | undefined };
+/**
+ * `offline`: spans without a connection since each market's last stored trade, see gapsOf; a market not in it had
+ * none. `signal`: the query is no longer wanted.
+ */
+export type ViewOptions = { offline?: ReadonlyMap<number, Interval[]>; signal?: AbortSignal | undefined };
 
 /** The screen shows up to four exchanges, and a core is left for live trades. */
 const WORKERS = Math.max(1, Math.min(4, availableParallelism() - 1));
@@ -41,8 +44,9 @@ export class LevelReader {
 	}
 
 	/** The first market is the reference of the summary. */
-	async view(markets: Market[], query: LevelQuery, { live, signal }: ViewOptions = {}): Promise<LevelsView> {
-		this.#remember(markets, Date.now());
+	async view(markets: Market[], query: LevelQuery, { offline, signal }: ViewOptions = {}): Promise<LevelsView> {
+		const nowTs = Date.now();
+		this.#remember(markets, nowTs);
 		this.#sendKeepLists();
 		const [reference] = markets;
 		const columns = await Promise.all(
@@ -52,7 +56,8 @@ export class LevelReader {
 					market,
 					reference: i ? reference!.id : undefined,
 					query,
-					isLive: live?.has(market.id) ?? false,
+					offline: offline?.get(market.id) ?? [],
+					nowTs,
 				};
 				return this.#ask(this.#homes.get(market.id)!, task, signal) as Promise<LevelColumn>;
 			}),
@@ -117,7 +122,11 @@ export class LevelReader {
 				continue;
 			}
 			slot.running = queued;
-			(slot.worker ??= this.#start(index)).postMessage(queued.job);
+			try {
+				(slot.worker ??= this.#start(index)).postMessage(queued.job);
+			} catch (error) {
+				this.#fail(slot, error instanceof Error ? error : new Error(String(error))); // tried again at the next job
+			}
 		}
 	}
 

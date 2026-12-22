@@ -40,13 +40,20 @@ const timer = setInterval(() => {
 	server.send({ status: recorder.status(), series });
 }, FLUSH_MS);
 
+let isStopping = false;
+/** Once only: a second signal while stopping does nothing. The database is unlocked whatever fails. */
 const stop = async () => {
-	clearInterval(timer);
-	recorder.close();
-	server.close();
-	await levels.close();
-	unlock();
-	process.exit(0);
+	if (isStopping) return;
+	isStopping = true;
+	try {
+		clearInterval(timer);
+		recorder.close();
+		server.close();
+		await levels.close();
+	} finally {
+		unlock();
+		process.exit(0);
+	}
 };
 process.on('SIGINT', () => void stop());
 process.on('SIGTERM', () => void stop());

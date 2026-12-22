@@ -230,7 +230,7 @@ it('loads nothing before the first trade', () => {
 		lastTs: null,
 		price: null,
 		loadingTs: null,
-		gaps: [{ fromTs: CLOCK_START - 8 * DAY, toTs: CLOCK_START }],
+		gaps: [{ fromTs: 0, toTs: CLOCK_START }],
 	});
 });
 
@@ -279,7 +279,7 @@ it('fills the holes it can and ranks again 24 h after one it cannot fill', { tim
 	await rankedAfter(storage, feed, 1800_000);
 	// The hole is permanent now: it stays visible, and nobody asks for it again.
 	expect(feed.status().error).toBeNull();
-	expect(feed.status().gaps).toEqual([{ fromTs: Date.now() - 8 * DAY, toTs: all[a]!.ts }]);
+	expect(feed.status().gaps).toEqual([{ fromTs: 0, toTs: all[a]!.ts }]);
 	expect(storage.segments.list(0)).toMatchObject([{ fromTs: all[a]!.ts }]);
 	const count = asked.length;
 	clock.passedMs += 9 * 3600_000;
@@ -410,6 +410,40 @@ it('saves the second shared with live trades once, even when loading is slow', a
 	feed.flush();
 	await ready(storage, feed);
 	expect(storage.bars.range(0, 0, start + 1000)).toEqual([{ ts: start, open: 101, high: 103, low: 99, close: 103 }]);
+});
+
+it('shows the part of a hole loaded so far in its status, before the hole is done', async () => {
+	const start = 8 * DAY;
+	const trades = Array.from({ length: 4 }, (_, i) => ({
+		id: 1000 + i,
+		ts: start + i * 60_000,
+		price: 100,
+		qty: 1,
+		side: 1 as const,
+	}));
+	const storage = openStorage(':memory:');
+	const seen: number[] = [];
+	const feed = new Feed({
+		storage,
+		market,
+		exchange: {
+			...exchange,
+			async *loadHole() {
+				for (const trade of trades.slice(0, 3)) {
+					yield [trade];
+					clock.passedMs += 2000; // the next batch is due for saving
+					seen.push(feed.status().gaps.at(-1)!.fromTs);
+				}
+			},
+		},
+	});
+	feed.isConnected = true;
+	feed.push(trades[3]!, false);
+	feed.flush();
+	await ready(storage, feed);
+	// The first batch is kept back; from the second on each is saved, and the gap starts after it.
+	expect(seen).toEqual([0, trades[1]!.ts, trades[2]!.ts]);
+	expect(feed.status().gaps).toEqual([]);
 });
 
 it('gives the same ranks when the first attempts to load fail', { timeout: 60_000 }, async () => {

@@ -156,7 +156,7 @@ it('does not give up a hole after one error, even when 24 h after it are loaded'
 	expect(storage.ranks.lastRankedTs(0)).toBeNull();
 	passHours(0.1);
 	await idle(feed);
-	expect(feed.status()).toMatchObject({ error: null, gaps: [] });
+	expect(feed.status()).toMatchObject({ error: null, gaps: [{ fromTs: 0, toTs: DAY }] }); // before the history
 	expect(storage.segments.list(0)).toMatchObject([{ fromTs: DAY }]);
 	expect(countTrades(storage)).toBe(all.slice(0, end).filter((t) => t.ts >= DAY).length);
 	expectAlmostAll(storage, at(2.1), at(3));

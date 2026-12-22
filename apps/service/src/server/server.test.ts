@@ -29,7 +29,7 @@ const recorder = {
 	add: vi.fn(async (_: Venue, symbol: string) => (symbol === 'ETHUSDT' ? eth : undefined)),
 	stop: vi.fn(),
 	status: () => [live],
-	isLive: (id: number) => id === 0,
+	offline: (id: number) => (id === 0 ? [] : [{ fromTs: 0, toTs: 9 }]),
 };
 let app: ReturnType<typeof startServer>;
 
@@ -78,7 +78,7 @@ it('answers requests and explains bad ones', async () => {
 	expect(levels.view).toHaveBeenCalledWith(
 		[expect.objectContaining({ id: 0 })],
 		{ fromTs: 1, toTs: 2, step: 50, xBps: 20, horizonMs: 60_000 },
-		{ live: new Set([0]), signal: expect.any(AbortSignal) },
+		{ offline: new Map([[0, []]]), signal: expect.any(AbortSignal) },
 	);
 	const errors = [
 		[`/api/levels?${query}&step=33`, 'Unknown step'],
@@ -102,7 +102,10 @@ it('gives the levels of several markets with a step they all offer', async () =>
 	const query = 'from=1&to=2&x=20&horizon=60000';
 	expect(JSON.parse((await call('GET', `/api/levels?markets=2,0&${query}&step=50`)).body)).toEqual(view);
 	expect(levels.view).toHaveBeenLastCalledWith([coin, market], expect.objectContaining({ step: 50 }), {
-		live: new Set([0]), // market 2 is not connected: time after its last trade is missing
+		offline: new Map([
+			[2, [{ fromTs: 0, toTs: 9 }]],
+			[0, []],
+		]),
 		signal: expect.any(AbortSignal),
 	});
 	const errors = [
@@ -117,13 +120,13 @@ it('gives the levels of several markets with a step they all offer', async () =>
 	recorder.markets.mockReset().mockReturnValue([market]);
 });
 
-it('tells the level reader when the client stops waiting', async () => {
+/** Asks for a level and leaves before the answer; the query fails as `failure` says once it is abandoned. */
+async function leave(failure: (signal: AbortSignal) => unknown) {
 	let signal: AbortSignal | undefined;
 	levels.detail.mockImplementationOnce((...args: unknown[]) => {
 		signal = args[3] as AbortSignal;
-		return new Promise(() => {});
+		return new Promise((_, reject) => signal!.addEventListener('abort', () => reject(failure(signal!))));
 	});
-	const log = vi.spyOn(console, 'error');
 	const req = request({
 		host: '127.0.0.1',
 		port: PORT,
@@ -133,7 +136,16 @@ it('tells the level reader when the client stops waiting', async () => {
 	await vi.waitFor(() => expect(signal?.aborted).toBe(false));
 	req.destroy();
 	await vi.waitFor(() => expect(signal!.aborted).toBe(true));
+	await new Promise((resolve) => setTimeout(resolve, 10)); // the rejection is handled
+}
+
+it('tells the level reader when the client stops waiting, and still logs real errors', async () => {
+	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+	await leave((signal) => signal.reason);
 	expect(log).not.toHaveBeenCalled();
+	await leave(() => new Error('disk failed'));
+	expect(log).toHaveBeenCalledWith(new Error('disk failed'));
+	log.mockRestore();
 });
 
 it('survives an address that cannot be parsed', async () => {

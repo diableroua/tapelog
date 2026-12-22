@@ -16,8 +16,11 @@ const END = Number.MAX_SAFE_INTEGER;
 /** The longest period kept: a week, the longest one offered, is about 100 MB of bars for a busy market. */
 const MAX_KEPT_MS = 8 * DAY;
 
-/** Bars one cache keeps: two busy markets for a week, about 200 MB. */
-const MAX_KEPT_BARS = (2 * MAX_KEPT_MS) / SECOND;
+/**
+ * Bars one cache keeps: four busy markets for a week and a day, so one screen of four on a week never makes even a
+ * single worker read again. About 450 MB at most, reached only by four markets trading every second.
+ */
+const MAX_KEPT_BARS = (4 * MAX_KEPT_MS) / SECOND;
 
 /**
  * Keeps the bars of each market between queries, so a polled period reads only its newest seconds.

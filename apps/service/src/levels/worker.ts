@@ -15,7 +15,7 @@ function run(job: Job) {
 		case 'detail':
 			return levelDetail(storage, job.isCached ? cache : new BarCache(storage), job.market, job.level, job.query);
 		case 'column':
-			return levelColumn(storage, cache, job.market, job.reference, job.query, job.isLive);
+			return levelColumn(storage, cache, job.market, job.reference, job.query, job.offline, job.nowTs);
 	}
 }
 

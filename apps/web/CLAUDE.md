@@ -9,7 +9,7 @@ Shows service data and calculates nothing about the market itself. Preact, CSS m
 - Filters, the saved view (coin, hidden and chosen columns), steps: `features/filters/`, rules in `features/filters/helpers.ts`
 - Levels of all columns on the reference scale, summary, details: `features/levels/`, start with `LevelsGrid`
 - Tape, pause, live updates of rows: `features/tape/`, start with `features/tape/useTape.ts`
-- Connection, loading, gaps: `features/status/`. Gaps come from the service (`Status.gaps`, last 8 days); the interface only cuts them to the period
+- Connection, loading, gaps: `features/status/`. Gaps come from the service (`Status.gaps`, all of them); the interface only cuts them to the period
 - U and D marks: `features/marks/`
 - Number and time formats: `lib/format.ts`. Shared colours: `styles/base.css`
 - Requests and the live stream: `api/client.ts`, `api/liveStream.ts`
