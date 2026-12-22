@@ -1,6 +1,6 @@
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { LevelRow, LevelsView, Status, Ticker, Venue } from '@tapelog/contracts';
+import type { Layout, LevelRow, LevelsView, Status, Ticker, Venue } from '@tapelog/contracts';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { openStorage } from '../storage/index.ts';
 import { market } from '../testing/market.ts';
@@ -31,17 +31,18 @@ const recorder = {
 	status: () => [live],
 	offline: (id: number) => (id === 0 ? [] : [{ fromTs: 0, toTs: 9 }]),
 };
+const layout = { read: vi.fn((): Layout | null => null), write: vi.fn() };
 let app: ReturnType<typeof startServer>;
 
 beforeAll(async () => {
 	const storage = openStorage(':memory:');
-	app = startServer({ storage, levels, recorder, webRoot: import.meta.dirname, port: PORT });
+	app = startServer({ storage, levels, recorder, layout, webRoot: import.meta.dirname, port: PORT });
 	await vi.waitFor(() => expect((app.server.address() as AddressInfo | null)?.port).toBe(PORT));
 });
 afterAll(() => app.close());
 
 /** Plain http: fetch does not allow changing Host and Origin. */
-const call = (method: string, path: string, headers: Record<string, string> = {}) =>
+const call = (method: string, path: string, headers: Record<string, string> = {}, sent?: string) =>
 	new Promise<{ code: number; body: string }>((resolve, reject) => {
 		request({ host: '127.0.0.1', port: PORT, method, path, headers }, async (res) => {
 			let body = '';
@@ -49,7 +50,7 @@ const call = (method: string, path: string, headers: Record<string, string> = {}
 			resolve({ code: res.statusCode!, body });
 		})
 			.on('error', reject)
-			.end();
+			.end(sent);
 	});
 const own = { origin: `http://127.0.0.1:${PORT}` };
 
@@ -189,4 +190,25 @@ it('hides internal errors and files outside the interface', async () => {
 	for (const file of ['/startServer.ts', '/..%2f..%2fpackage.json', '/missing.js']) {
 		expect((await call('GET', file)).code).toBe(404);
 	}
+});
+
+it('keeps the layout of the windows', async () => {
+	expect(await call('GET', '/api/layout')).toEqual({ code: 200, body: 'null' });
+	const saved: Layout = { version: 1, root: { dir: 'row', children: ['a', 'b'], sizes: [0.3, 0.7] }, closed: ['c'] };
+	const put = (body: string, headers = own) => call('PUT', '/api/layout', headers, body);
+	expect(await put(JSON.stringify({ ...saved, extra: 1 }))).toEqual({ code: 200, body: JSON.stringify(saved) });
+	expect(layout.write).toHaveBeenCalledWith(saved);
+	layout.read.mockReturnValueOnce(saved);
+	expect(JSON.parse((await call('GET', '/api/layout')).body)).toEqual(saved);
+	const errors = [
+		['{', 'Invalid JSON'],
+		[JSON.stringify({ ...saved, version: 2 }), 'Invalid layout'],
+		[JSON.stringify({ ...saved, root: { dir: 'row', children: ['a'], sizes: [] } }), 'Invalid layout'],
+		[JSON.stringify({ ...saved, closed: ['x'.repeat(40_000)] }), 'Request too large'],
+	];
+	for (const [body, error] of errors)
+		expect(await put(body!)).toEqual({ code: 400, body: JSON.stringify({ error }) });
+	expect((await put(JSON.stringify(saved), {} as typeof own)).code).toBe(403);
+	expect((await put(JSON.stringify(saved), { origin: 'http://evil.com' })).code).toBe(403);
+	expect(layout.write).toHaveBeenCalledTimes(1);
 });

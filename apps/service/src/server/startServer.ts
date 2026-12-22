@@ -1,10 +1,25 @@
-import { createServer, type ServerResponse } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { LiveUpdate } from '@tapelog/contracts';
 import { BadRequest } from './BadRequest.ts';
 import { createGuard } from './createGuard.ts';
 import { EventStream } from './EventStream.ts';
 import { createRoutes, type Services } from './routes.ts';
 import { sendFile } from './sendFile.ts';
+
+/** The only body is a layout: a few KB. */
+const MAX_BODY = 32_768;
+
+/** The JSON body of a request. Reads it whole even when it is refused, so that the refusal reaches the client. */
+async function readBody(req: IncomingMessage): Promise<unknown> {
+	let text = '';
+	for await (const chunk of req) if (text.length <= MAX_BODY) text += chunk;
+	if (text.length > MAX_BODY) throw new BadRequest('Request too large');
+	try {
+		return JSON.parse(text);
+	} catch {
+		throw new BadRequest('Invalid JSON');
+	}
+}
 
 type Options = Services & {
 	webRoot: string;
@@ -19,7 +34,7 @@ export function startServer({ webRoot, port, origins = [], ...services }: Option
 	const routes = createRoutes(services);
 	const stream = new EventStream<LiveUpdate>();
 
-	const answer = async (route: string, params: URLSearchParams, res: ServerResponse) => {
+	const answer = async (req: IncomingMessage, route: string, params: URLSearchParams, res: ServerResponse) => {
 		const reply = (code: number, body: unknown) =>
 			res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(body));
 		// A closed response is answered or abandoned: queries still waiting for it are skipped, and fail with the reason.
@@ -28,7 +43,8 @@ export function startServer({ webRoot, port, origins = [], ...services }: Option
 		try {
 			const handle = Object.hasOwn(routes, route) ? routes[route] : undefined;
 			if (!handle) throw new BadRequest('Unknown request');
-			reply(200, await handle(params, abandoned.signal));
+			const body = req.method === 'PUT' ? await readBody(req) : undefined;
+			reply(200, await handle(params, abandoned.signal, body));
 		} catch (error) {
 			if (abandoned.signal.aborted && error === abandoned.signal.reason) return; // nobody waits for it
 			if (error instanceof BadRequest) return reply(400, { error: error.message });
@@ -43,7 +59,7 @@ export function startServer({ webRoot, port, origins = [], ...services }: Option
 		if (!url) return void res.writeHead(400).end();
 		const { pathname, searchParams } = url;
 		if (pathname === '/api/stream') stream.add(res);
-		else if (pathname.startsWith('/api/')) void answer(`${req.method} ${pathname}`, searchParams, res);
+		else if (pathname.startsWith('/api/')) void answer(req, `${req.method} ${pathname}`, searchParams, res);
 		else void sendFile(webRoot, pathname, res);
 	});
 	server.listen(port, '127.0.0.1');

@@ -1,7 +1,8 @@
 import { mkdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { BinanceExchange, BybitExchange, HyperliquidExchange, OkxExchange } from '@tapelog/exchanges';
 import { Recorder } from './feed/index.ts';
+import { LayoutFile } from './layout/index.ts';
 import { LevelReader } from './levels/index.ts';
 import { startServer } from './server/index.ts';
 import { lockDatabase, openStorage } from './storage/index.ts';
@@ -31,6 +32,8 @@ const server = startServer({
 	storage,
 	levels,
 	recorder,
+	// Beside the database, so that a run with another database keeps its own layout.
+	layout: new LayoutFile(join(dirname(DB), 'layout.json')),
 	port: PORT,
 	webRoot: resolve(import.meta.dirname, '../../web/dist'),
 	origins: process.env.TAPELOG_DEV ? DEV_ORIGINS : [],
