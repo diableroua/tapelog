@@ -1,0 +1,1 @@
+export { WindowMenu } from './WindowMenu';

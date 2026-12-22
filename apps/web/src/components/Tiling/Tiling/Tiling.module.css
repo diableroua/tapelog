@@ -1,0 +1,23 @@
+.tiling {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	padding: 0 6px 6px;
+}
+.dragging,
+.dragging * {
+	cursor: grabbing;
+	user-select: none;
+}
+.preview {
+	position: absolute;
+	z-index: 10;
+	pointer-events: none;
+	background: color-mix(in srgb, var(--accent) 25%, transparent);
+	border: 2px solid var(--accent);
+}
+.empty {
+	margin: 0;
+	padding: 10px;
+}
