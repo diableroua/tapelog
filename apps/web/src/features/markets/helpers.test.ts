@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Market, MarketType, Ticker, Venue } from '../../api';
-import { defaultTicker, exchangesOf, findCoins, findTickers, marketOf, unionOfBases } from './helpers';
+import { defaultTicker, exchangesOf, findCoins, findTickers, marketOf, recordedOf, unionOfBases } from './helpers';
 
 const ticker = (symbol: string, base: string, volumeUsd: number) =>
 	({ symbol, base, volumeUsd, tickSize: 1, price: 1, contractSize: null }) as Ticker;
@@ -69,4 +69,32 @@ it('lists the exchanges of a type and those with recorded tickers of it', () => 
 	];
 	expect(exchangesOf(venues, markets, 'usdm')).toEqual(['Binance', 'Bybit', 'OKX']);
 	expect(exchangesOf(venues, [], 'coinm')).toEqual([]);
+});
+
+it('finds coins: recorded first, then matches from the start, then by volume, at most 50', () => {
+	const coin = (name: string, volumeUsd: number, isRecorded = false) => ({
+		name,
+		volumeUsd,
+		isRecorded,
+		exchanges: 2,
+	});
+	const coins = [coin('WBTC', 900), coin('BTCDOM', 100), coin('BTC', 800), coin('SBTC', 1, true), coin('ETH', 5000)];
+	expect(findCoins(coins, ' btc ').map((option) => option.value)).toEqual(['SBTC', 'BTC', 'BTCDOM', 'WBTC']);
+	expect(findCoins(coins, 'wbtc')).toEqual([{ value: 'WBTC', note: '900 / 24h · 2 exch.' }]);
+	expect(findCoins(coins, 'xyz')).toEqual([]);
+	const many = Array.from({ length: 60 }, (_, i) => coin(`C${i}`, i));
+	expect(findCoins(many, 'c')).toHaveLength(50);
+});
+
+it('lists the recorded tickers of a coin on an exchange', () => {
+	const markets = [
+		market(0, 'Binance', 'usdm', 'BTC'),
+		market(1, 'Binance', 'usdm', 'BTC', 'BTCUSDC'),
+		market(2, 'Binance', 'spot', 'BTC'),
+		market(3, 'Bybit', 'usdm', 'BTC'),
+		market(4, 'Binance', 'usdm', 'ETH'),
+	];
+	const coin = { type: 'usdm', base: 'BTC' } as const;
+	expect(recordedOf(markets, 'Binance', coin).map(({ id }) => id)).toEqual([0, 1]);
+	expect(recordedOf(markets, 'OKX', coin)).toEqual([]);
 });
