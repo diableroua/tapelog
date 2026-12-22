@@ -5,7 +5,7 @@ import type { Exchange, TradePoint } from '@tapelog/exchanges';
 import type { Segment, Storage } from '../storage/index.ts';
 import { HistoryLoader, type HoleFailure } from './HistoryLoader.ts';
 import { Ingest } from './Ingest.ts';
-import { SHORT_RETRY_MS, type FoundHole } from './findHole.ts';
+import { SHORT_RETRY_MS, isShortHole, type FoundHole } from './findHole.ts';
 import { RANK_WINDOW_MS, hasFullWindow, rankerAt } from './MarketRanker.ts';
 import { rankPending } from './rankPending.ts';
 import { SETTLE_LOOKBACK_MS, settle } from './settle.ts';
@@ -26,10 +26,16 @@ const GIVE_UP_MS = HOUR;
 const GIVE_UP_FAILURES = 5;
 /** Failed attempts after which ranking goes on across a short hole: at 0, 30 and 90 s, so about 1.5 min. */
 const SHORT_HOLE_FAILURES = 3;
+/** How long a cut is remembered by trade time: connectors report trades missed in the last 2 min. */
+const CUT_KEEP_MS = 2 * MINUTE;
 
 type Options = { storage: Storage; market: Market; exchange: Exchange };
 /** Counted failures of one hole, and when the first of them was. */
 type Attempts = { failures: number; sinceTs: number };
+
+/** Whether both trades lie inside the segment, `after` not at its end and `before` not at its start. */
+const holds = ({ firstId, lastId, fromTs, toTs }: Segment, after: TradePoint, before: TradePoint) =>
+	fromTs <= after.ts && before.ts <= toTs && firstId !== before.id && lastId !== after.id;
 
 /**
  * Data of one market. Live trades are saved at once, without ranks while the 24 h before them are incomplete.
@@ -58,6 +64,8 @@ export class Feed {
 	#isSettled = false;
 	/** Each hole by the first trade after it: failures are counted only while connected through an attempt. */
 	#attempts = new Map<Segment['firstId'], Attempts>();
+	/** Holes cut by this feed, by the first trade after them: late at once, they hold ranking for 3 failures. */
+	#cutHoles = new Set<Segment['firstId']>();
 	#retryAt = 0;
 	/** Changes when a new hole appears, so that an attempt does not delay the try of a hole it did not know. */
 	#holesMade = 0;
@@ -69,6 +77,10 @@ export class Feed {
 	#saveError: string | null = null;
 	#loadError: string | null = null;
 	#rankError: string | null = null;
+	/** Missing trades that could not be marked stay inside stored data: shown until a restart. */
+	#cutError: string | null = null;
+	/** Times of the trades after recent cuts, by id: a hole loads everything before such a trade, so it is cut once. */
+	#cutBefore = new Map<Trade['id'], number>();
 
 	constructor({ storage, market, exchange }: Options) {
 		this.market = market;
@@ -99,6 +111,49 @@ export class Feed {
 		}
 		this.#last = trade;
 		this.#live.push(trade);
+	}
+
+	/**
+	 * Trades between two passed ones turned out to be missing: the live segment is cut between them, so that they are
+	 * loaded as a hole. When the two are not both inside it, as after a failed save, nothing is cut: if a hole lies
+	 * between them it is loaded anyway, otherwise the missing trades stay unmarked, which is logged. So a late trade
+	 * whose neighbours lie outside the live segment stays only logged.
+	 * A cut that is not a short hole restarts the live series as a reconnection does, so that the ranker that went
+	 * across it is dropped and ranking after the hole starts over.
+	 */
+	cut(after: TradePoint, before: TradePoint) {
+		for (const [id, ts] of this.#cutBefore) if (ts < before.ts - CUT_KEEP_MS) this.#cutBefore.delete(id);
+		if (this.#cutBefore.has(before.id)) {
+			console.error(this.market.symbol, `Trades before ${before.id} were cut already: not cut again`);
+			return;
+		}
+		const live = this.#live;
+		if (!this.#save(() => live.commit())) return;
+		let segments: Segment[];
+		try {
+			const segment = this.#storage.segments.list(this.market.id).at(-1);
+			if (!segment || segment.id !== live.segmentId || !holds(segment, after, before)) {
+				console.error(
+					this.market.symbol,
+					`Missing trades before ${before.id} are not in the live data: not cut`,
+				);
+				return;
+			}
+			live.segmentId = this.#storage.segments.split(this.market.id, segment, after, before);
+			segments = this.#storage.segments.list(this.market.id);
+		} catch (error) {
+			this.#cutError = this.#report(`Cannot mark missing trades before ${before.id}`, error);
+			return;
+		}
+		this.#cutBefore.set(before.id, before.ts);
+		this.#attempts.delete(before.id);
+		this.#cutHoles.add(before.id);
+		if (!live.ranker || isShortHole(segments, segments.length - 1)) return this.#newHole();
+		const stored = this.#save(() => {
+			live.commit(true);
+			return this.#storage.segments.list(this.market.id).at(-1);
+		});
+		if (stored) this.#live = this.#startLive(stored);
 	}
 
 	/** Saves live data and returns new and changed series. */
@@ -143,20 +198,25 @@ export class Feed {
 			price: this.#last?.price ?? null,
 			loadingTs:
 				this.#loader.loadingTs ?? (this.#isRanking || this.#isSettling ? (this.#last?.ts ?? null) : null),
-			error: this.#saveError ?? this.#loadError ?? this.#rankError,
+			error: this.#saveError ?? this.#loadError ?? this.#rankError ?? this.#cutError,
 			loaded: this.#storage.segments.list(this.market.id).map(({ fromTs, toTs }) => ({ fromTs, toTs })),
 		};
 	}
 
 	/** Trades after a possible loss, or trades that continue the stored segment. */
 	#startLive(stored?: Segment) {
-		this.#isReady = false;
-		this.#retryAt = 0; // a new hole is tried at once
-		this.#holesMade++;
+		this.#newHole();
 		if (!stored) return new Ingest({ storage: this.#storage, market: this.market });
 		const fromTs = stored.fromTs - (stored.fromTs % SECOND);
 		const priceBefore = this.#storage.bars.lastClose(this.market.id, fromTs, stored.toTs);
 		return new Ingest({ storage: this.#storage, market: this.market, segmentId: stored.id, priceBefore });
+	}
+
+	/** A new hole is tried at once. */
+	#newHole() {
+		this.#isReady = false;
+		this.#retryAt = 0;
+		this.#holesMade++;
 	}
 
 	/** When saving fails, the unsaved trades become a hole that is filled later like any other. */
@@ -182,7 +242,7 @@ export class Feed {
 		let hasFailed = false;
 		let failures: HoleFailure[] = [];
 		try {
-			failures = await this.#loader.fillHoles(startTs);
+			failures = await this.#loader.fillHoles(startTs, (hole) => this.#isWaitedFor(hole));
 			if (this.#closing.signal.aborted) return;
 			step = 'Cannot rank history';
 			this.#count(startTs, failures, wasConnected && this.isConnected && changes === this.#connectionChanges);
@@ -194,7 +254,7 @@ export class Feed {
 				// After an interruption the hole is not known until something after it is saved. The next flush does that.
 				const last = this.#storage.segments.list(this.market.id).at(-1);
 				if (last?.id !== live.segmentId) return;
-				if (this.#loader.holes(startTs, { isPendingOnly: true }).some((hole) => !this.#canPass(hole))) {
+				if (this.#loader.holes(startTs).some((hole) => this.#isWaitedFor(hole) && !this.#canPass(hole))) {
 					await this.#settleHistory(); // later holes may be filled
 					return;
 				}
@@ -207,6 +267,7 @@ export class Feed {
 			this.#loadError = null; // what failed is filled or permanent now
 			this.#isReady = true;
 			this.#attempts.clear();
+			this.#cutHoles.clear();
 		} catch (error) {
 			if (this.#closing.signal.aborted) return;
 			this.#loadError = this.#report(step, error);
@@ -249,6 +310,7 @@ export class Feed {
 		const holes = this.#loader.holes(startTs);
 		const ids = new Set(holes.map((hole) => hole.right.firstId));
 		for (const id of this.#attempts.keys()) if (!ids.has(id)) this.#attempts.delete(id);
+		for (const id of this.#cutHoles) if (!ids.has(id)) this.#cutHoles.delete(id);
 		if (!failures.length) return;
 		for (const { hole, isCounted } of failures) {
 			const id = hole.right.firstId;
@@ -260,7 +322,7 @@ export class Feed {
 		const shown = failures.find((failure) => !failure.isQuiet);
 		const message = this.#report('Cannot load history', (shown ?? failures[0]!).error);
 		if (shown) this.#loadError = message;
-		const waiting = holes.filter((hole) => !hole.isLate && !this.#canPass(hole));
+		const waiting = holes.filter((hole) => this.#isWaitedFor(hole) && !this.#canPass(hole));
 		const counts = (waiting.length ? waiting : holes).map(
 			({ right }) => this.#attempts.get(right.firstId)?.failures,
 		);
@@ -269,14 +331,24 @@ export class Feed {
 	}
 
 	/**
-	 * Whether ranking may go on across a hole that series wait for: a short one after 3 counted failures, a long one
-	 * when given up. Ranking makes the holes before it permanent. One error is not enough for that, even when 24 h
-	 * after the hole are stored already, and errors without a connection say nothing about the hole.
+	 * Whether series wait for the hole: any hole that is not late yet, and one this feed cut while its first 3
+	 * attempts have not failed. A late hole that ranking passed already, or one known only after a restart, is not.
 	 */
-	#canPass({ right, isShort }: FoundHole): boolean {
+	#isWaitedFor({ right, isLate }: FoundHole): boolean {
+		if (!isLate) return true;
+		const failures = this.#attempts.get(right.firstId)?.failures ?? 0;
+		return this.#cutHoles.has(right.firstId) && failures < SHORT_HOLE_FAILURES;
+	}
+
+	/**
+	 * Whether ranking may go on across a hole that series wait for: a short or late one after 3 counted failures, a
+	 * long one when given up. Ranking makes a long hole before it permanent. One error is not enough for that, even
+	 * when 24 h after the hole are stored already, and errors without a connection say nothing about the hole.
+	 */
+	#canPass({ right, isShort, isLate }: FoundHole): boolean {
 		const attempts = this.#attempts.get(right.firstId);
 		if (!attempts || !this.isConnected) return false;
-		if (isShort) return attempts.failures >= SHORT_HOLE_FAILURES;
+		if (isShort || isLate) return attempts.failures >= SHORT_HOLE_FAILURES;
 		return (
 			attempts.failures >= GIVE_UP_FAILURES &&
 			Date.now() - attempts.sinceTs >= GIVE_UP_MS &&
@@ -306,11 +378,13 @@ export class Feed {
 		}
 	}
 
-	/** Returns false when the stream was interrupted or saving failed meanwhile: the next flush starts over. */
+	/** Returns false when the stream was interrupted, a hole was cut or saving failed meanwhile: the next flush starts over. */
 	async #startRanking(live: Ingest): Promise<boolean> {
 		const ranking = rankPending(this.#storage, this.market.id);
+		// A cut adds a hole that series may have to wait for.
+		const holesMade = this.#holesMade;
 		for (;;) {
-			if (live !== this.#live || this.#closing.signal.aborted) return false;
+			if (live !== this.#live || holesMade !== this.#holesMade || this.#closing.signal.aborted) return false;
 			// No pause from here to the switch: a live series in between would stay without ranks.
 			if (!this.#save(() => live.commit())) return false;
 			const step = ranking.next();

@@ -28,14 +28,16 @@ const message = (...ids: number[]) => JSON.stringify({ channel: 'trades', data: 
 /** Opens a stream and gives the handlers that openSocket received, and the trades passed on. */
 function open(after?: TradePoint) {
 	const passed: [Trade, boolean][] = [];
+	const missed: [TradePoint, TradePoint][] = [];
 	const exchange = new HyperliquidExchange();
 	const onTrade = (trade: Trade, isNext: boolean) => void passed.push([trade, isNext]);
-	exchange.openStream(ETH, { onTrade, onState: () => {} }, after);
+	const onMissed = (before: TradePoint, next: TradePoint) => void missed.push([before, next]);
+	exchange.openStream(ETH, { onTrade, onMissed, onState: () => {} }, after);
 	const [url, handlers] = vi.mocked(openSocket).mock.lastCall!;
 	const sent: string[] = [];
 	const connect = () => handlers.onOpen!((message) => sent.push(message));
 	const receive = (messages: string[]) => messages.forEach(handlers.onMessage);
-	return { url, handlers, sent, passed, connect, receive };
+	return { url, handlers, sent, passed, missed, connect, receive };
 }
 
 const idsOf = (passed: [Trade, boolean][]) => passed.map(([trade, isNext]) => [trade.id, isNext]);
@@ -106,6 +108,22 @@ it('marks the first new trade after a reconnection whose snapshot starts after t
 		[704940048623812, true],
 		[208478904635303, true],
 	]);
+});
+
+it('reports trades that the snapshot of a reconnection has and the stream never brought', () => {
+	const { passed, missed, connect, receive } = open();
+	connect();
+	receive([stream[0]!, message(902363627760252, 704940048623812)]);
+	connect();
+	// The snapshot has trade 464768375957067 between the two passed before.
+	receive([stream[0]!, message(902363627760252, 464768375957067, 704940048623812), message(208478904635303)]);
+	expect(missed).toEqual([
+		[
+			{ id: 902363627760252, ts: 1797844559605 },
+			{ id: 704940048623812, ts: rawTrades.get(704940048623812)!.time },
+		],
+	]);
+	expect(idsOf(passed).slice(2)).toEqual([[208478904635303, true]]);
 });
 
 it('after a restart drops the stored trades of the snapshot and continues from the last one', () => {

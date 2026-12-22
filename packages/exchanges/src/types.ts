@@ -20,6 +20,12 @@ export type StreamHandlers = {
 	 *   so the first trade of every new connection is not next.
 	 */
 	onTrade: (trade: Trade, isNext: boolean) => void;
+	/**
+	 * Trades between two passed trades turned out to be missing, though the later one was passed as next. Only
+	 * connectors with unordered ids call it: when a list of latest trades has trades that never came, or a trade
+	 * comes late on the same connection. Called once for each later trade.
+	 */
+	onMissed: (after: TradePoint, before: TradePoint) => void;
 	onState: (isConnected: boolean) => void;
 };
 

@@ -92,6 +92,18 @@ it('extends and joins segments with text ids', () => {
 	close();
 });
 
+it('splits a segment between two of its trades, the earlier part keeping the id', () => {
+	const { segments, close } = openStorage(':memory:');
+	const id = segments.add(0, { firstId: 'a', lastId: 'z', fromTs: 1, toTs: 9 });
+	// Both ends of the hole in one millisecond: the earlier part still comes first.
+	const laterId = segments.split(0, segments.list(0)[0]!, { id: 'b', ts: 4 }, { id: 'd', ts: 4 });
+	expect(segments.list(0)).toEqual([
+		{ id, firstId: 'a', lastId: 'b', fromTs: 1, toTs: 4 },
+		{ id: laterId, firstId: 'd', lastId: 'z', fromTs: 4, toTs: 9 },
+	]);
+	close();
+});
+
 it('saves a batch completely or not at all', () => {
 	const storage = openStorage(':memory:');
 	const bar = { ts: 0, open: 1, high: 1, low: 1, close: 1 };

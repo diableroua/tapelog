@@ -25,8 +25,8 @@ export class HyperliquidExchange implements Exchange {
 		return toTickers(await this.#info.post<RawMeta>({ type: 'metaAndAssetCtxs' }));
 	}
 
-	openStream({ symbol }: Instrument, { onTrade, onState }: StreamHandlers, after?: TradePoint) {
-		const recent = new RecentIds(onTrade, after);
+	openStream({ symbol }: Instrument, { onState, ...handlers }: StreamHandlers, after?: TradePoint) {
+		const recent = new RecentIds(handlers, after);
 		const subscribe = JSON.stringify({ method: 'subscribe', subscription: { type: 'trades', coin: symbol } });
 		let isSubscribing = false;
 		return openSocket(STREAM, {

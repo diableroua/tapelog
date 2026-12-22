@@ -14,7 +14,8 @@ type Options = {
 	onWritten: () => void;
 };
 /**
- * `isQuiet`: a short hole failed with an error of the exchange. A failure to store is never quiet.
+ * `isQuiet`: a short or late hole failed with an error of the exchange: it shows as a gap. A failure to store is
+ * never quiet.
  * `isCounted`: nothing of the hole was stored. `isSaving`: storing failed, which is not the hole's fault.
  */
 export type HoleFailure = { hole: FoundHole; error: unknown; isQuiet: boolean; isCounted: boolean; isSaving: boolean };
@@ -58,10 +59,10 @@ export class HistoryLoader {
 	}
 
 	/** Holes still to fill since startTs, oldest first. */
-	holes(startTs: number, options: { isPendingOnly?: boolean } = {}): FoundHole[] {
+	holes(startTs: number): FoundHole[] {
 		const skipped = new Set<Segment['firstId']>();
 		const holes: FoundHole[] = [];
-		for (let hole; (hole = this.findHole(startTs, { ...options, skipped })); skipped.add(hole.right.firstId)) {
+		for (let hole; (hole = this.findHole(startTs, { skipped })); skipped.add(hole.right.firstId)) {
 			holes.push(hole);
 		}
 		return holes;
@@ -76,8 +77,11 @@ export class HistoryLoader {
 		return findHole(this.#storage.segments.list(id), { startTs, rankedTs, ...options });
 	}
 
-	/** Tries every hole once. A hole that cannot be filled does not stop the others. Returns those that failed. */
-	async fillHoles(startTs: number): Promise<HoleFailure[]> {
+	/**
+	 * Tries every hole once. A hole that cannot be filled does not stop the others. Returns those that failed.
+	 * `isWaitedFor` tells the holes that series wait for: after one of them fails, later holes are stored unranked.
+	 */
+	async fillHoles(startTs: number, isWaitedFor: (hole: FoundHole) => boolean): Promise<HoleFailure[]> {
 		const failures: HoleFailure[] = [];
 		const failed = new Set<Segment['firstId']>();
 		let isWaiting = false;
@@ -87,15 +91,21 @@ export class HistoryLoader {
 				const progress = { hasSaved: false };
 				try {
 					// Ranks after a hole that is still to be filled would be wrong, and would make it permanent.
-					// Series after a late one are ranked already.
+					// Series after a late one are ranked already, unless it was cut and still holds ranking.
 					await this.#fill(hole, hole.left?.toTs ?? startTs, !isWaiting, progress);
 				} catch (error) {
 					this.#signal.throwIfAborted();
 					failed.add(hole.right.firstId);
-					isWaiting ||= !hole.isLate;
+					isWaiting ||= isWaitedFor(hole);
 					const isSaving = error instanceof SaveError;
 					const isCounted = !isSaving && !progress.hasSaved;
-					failures.push({ hole, error, isQuiet: hole.isShort && !isSaving, isCounted, isSaving });
+					failures.push({
+						hole,
+						error,
+						isQuiet: (hole.isShort || hole.isLate) && !isSaving,
+						isCounted,
+						isSaving,
+					});
 				}
 			}
 		} finally {

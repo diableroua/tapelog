@@ -8,7 +8,7 @@ export const SHORT_RETRY_MS = DEFAULTS.windowMs;
 
 /** `left` is undefined when the start of the history itself is missing. */
 export type StoredHole = { left: Segment | undefined; right: Segment };
-/** `isLate`: series after the hole are ranked already, so only a short one is still filled. */
+/** `isLate`: series after the hole are ranked already, so it is filled only until 24 h after it are stored. */
 export type FoundHole = StoredHole & { isShort: boolean; isLate: boolean };
 
 /**
@@ -28,24 +28,21 @@ export function isShortHole(segments: Segment[], index: number): boolean {
 type Options = {
 	startTs: number;
 	/**
-	 * When the last ranked series became known. Long holes before it are permanent: series after them have been
-	 * ranked and stored as if the holes could not be filled, so filling them would make the ranks wrong.
+	 * When the last ranked series became known. Holes before it are late: series after them have been ranked and
+	 * stored without their trades. Those ranks stay; a late hole is still filled until 24 h after it are stored.
 	 */
 	rankedTs: number | null;
 	/** Holes to pass over, by the first trade after them: ids of segments change when holes are filled. */
 	skipped?: Set<Segment['firstId']> | undefined;
-	/** Only holes before series that wait for ranks. */
-	isPendingOnly?: boolean;
 };
 
 /**
- * The earliest hole since startTs that still has to be filled. A short hole is tried until 24 h after it are
- * stored, even when series after it are ranked already: rank entries of the 24 h before it are kept longer.
+ * The earliest hole since startTs that still has to be filled. A short or late hole is tried until 24 h after it are
+ * stored: rank entries of the 24 h before it are kept longer. A long hole becomes late by being given up, which
+ * needs 24 h stored after it, so a given-up hole is never tried again. Only a long hole cut inside data already
+ * ranked is late and still tried.
  */
-export function findHole(
-	all: Segment[],
-	{ startTs, rankedTs, skipped = new Set(), isPendingOnly = false }: Options,
-): FoundHole | undefined {
+export function findHole(all: Segment[], { startTs, rankedTs, skipped = new Set() }: Options): FoundHole | undefined {
 	// The last series before a hole becomes known this much after its last trade, maybe already after the hole.
 	const finalTs = (rankedTs ?? -Infinity) - DEFAULTS.gapMs;
 	const lastTs = all.at(-1)?.toTs ?? -Infinity;
@@ -56,8 +53,7 @@ export function findHole(
 		if (!left && right.fromTs <= startTs + START_TOLERANCE_MS) continue;
 		const isShort = left !== undefined && isShortHole(all, i);
 		const isLate = right.fromTs < finalTs;
-		if (isShort ? lastTs - right.fromTs >= SHORT_RETRY_MS : isLate) continue;
-		if (isLate && isPendingOnly) continue;
+		if ((isShort || isLate) && lastTs - right.fromTs >= SHORT_RETRY_MS) continue;
 		return { left, right, isShort, isLate };
 	}
 	return undefined;

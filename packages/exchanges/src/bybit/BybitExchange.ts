@@ -58,8 +58,8 @@ export class BybitExchange implements Exchange {
 		return toTickers(instruments, tickers);
 	}
 
-	openStream({ symbol }: Instrument, { onTrade, onState }: StreamHandlers, after?: TradePoint) {
-		const recent = new RecentIds(onTrade, after);
+	openStream({ symbol }: Instrument, { onState, ...handlers }: StreamHandlers, after?: TradePoint) {
+		const recent = new RecentIds(handlers, after);
 		const topic = `publicTrade.${symbol}`;
 		/** Counts connections, so that the latest trades fetched for an earlier one are ignored. */
 		let connection = 0;
