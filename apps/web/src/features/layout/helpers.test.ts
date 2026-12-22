@@ -110,6 +110,26 @@ describe('arrange', () => {
 		});
 	});
 
+	it('puts reopened levels above hidden tapes too', () => {
+		const three = removeWindow(defaultLayout([binance, okx, bybit]), 'levels');
+		const tapesUnderLevels = {
+			children: [
+				'filters',
+				{
+					children: [
+						{ dir: 'column', children: ['levels', { dir: 'row', children: [binance, okx, bybit] }] },
+						{},
+					],
+				},
+			],
+		};
+		// Bybit hidden at the end of the row, then shown again.
+		const reopened = arrange(three, [], presentWith(binance, okx));
+		expect(arrange(reopened, [], presentWith(binance, okx, bybit))).toMatchObject(tapesUnderLevels);
+		// Only one tape shown.
+		expect(arrange(three, [], presentWith(okx))).toMatchObject(tapesUnderLevels);
+	});
+
 	it('places windows when all were closed', () => {
 		expect(arrange(null, [], ['levels'])).toBe('levels');
 		expect(arrange(null, fixed, presentWith())).toBeNull();

@@ -181,11 +181,11 @@ export function boxesOf(
 		}
 		const shown = node.children.flatMap((child, i) => (hasShown(child) ? [i] : []));
 		const isRow = node.dir === 'row';
-		const length = (isRow ? box.width : box.height) - gap * (shown.length - 1);
+		const length = Math.max(0, (isRow ? box.width : box.height) - gap * (shown.length - 1));
 		const unit = length / shown.reduce((sum, i) => sum + node.sizes[i]!, 0);
 		let at = isRow ? box.left : box.top;
 		shown.forEach((i, k) => {
-			const size = node.sizes[i]! * unit;
+			const size = Math.max(0, node.sizes[i]! * unit);
 			const part = isRow ? { ...box, left: at, width: size } : { ...box, top: at, height: size };
 			place(node.children[i]!, [...path, i], part);
 			at += size;

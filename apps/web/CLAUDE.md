@@ -31,7 +31,7 @@ Shows service data and calculates nothing about the market itself. Preact, CSS m
 - Long tables redraw often: rows use `memo`, so pass them unchanged objects and stable callbacks. The levels grid keeps unchanged rows between polls (`reuseRows`) and reads the price only as level numbers, so a price tick does not redraw it.
 - `usePolling` aborts the old request on a new key and asks nothing while the tab is hidden. Levels of long periods are polled less often, and a period that has ended only once (`refreshMs`).
 - The levels grid is a CSS subgrid of the levels window, so its columns line up with the headers. Its scrollbar is not subtracted from the last track: those cells keep room for it.
-- The layout is a file of the service (`/api/layout`), filters stay in `localStorage`. It keeps windows not shown (hidden columns, other market types) in place. Windows are one flat list by id, placed from `boxesOf`, so layout changes never mount them again. The hovered level and the shifts of the levels reach the tapes through stores (`hooks/createStore.ts`), not through `Terminal`.
+- The layout is a file of the service (`/api/layout`), filters stay in `localStorage`. It keeps windows not shown (hidden columns, other market types) in place. Windows are one flat list by id, placed from `boxesOf`, so layout changes never mount them again. The hovered level and the levels (polled by `app/LevelsSource/LevelsSource.tsx`, open window or not) reach the windows through stores (`hooks/createStore.ts`), not through `Terminal`.
 - Saved filters can come from an older version or name a ticker that is no longer recorded.
 
 ## After a change

@@ -35,19 +35,25 @@ const px = ({ left, top, width, height }: Box) => ({
 	height: `${height}px`,
 });
 
-/** Calls `end` on pointerup, pointercancel or Escape, after removing every listener. */
+/**
+ * Calls `end` on pointerup, pointercancel, a lost pointer capture of `element` (it went away) or Escape, after removing
+ * every listener. Only pointerup is done; the others cancel.
+ */
 function follow(element: EventTarget, move: (event: PointerEvent) => void, end: (isDone: boolean) => void) {
 	const stop = (event: Event) => {
 		if (event instanceof KeyboardEvent && event.key !== 'Escape') return;
 		element.removeEventListener('pointermove', move as EventListener);
 		element.removeEventListener('pointerup', stop);
 		element.removeEventListener('pointercancel', stop);
+		element.removeEventListener('lostpointercapture', stop);
 		removeEventListener('keydown', stop);
 		end(event.type === 'pointerup');
 	};
 	element.addEventListener('pointermove', move as EventListener);
 	element.addEventListener('pointerup', stop);
 	element.addEventListener('pointercancel', stop);
+	// The window itself captures nothing, and others' captures must not cancel a window drag.
+	if (element !== window) element.addEventListener('lostpointercapture', stop);
 	addEventListener('keydown', stop);
 }
 

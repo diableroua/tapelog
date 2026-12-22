@@ -188,6 +188,9 @@ describe('boxesOf', () => {
 			c: { left: 0, top: 0, width: 100, height: 100 },
 		});
 		expect(boxesOf(tree, 100, 100, 6, () => false)).toEqual({ windows: {}, splitters: [] });
+		// An area smaller than the gaps gives empty windows, not negative ones.
+		const tiny = boxesOf(row(['a', 'b', 'c'], [1, 1, 1]), 4, 4, 6).windows;
+		expect(Object.values(tiny).every((box) => box.width === 0 && box.height === 4)).toBe(true);
 	});
 });
 

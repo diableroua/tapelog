@@ -7,12 +7,13 @@ export function useStore<T, S>(store: Store<T>, select: (value: T) => S): S {
 	const value = select(store.get());
 	const latest = useRef({ select, value });
 	latest.current = { select, value };
-	useEffect(
-		() =>
-			store.subscribe(() => {
-				if (!Object.is(latest.current.select(store.get()), latest.current.value)) redraw();
-			}),
-		[store],
-	);
+	useEffect(() => {
+		const check = () => {
+			if (!Object.is(latest.current.select(store.get()), latest.current.value)) redraw();
+		};
+		const unsubscribe = store.subscribe(check);
+		check(); // a change between drawing and subscribing
+		return unsubscribe;
+	}, [store]);
 	return value;
 }

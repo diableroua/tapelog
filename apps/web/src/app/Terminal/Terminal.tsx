@@ -18,6 +18,7 @@ import { CoinPicker, exchangesOf, marketOf, type Coin } from '../../features/mar
 import { MarksPanel } from '../../features/marks';
 import { StatusPanel } from '../../features/status';
 import { LevelsBoard, type Column } from '../LevelsBoard';
+import { LevelsSource, type LevelsState } from '../LevelsSource';
 import { TapeHead } from '../TapeHead';
 import { TapeWindow } from '../TapeWindow';
 import styles from './Terminal.module.css';
@@ -36,11 +37,11 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 	const { filters, update, updateView, updateMarket } = useFilters(markets);
 	const [selected, setSelected] = useState<LevelChoice | null>(null);
 	/**
-	 * The level under the pointer or the focus in the levels window, and the shift of each market to the reference
-	 * scale: read by the tapes themselves, so that hovering and new levels redraw nothing else.
+	 * The level under the pointer or the focus in the levels window, and the last levels answer: read by the levels
+	 * window and the tapes themselves, so that hovering and new levels redraw nothing else.
 	 */
 	const [hovered] = useState(() => createStore<number | null>(null));
-	const [shifts] = useState(() => createStore(new Map<number, number>()));
+	const [levels] = useState(() => createStore<LevelsState>({ data: undefined, error: undefined }));
 	const { view, period, xBps, horizonMin } = filters;
 
 	const exchanges = exchangesOf(venues, markets, view.type);
@@ -130,7 +131,7 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 					selected={opened ? selected : null}
 					onSelect={select}
 					onHover={hovered.set}
-					shifts={shifts}
+					levels={levels}
 					onChoose={choose}
 					onAdd={onAdd}
 					onStop={onStop}
@@ -174,7 +175,7 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 					step={query?.step}
 					selected={opened ? selected.aligned : null}
 					hovered={hovered}
-					shifts={shifts}
+					levels={levels}
 				/>
 			) : (
 				note('Not recorded')
@@ -194,6 +195,7 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 				{layout.isFailed && <span class="error">Layout not loaded from the service, retrying</span>}
 				{layout.saveError && <span class="error">Layout not saved: {layout.saveError}</span>}
 			</header>
+			<LevelsSource levelMarkets={levelMarkets} query={query} levels={levels} />
 			<Tiling
 				root={layout.root}
 				windows={windows}

@@ -56,7 +56,8 @@ function placeOf(id: string, root: TileNode | null, present: string[]): [string 
 		return [null, 'right', 0.22];
 	}
 	if (id === 'filters') return [null, 'top', 0.07];
-	const tapes = shown.filter(isTape);
+	// Every tape, hidden ones too: a hidden tape shown again stays under the levels.
+	const tapes = leavesOf(root).filter(isTape);
 	return tapes.length ? [tapes, 'top', 0.6] : [null, 'left', 0.7];
 }
 

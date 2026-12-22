@@ -1,12 +1,12 @@
-import { useEffect } from 'preact/hooks';
 import type { Market, Venue } from '../../api';
-import type { Store } from '../../hooks';
+import { useStore, type Store } from '../../hooks';
 import { TYPE_NAMES } from '../../lib';
 import type { Filters } from '../../features/filters';
-import { LevelsGrid, shiftOf, useLevelsView, type LevelChoice, type LevelQuery } from '../../features/levels';
+import { LevelsGrid, type LevelChoice, type LevelQuery } from '../../features/levels';
 import type { Coin } from '../../features/markets';
 import { Ticker } from '../../features/status';
 import { ColumnHead } from '../ColumnHead';
+import type { LevelsState } from '../LevelsSource';
 import styles from './LevelsBoard.module.css';
 
 /** One exchange on the screen, with the ticker of the coin it shows, if it records one. */
@@ -26,8 +26,7 @@ type Props = {
 	selected: LevelChoice | null;
 	onSelect: (choice: LevelChoice) => void;
 	onHover: (level: number | null) => void;
-	/** Receives the shift of each market with levels to the reference scale, for the tapes. */
-	shifts: Store<Map<number, number>>;
+	levels: Store<LevelsState>;
 	onChoose: (market: Market) => void;
 	onAdd: (venue: Venue, symbol: string) => Promise<Market>;
 	onStop: (market: Market) => Promise<void>;
@@ -45,17 +44,10 @@ export function LevelsBoard({
 	selected,
 	onSelect,
 	onHover,
-	shifts,
+	levels,
 	...handlers
 }: Props) {
-	const { data: view, error } = useLevelsView(
-		levelMarkets.filter((id) => id !== null),
-		query,
-	);
-	useEffect(() => {
-		shifts.set(new Map(view?.columns.map((column) => [column.market, shiftOf(column)])));
-		return () => shifts.set(new Map());
-	}, [view]);
+	const { data: view, error } = useStore(levels, (value) => value);
 	const reference = levelMarkets.find((id) => id !== null) ?? undefined;
 	const primary = columns.find(({ market }) => market)?.market;
 	const columnOf = (market: Market) => view?.columns.find((column) => column.market === market.id);
