@@ -3,7 +3,7 @@ import { SECOND, type Trade } from '@tapelog/core';
 import type { Join, Segment, Storage } from '../storage/index.ts';
 import type { StoredHole } from './findHole.ts';
 import { Ingest } from './Ingest.ts';
-import { MarketRanker, RANK_WINDOW_MS, coveredFrom } from './MarketRanker.ts';
+import { MarketRanker, RANK_WINDOW_MS, warmupFrom } from './MarketRanker.ts';
 import { SETTLE_LOOKBACK_MS, settle } from './settle.ts';
 
 const COMMIT_MS = 1000;
@@ -60,5 +60,7 @@ export class HoleWriter {
 function rankerAfter(storage: Storage, market: number, left: Segment | undefined): MarketRanker {
 	if (!left) return new MarketRanker();
 	const past = storage.ranks.range(market, left.toTs - RANK_WINDOW_MS, left.toTs + 1);
-	return new MarketRanker(coveredFrom(storage, market, left), past);
+	const segments = storage.segments.list(market);
+	const index = segments.findIndex(({ id }) => id === left.id);
+	return new MarketRanker(warmupFrom(storage, market, segments, index), past);
 }

@@ -13,9 +13,9 @@ type Props = {
 	/** Volume of the largest level of each column. */
 	maxima: number[];
 	summaryMax: number;
-	/** Exchange of each market that can confirm: aligned and without gaps. */
+	/** Exchange of each market that can confirm: aligned and complete. */
 	names: Map<number, string>;
-	/** Some aligned column has gaps, so the summary lacks part of the volume. */
+	/** Some aligned column is incomplete, so the summary lacks part of the volume. */
 	isPartial: boolean;
 	/** Column of the reference market: a summary cell opens its level. */
 	referenceIndex: number;

@@ -32,8 +32,10 @@ const column = (market: number, shift: number | null, levels: number[], gaps: Le
 	offset: shift === null ? null : shift * 10,
 	rows: levels.map(cell),
 	gaps,
+	isIncomplete: gaps.some(({ fromTs, toTs }) => toTs - fromTs > 300_000),
 });
-const gap = [{ fromTs: 1000, toTs: 6000 }];
+const gap = [{ fromTs: 1000, toTs: 400_000 }];
+const shortGap = [{ fromTs: 1000, toTs: 6000 }];
 
 it('puts every column on the reference scale and joins their levels', () => {
 	const summary = [101, 100].map((level) => ({ level, price: level * 10 }) as SummaryRow);
@@ -61,8 +63,13 @@ it('shows the offset of a column or why it has none', () => {
 	expect(offsetText(undefined, false, 0.1)).toBe('');
 });
 
-it('counts only aligned columns without gaps as those that can confirm', () => {
-	const columns = [column(5, 0, [100]), column(7, 1, [100], gap), column(9, null, [100]), column(11, 0, [100])];
+it('counts only aligned columns without long gaps as those that can confirm', () => {
+	const columns = [
+		column(5, 0, [100]),
+		column(7, 1, [100], gap),
+		column(9, null, [100]),
+		column(11, 0, [100], shortGap),
+	];
 	const shown = [5, null, 7, 9, 11];
 	const exchanges = ['Binance', 'Spot', 'Bybit', 'OKX', 'Hyperliquid'];
 	expect(coverageOf(columns, shown, exchanges)).toEqual({
@@ -115,5 +122,6 @@ it('says in one line why the levels of a column are missing or partial', () => {
 	expect(columnNote(column(5, 0, []), true, true)).toBe('No trades in this period');
 	expect(columnNote(column(5, null, [100]), true, true)).toBe('Not aligned: own prices, not in the summary');
 	expect(columnNote(column(5, 0, [100], gap), true, undefined)).toBe('Gaps in this period: volume is partial');
+	expect(columnNote(column(5, 0, [100], shortGap), true, true)).toBe('Short gaps in this period, under 5 min each');
 	expect(columnNote(column(5, 0, [100]), true, true)).toBe(null);
 });

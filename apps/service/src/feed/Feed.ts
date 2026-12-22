@@ -25,6 +25,7 @@ type Options = { storage: Storage; market: Market; exchange: Exchange };
  * Data of one market. Live trades are saved at once, without ranks while the 24 h before them are incomplete.
  * Meanwhile the loader fills holes behind them, and then the waiting series get their ranks.
  * A hole that cannot be filled becomes permanent when 24 h after it are stored, see #canGiveUp and findHole.
+ * Ranking does not wait for a short hole, but it is still tried again until then.
  */
 export class Feed {
 	readonly market: Market;
@@ -150,16 +151,16 @@ export class Feed {
 				// After an interruption the hole is not known until something after it is saved. The next flush does that.
 				const last = this.#storage.segments.list(this.market.id).at(-1);
 				if (last?.id !== live.segmentId) return;
-				if (this.#loader.findHole(startTs) && !this.#canGiveUp(last!)) {
+				if (this.#loader.findHole(startTs, { isLongOnly: true }) && !this.#canGiveUp()) {
 					await this.#settleHistory(); // later holes may be filled
 					return;
 				}
-				this.#loadError = null;
 				this.#isRanking = true;
 				if (!(await this.#startRanking(live))) return;
 			}
 			await this.#settleHistory();
-			if (live !== this.#live) return;
+			if (live !== this.#live || this.#loader.findHole(startTs)) return; // a short hole is tried again later
+			this.#loadError = null; // what failed is filled or permanent now
 			this.#isReady = true;
 			this.#forgetFailures();
 		} catch (error) {
@@ -174,13 +175,13 @@ export class Feed {
 	 * Ranking makes the holes before it permanent. One error is not enough for that, even when 24 h after the hole
 	 * are stored already, and errors without a connection say nothing about the hole.
 	 */
-	#canGiveUp(last: Segment): boolean {
+	#canGiveUp(): boolean {
 		return (
 			this.isConnected &&
 			this.#failures >= GIVE_UP_FAILURES &&
 			this.#failingSince !== undefined &&
 			Date.now() - this.#failingSince >= GIVE_UP_MS &&
-			hasFullWindow(this.#storage, this.market.id, last)
+			hasFullWindow(this.#storage, this.market.id, this.#storage.segments.list(this.market.id))
 		);
 	}
 

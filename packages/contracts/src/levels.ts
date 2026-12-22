@@ -41,6 +41,11 @@ export type LevelColumn = {
 	 * lack the volume of these parts.
 	 */
 	gaps: Interval[];
+	/**
+	 * Some gap in the period is longer than a short hole (5 min): the volume is a partial sum, and the market does
+	 * not confirm. Shorter gaps are still listed in `gaps`.
+	 */
+	isIncomplete: boolean;
 };
 
 /** Volume of the aligned columns at one level of the reference market. */

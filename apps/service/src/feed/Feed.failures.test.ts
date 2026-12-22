@@ -310,3 +310,70 @@ it('does not give up a hole before 24 h after it are stored, but settles what it
 	await keepTrying(feed);
 	expect(storage.ranks.lastRankedTs(0)).toBeNull();
 });
+
+it('ranks across a short hole at once, keeps trying it and fills it later', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, end] = [8.2, 8.5, 8.7].map(at) as [number, number, number];
+	const c = all.findIndex((t, i) => t.ts > all[b - 1]!.ts + 180_000 && t.ts - all[i - 1]!.ts > 500);
+	let asked = 0;
+	let canFill = false;
+	const feed = start(storage, (instrument, hole) => {
+		if (Number(hole.after?.id) === all[b - 1]!.id) {
+			asked++;
+			if (!canFill) throw new Error('no trades');
+		}
+		return exchange.loadHole(instrument, hole);
+	});
+	push(feed, a, b);
+	push(feed, c, end);
+	await idle(feed);
+	expect(feed.status().error).toContain('no trades');
+	expect(storage.segments.list(0)).toHaveLength(2);
+	// No new warm-up and no waiting for the hole: the series right after it are ranked already.
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+	const afterHole = storage.series.since(0, all[c]!.ts).filter((row) => row.knownTs < all[c]!.ts + 3600_000);
+	expect(afterHole.length).toBeGreaterThan(20);
+	expect(afterHole.every((row) => row.sizeRank !== null)).toBe(true);
+	expectAlmostAll(storage, c, end);
+
+	const tried = asked;
+	passHours(1);
+	await idle(feed);
+	expect(asked).toBeGreaterThan(tried);
+	canFill = true;
+	passHours(1);
+	await idle(feed);
+	expect(feed.status().error).toBeNull();
+	expect(storage.segments.list(0)).toHaveLength(1);
+	expect(countTrades(storage)).toBe(end);
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+	const inHole = storage.series.since(0, all[b]!.ts).filter((row) => row.knownTs < all[c]!.ts);
+	expect(inHole.length).toBeGreaterThan(0);
+	expect(inHole.every((row) => row.sizeRank !== null)).toBe(true);
+});
+
+it('gives up trying a short hole when 24 h after it are stored', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, mid, end] = [8.2, 8.5, 8.6, 9.6].map(at) as [number, number, number, number];
+	const c = all.findIndex((t, i) => t.ts > all[b - 1]!.ts + 180_000 && t.ts - all[i - 1]!.ts > 500);
+	let asked = 0;
+	const feed = start(storage, (instrument, hole) => {
+		if (!hole.after) return exchange.loadHole(instrument, hole);
+		asked++;
+		throw new Error('no trades');
+	});
+	push(feed, a, b);
+	push(feed, c, mid);
+	await idle(feed);
+	expect(asked).toBeGreaterThan(0);
+	expect(feed.status().error).toContain('no trades');
+	for (let i = mid; i < end; i++) feed.push(all[i]!, true);
+	passHours(1);
+	await idle(feed);
+	expect(feed.status().error).toBeNull(); // more than 24 h after it are stored
+	const tried = asked;
+	await keepTrying(feed);
+	expect(asked).toBe(tried);
+	expect(storage.segments.list(0)).toHaveLength(2);
+	expect(storage.series.since(0, all[c]!.ts).every((row) => row.sizeRank !== null)).toBe(true);
+});

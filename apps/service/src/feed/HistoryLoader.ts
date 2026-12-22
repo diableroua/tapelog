@@ -2,7 +2,7 @@ import { setImmediate } from 'node:timers/promises';
 import type { Market } from '@tapelog/contracts';
 import type { Exchange } from '@tapelog/exchanges';
 import type { Segment, Storage } from '../storage/index.ts';
-import { findHole, type StoredHole } from './findHole.ts';
+import { findHole, isShortHole, type StoredHole } from './findHole.ts';
 import { HoleWriter } from './HoleWriter.ts';
 
 type Options = { storage: Storage; market: Market; exchange: Exchange; signal: AbortSignal };
@@ -28,26 +28,32 @@ export class HistoryLoader {
 		return this.#loadingTs;
 	}
 
-	findHole(startTs: number, skipped?: Set<Segment['firstId']>): StoredHole | undefined {
+	findHole(
+		startTs: number,
+		options: { skipped?: Set<Segment['firstId']>; isLongOnly?: boolean } = {},
+	): StoredHole | undefined {
 		const { id } = this.#market;
 		const rankedTs = this.#storage.ranks.lastRankedTs(id);
-		return findHole(this.#storage.segments.list(id), { startTs, rankedTs, skipped });
+		return findHole(this.#storage.segments.list(id), { startTs, rankedTs, ...options });
 	}
 
 	/** A hole that cannot be filled does not stop the others. In the end the first error is thrown. */
 	async fillHoles(startTs: number) {
 		const errors: unknown[] = [];
 		const failed = new Set<Segment['firstId']>();
+		let isWaiting = false;
 		try {
 			let hole;
-			while ((hole = this.findHole(startTs, failed))) {
+			while ((hole = this.findHole(startTs, { skipped: failed }))) {
 				try {
-					// Ranks after a hole that is still to be filled would be wrong, and they would make it permanent.
-					await this.#fill(hole, hole.left?.toTs ?? startTs, failed.size === 0);
+					// Ranks after a long hole that is still to be filled would be wrong, and would make it permanent.
+					// Ranking goes on across a short one.
+					await this.#fill(hole, hole.left?.toTs ?? startTs, !isWaiting);
 				} catch (error) {
 					this.#signal.throwIfAborted();
 					errors.push(error);
 					failed.add(hole.right.firstId);
+					isWaiting ||= !isShortHole(hole.left, hole.right);
 				}
 			}
 		} finally {

@@ -81,6 +81,41 @@ it('gives the same data as one pass when the stream starts late and breaks', { t
 	expect(Math.abs(actual.length - reference.length)).toBeLessThanOrEqual(3);
 });
 
+it('ranks across a short hole it cannot fill like one pass without its trades', { timeout: 60_000 }, async () => {
+	const [a, b, mid] = [0.9, 0.93, 0.96].map(burstAt) as [number, number, number];
+	// A pause of over 3 min, but at most 5 min
+	const c = all.findIndex((t, i) => t.ts > all[b - 1]!.ts + 180_000 && t.ts - all[i - 1]!.ts > 500);
+	expect(all[c]!.ts - all[b - 1]!.ts).toBeLessThanOrEqual(300_000);
+	const loadHole: Exchange['loadHole'] = (instrument, hole) => {
+		if (Number(hole.after?.id) === all[b - 1]!.id) throw new Error('no trades');
+		return exchange.loadHole(instrument, hole);
+	};
+	const storage = openStorage(':memory:');
+	const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
+	feed.isConnected = true;
+	send(feed, a, b);
+	send(feed, c, mid); // ranked in a batch
+	await vi.waitFor(() => {
+		feed.flush();
+		expect(storage.segments.list(0).map((segment) => segment.fromTs)).toEqual([-DAY, all[c]!.ts]);
+		expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+		expect(feed.status().loadingTs).toBeNull();
+	}, 20_000);
+	resume(feed, mid, all.length); // ranked trade by trade
+
+	const expected = storeAll([...all.slice(0, b), ...all.slice(c)]);
+	const joins = [all[a]!, all[c]!];
+	const [actual, reference] = [settledSeries(storage, joins), settledSeries(expected, joins)];
+	const known = new Set(reference);
+	expect(reference.length).toBeGreaterThan(500);
+	expect(actual.filter((s) => !known.has(s)).length).toBeLessThanOrEqual(reference.length * 0.01);
+	expect(Math.abs(actual.length - reference.length)).toBeLessThanOrEqual(3);
+	// No new warm-up: the series of the first hour after the hole have ranks.
+	const firstHour = storage.series.since(0, all[c]!.ts).filter((row) => row.knownTs < all[c]!.ts + 3600_000);
+	expect(firstHour.length).toBeGreaterThan(20);
+	expect(firstHour.every((row) => row.sizeRank !== null)).toBe(true);
+});
+
 it('loses nothing when saving fails for a while', { timeout: 60_000 }, async () => {
 	const storage = openStorage(':memory:');
 	const feed = new Feed({ storage, market, exchange });

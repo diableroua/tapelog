@@ -24,7 +24,7 @@ The numbers are starting values. Tune them only on the training period.
 | Efficiency | Percentile of the effect (0–100) among series of the same size class over the past 24 h. Classes: size percentiles 0–90, 90–99, 99–100 |
 | Retention | Move from the price before the series to the price 10 s, 1 min and 5 min after the series became known |
 
-The first 24 h of trades of a ticker are warm-up and get no percentiles or labels. The same applies to the 24 h after a hole that cannot be filled. Series that look large among those known so far are still shown.
+The first 24 h of trades of a ticker are warm-up and get no percentiles or labels. The same applies to the 24 h after a hole longer than 5 min that cannot be filled. A **short hole**, at most 5 min from the last trade before it to the first trade after it, does not restart the warm-up: ranking goes on across it, and it stays visible as missing data. Series that look large among those known so far are still shown.
 
 ### Labels
 
@@ -47,8 +47,8 @@ The tape shows series at or above the 90th size percentile. Level volume include
 - **Visit:** price entered the bucket. A new visit counts only after price has moved at least one step away.
 - **Reaction:** which comes first from the entry price: X in the direction of travel (**broken**) or X against it (**held**). X is at least one step. If neither happens within the horizon (5, 15 or 60 min): **no reaction**. Prices after a data gap never decide a visit made before it: its result is **unknown**.
 - **Alignment:** markets of one coin on several exchanges trade at slightly different prices. The first market on the screen is the reference. Another market's offset is the median of its 1-second close minus the reference close over common seconds of the period (a long period takes every n-th second of the market with fewer seconds, at most 50 000, so a quiet market keeps all its common seconds). Its shift is the offset in whole steps, rounded; its level minus the shift is the reference level at the same price. Without common seconds, or with an offset over 2% of the reference price, the market is not aligned: it keeps its column but stays out of the summary.
-- **Summary:** volume of all aligned markets added up by reference level. Its price is the reference price of that level. A market with a data gap in the period is **incomplete**: its volume is still added, and the summary says that the sum is partial and names the incomplete exchanges.
-- **Confirmation:** a market confirms a level when its volume there is at or above the 80th percentile of its own level volumes in the period (nearest rank: the smallest volume with at least 80% of the levels at or below it). An incomplete market never confirms, and the count "n/m" includes only the aligned markets without gaps.
+- **Summary:** volume of all aligned markets added up by reference level. Its price is the reference price of that level. A market with a data gap longer than 5 min within the period is **incomplete**: its volume is still added, and the summary says that the sum is partial and names the incomplete exchanges. Shorter gaps are still shown in the column, but do not make the market incomplete.
+- **Confirmation:** a market confirms a level when its volume there is at or above the 80th percentile of its own level volumes in the period (nearest rank: the smallest volume with at least 80% of the levels at or below it). An incomplete market never confirms, and the count "n/m" includes only the aligned markets that are not incomplete.
 
 The bounds are symmetric, so a random walk gives about 50% held. Always show the visit count next to the share.
 
@@ -84,6 +84,7 @@ feed uses packages/core for every calculation
 - **Loading:** the live stream starts at once. Behind it, the last 8 days load from daily archives and the rest of today through REST (up to about 25 min per ticker late in the UTC day). Until that ends, live series have no efficiency or label.
 - **Quiet and new tickers:** history starts loading after the first live trade. A ticker listed less than 8 days ago starts from its first trade. If the exchange has no data for a part of the history, the terminal shows an error and does not treat that part as empty.
 - **Holes that cannot be filled** do not stop the others from loading. The terminal shows the error and tries again less and less often, at least every 30 min. When loading has failed for an hour, at least 5 times, and 24 h after such a hole are stored, it becomes permanent: it stays visible as missing data, and ranking starts without it.
+- **Short holes** (at most 5 min) never hold ranking back: once an attempt to load one has failed, ranking goes on across it at once. It is still tried again the same way until 24 h after it are stored, and then it becomes permanent. Filled late, its own series are ranked against the 24 h before them; the series after it keep the ranks they got when they became known, without its trades.
 - **One writer:** a database is locked by the process that records into it; a second one refuses to start.
 - **Gaps:** the connector tells which trades may be missing (Binance: by trade ids) and loads them. After a disconnect or restart the missing trades load the same way. Volume at the joins is exact; one series at a join can be cut or lost.
 - Updates reach the interface through server-sent events. Level queries run in worker threads, the markets of a view in parallel; each worker keeps the bars of its markets between queries.

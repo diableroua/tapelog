@@ -81,7 +81,7 @@ it('gives a single market its usual rows and a summary of them', () => {
 	const day = { ...query, fromTs: trades[0]!.ts, toTs: trades.at(-1)!.ts + 60_000, step: 50 };
 	const rows = levelRows(storage, new BarCache(storage), market, day);
 	const view = viewOf(storage, [market], day);
-	expect(view.columns).toEqual([{ market: 0, shift: 0, offset: 0, rows, gaps: [] }]);
+	expect(view.columns).toEqual([{ market: 0, shift: 0, offset: 0, rows, gaps: [], isIncomplete: false }]);
 	expect(view.summary.map(({ level, buyUsd, sellUsd }) => ({ level, buyUsd, sellUsd }))).toEqual(
 		rows.map(({ level, buyUsd, sellUsd }) => ({ level, buyUsd, sellUsd })),
 	);
@@ -109,15 +109,27 @@ it('tells the missing time of each column, so an incomplete summary can be shown
 	]);
 });
 
-it('does not let a market with gaps in the period confirm, but adds its volume', () => {
+it('does not let a market with a gap over 5 min in the period confirm, but adds its volume', () => {
 	const storage = twoMarkets();
-	store(storage, 1, -1, 10_000, [50_012.3], [1]); // market 1 now has a hole from 2000 to 10 000
-	const view = viewOf(storage, [0, 1].map(marketWithId), { ...query, toTs: 11_000 });
-	expect(view.columns[1]!.gaps).toEqual([{ fromTs: 2000, toTs: 10_000 }]);
+	store(storage, 1, -1, 302_001, [50_012.3], [1]); // market 1 now has a hole from 2000 to 302 001
+	const view = viewOf(storage, [0, 1].map(marketWithId), { ...query, toTs: 303_000 });
+	expect(view.columns[1]).toMatchObject({ gaps: [{ fromTs: 2000, toTs: 302_001 }], isIncomplete: true });
 	expect(view.summary.map(({ level, confirmedBy }) => [level, confirmedBy])).toEqual([
 		[5002, [0]],
 		[5001, []],
 		[5000, []],
 	]);
 	expect(view.summary.at(-1)!.sellUsd).toBeCloseTo(4 * 50_012.3 + 50_012.3, 6);
+});
+
+it('lists a gap of at most 5 min, but lets the market confirm', () => {
+	const storage = twoMarkets();
+	store(storage, 1, -1, 302_000, [50_012.3], [1]); // a hole of exactly 5 min
+	const view = viewOf(storage, [0, 1].map(marketWithId), { ...query, toTs: 303_000 });
+	expect(view.columns[1]).toMatchObject({ gaps: [{ fromTs: 2000, toTs: 302_000 }], isIncomplete: false });
+	expect(view.summary.map(({ level, confirmedBy }) => [level, confirmedBy])).toEqual([
+		[5002, [0]],
+		[5001, []],
+		[5000, [1]],
+	]);
 });

@@ -1,5 +1,5 @@
 import type { RankEntry, Storage } from '../storage/index.ts';
-import { MarketRanker, RANK_WINDOW_MS, coveredFrom } from './MarketRanker.ts';
+import { MarketRanker, RANK_WINDOW_MS, warmupFrom } from './MarketRanker.ts';
 
 /** Takes about 0.1 s. */
 const BATCH = 10_000;
@@ -14,14 +14,14 @@ export function* rankPending(storage: Storage, market: number): Generator<void, 
 	const segments = storage.segments.list(market);
 	if (!segments.length) throw new Error('Nothing to rank');
 	let fromTs = storage.ranks.firstUnrankedTs(market) ?? segments.at(-1)!.toTs + 1;
-	// Every segment after a hole has its own warm-up.
+	// Every segment after a hole that is not short has its own warm-up.
 	let index = Math.max(
 		0,
 		segments.findLastIndex((segment) => segment.fromTs <= fromTs),
 	);
 	const startRanker = () =>
 		new MarketRanker(
-			coveredFrom(storage, market, segments[index]!),
+			warmupFrom(storage, market, segments, index),
 			storage.ranks.range(market, fromTs - RANK_WINDOW_MS, fromTs),
 		);
 	let ranker = startRanker();

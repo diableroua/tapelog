@@ -11,6 +11,8 @@ export const DEFAULTS = {
 	confirmPct: 80,
 	/** Markets further apart than this share of price do not quote the same unit of the coin, or one has bad data. */
 	maxOffsetShare: 0.02,
+	/** A data hole up to this long does not restart the warm-up of ranks and does not make levels incomplete. */
+	shortHoleMs: 5 * 60_000,
 };
 
 export type Params = typeof DEFAULTS;
