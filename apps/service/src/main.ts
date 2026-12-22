@@ -40,13 +40,21 @@ const timer = setInterval(() => {
 	server.send({ status: recorder.status(), series });
 }, FLUSH_MS);
 
-const stop = () => {
-	clearInterval(timer);
-	recorder.close();
-	server.close();
-	unlock();
-	process.exit(0);
+let isStopping = false;
+/** Once only: a second signal while stopping does nothing. The database is unlocked whatever fails. */
+const stop = async () => {
+	if (isStopping) return;
+	isStopping = true;
+	try {
+		clearInterval(timer);
+		recorder.close();
+		server.close();
+		await levels.close();
+	} finally {
+		unlock();
+		process.exit(0);
+	}
 };
-process.on('SIGINT', stop);
-process.on('SIGTERM', stop);
+process.on('SIGINT', () => void stop());
+process.on('SIGTERM', () => void stop());
 server.server.on('listening', () => console.log(`Tapelog: http://127.0.0.1:${PORT}`));

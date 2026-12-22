@@ -1,5 +1,6 @@
 export {
 	MARKET_TYPES,
+	type Interval,
 	type LevelColumn,
 	type LevelRow,
 	type LevelsView,

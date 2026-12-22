@@ -1,8 +1,8 @@
 import { setImmediate } from 'node:timers/promises';
-import type { Market, SeriesRow, Status } from '@tapelog/contracts';
+import type { Interval, Market, SeriesRow, Status } from '@tapelog/contracts';
 import { DAY, DEFAULTS, HOUR, MINUTE, SECOND, dayStart, type Trade } from '@tapelog/core';
 import type { Exchange, TradePoint } from '@tapelog/exchanges';
-import type { Segment, Storage } from '../storage/index.ts';
+import { gapsOf, type Segment, type Storage } from '../storage/index.ts';
 import { HistoryLoader, type HoleFailure } from './HistoryLoader.ts';
 import { Ingest } from './Ingest.ts';
 import { SHORT_RETRY_MS, isShortHole, type FoundHole } from './findHole.ts';
@@ -30,6 +30,20 @@ const SHORT_HOLE_FAILURES = 3;
 const CUT_KEEP_MS = 2 * MINUTE;
 
 type Options = { storage: Storage; market: Market; exchange: Exchange };
+
+/**
+ * All gaps up to now, see Status.gaps: time before the first stored trade is missing too. One entry per hole that
+ * was never filled, so the list grows slowly over months; the interface needs all of it for custom periods.
+ */
+export function statusGaps(segments: Segment[], offline: Interval[]) {
+	const now = Date.now();
+	return gapsOf(segments, 0, now, offline, now);
+}
+
+/** A short or late hole that failed with an error of the exchange shows as a gap. A failure to store never does. */
+const isQuiet = ({ hole, isSaving }: HoleFailure) => (hole.isShort || hole.isLate) && !isSaving;
+/** A failure counts against its hole only when nothing of it was stored and storing did not fail. */
+const isCounted = ({ hasSaved, isSaving }: HoleFailure) => !hasSaved && !isSaving;
 /** Counted failures of one hole, and when the first of them was. */
 type Attempts = { failures: number; sinceTs: number };
 
@@ -48,6 +62,15 @@ export class Feed {
 	/** The last stored trade. A first trade that is next to it continues its segment. */
 	readonly after: TradePoint | undefined;
 	#isConnected = false;
+	/**
+	 * Spans without a connection since the last stored trade, by the clock: after it, only these are known to be
+	 * missing, and a quiet market is not. The first starts at the last stored trade, as nothing was recording before.
+	 */
+	#offline: Interval[] = [];
+	/** Start of the span without a connection going on now. */
+	#offlineSince: number | undefined;
+	/** When the newest pushed trade was received, by the clock. */
+	#receivedAt = -Infinity;
 	/** Changes of the connection, so that an attempt to load knows whether it broke meanwhile. */
 	#connectionChanges = 0;
 	#storage: Storage;
@@ -79,16 +102,25 @@ export class Feed {
 	#rankError: string | null = null;
 	/** Missing trades that could not be marked stay inside stored data: shown until a restart. */
 	#cutError: string | null = null;
-	/** Times of the trades after recent cuts, by id: a hole loads everything before such a trade, so it is cut once. */
+	/**
+	 * Times of the trades after recent cuts, by id: a hole loads everything before such a trade, so it is cut once.
+	 * Connectors promise to report a run of missed trades once; this repeats that promise on purpose, because a
+	 * second cut would load the hole's trades again and double their volume.
+	 */
 	#cutBefore = new Map<Trade['id'], number>();
+	/** Stored segments for the status: read again when they change other than by live trades extending the last. */
+	#segments: Segment[] = [];
 
 	constructor({ storage, market, exchange }: Options) {
 		this.market = market;
 		this.#storage = storage;
 		const onWritten = () => this.#afterWrite();
-		this.#loader = new HistoryLoader({ storage, market, exchange, signal: this.#closing.signal, onWritten });
+		const onSegments = () => this.#readSegments();
+		const signal = this.#closing.signal;
+		this.#loader = new HistoryLoader({ storage, market, exchange, signal, onWritten, onSegments });
 		const stored = storage.segments.list(market.id).at(-1);
 		this.after = stored && { id: stored.lastId, ts: stored.toTs };
+		this.#offlineSince = stored?.toTs;
 		this.#live = this.#startLive(stored);
 	}
 
@@ -101,6 +133,10 @@ export class Feed {
 		if (isConnected === this.#isConnected) return;
 		this.#isConnected = isConnected;
 		this.#connectionChanges++;
+		const now = Date.now();
+		if (!isConnected) this.#offlineSince = now;
+		else if (this.#offlineSince !== undefined) this.#offline.push({ fromTs: this.#offlineSince, toTs: now });
+		if (isConnected) this.#offlineSince = undefined;
 	}
 
 	/** isNext is false when trades before this one may be missing. */
@@ -110,6 +146,7 @@ export class Feed {
 			this.#live = this.#startLive();
 		}
 		this.#last = trade;
+		this.#receivedAt = Date.now();
 		this.#live.push(trade);
 	}
 
@@ -140,7 +177,7 @@ export class Feed {
 				return;
 			}
 			live.segmentId = this.#storage.segments.split(this.market.id, segment, after, before);
-			segments = this.#storage.segments.list(this.market.id);
+			segments = this.#segments = this.#storage.segments.list(this.market.id);
 		} catch (error) {
 			this.#cutError = this.#report(`Cannot mark missing trades before ${before.id}`, error);
 			return;
@@ -168,6 +205,7 @@ export class Feed {
 			this.#settledTs = now;
 			return [...added, ...changed];
 		});
+		if (rows) this.#noteSaved();
 		if (
 			rows &&
 			!this.#isReady &&
@@ -199,13 +237,50 @@ export class Feed {
 			loadingTs:
 				this.#loader.loadingTs ?? (this.#isRanking || this.#isSettling ? (this.#last?.ts ?? null) : null),
 			error: this.#saveError ?? this.#loadError ?? this.#rankError ?? this.#cutError,
-			loaded: this.#storage.segments.list(this.market.id).map(({ fromTs, toTs }) => ({ fromTs, toTs })),
+			gaps: statusGaps(this.#segments, this.offline()),
 		};
+	}
+
+	/** Spans without a connection since the last stored trade, up to now. */
+	offline(): Interval[] {
+		const now = this.#offlineSince === undefined ? [] : [{ fromTs: this.#offlineSince, toTs: Date.now() }];
+		return [...this.#offline, ...now];
+	}
+
+	/** Live trades are saved: they extend the last segment, or start one that has to be read. */
+	#noteSaved() {
+		const last = this.#segments.at(-1);
+		const { segmentId } = this.#live;
+		if (segmentId === undefined || !this.#last) return;
+		if (last?.id !== segmentId) return this.#readSegments();
+		if (this.#last.ts > last.toTs) this.#dropOffline();
+		Object.assign(last, { lastId: this.#last.id, toTs: this.#last.ts });
+	}
+
+	/**
+	 * A later stored trade ends the spans without a connection before it was received: from then on the holes between
+	 * segments tell what is missing. A span after it stays, as when a trade received before a short reconnection is
+	 * saved only after it.
+	 */
+	#dropOffline() {
+		this.#offline = this.#offline.filter(({ toTs }) => toTs > this.#receivedAt);
+	}
+
+	/** Reads the segments again. */
+	#readSegments() {
+		const lastTs = this.#segments.at(-1)?.toTs ?? -Infinity;
+		try {
+			this.#segments = this.#storage.segments.list(this.market.id);
+		} catch (error) {
+			this.#report('Cannot read stored segments', error); // the status shows the last list read
+		}
+		if ((this.#segments.at(-1)?.toTs ?? -Infinity) > lastTs) this.#dropOffline();
 	}
 
 	/** Trades after a possible loss, or trades that continue the stored segment. */
 	#startLive(stored?: Segment) {
 		this.#newHole();
+		this.#readSegments();
 		if (!stored) return new Ingest({ storage: this.#storage, market: this.market });
 		const fromTs = stored.fromTs - (stored.fromTs % SECOND);
 		const priceBefore = this.#storage.bars.lastClose(this.market.id, fromTs, stored.toTs);
@@ -276,6 +351,7 @@ export class Feed {
 		} finally {
 			if (!hasFailed) this.#passErrors = 0;
 			if (holesMade !== this.#holesMade && this.#hasUntried(startTs, failures)) this.#retryAt = 0;
+			this.#readSegments(); // holes were joined or started from the start of the history
 			this.#isFilling = false;
 			this.#isRanking = false;
 		}
@@ -312,14 +388,14 @@ export class Feed {
 		for (const id of this.#attempts.keys()) if (!ids.has(id)) this.#attempts.delete(id);
 		for (const id of this.#cutHoles) if (!ids.has(id)) this.#cutHoles.delete(id);
 		if (!failures.length) return;
-		for (const { hole, isCounted } of failures) {
-			const id = hole.right.firstId;
-			if (!isConnected || !isCounted || !ids.has(id)) continue;
+		for (const failure of failures) {
+			const id = failure.hole.right.firstId;
+			if (!isConnected || !isCounted(failure) || !ids.has(id)) continue;
 			const attempts = this.#attempts.get(id) ?? { failures: 0, sinceTs: Date.now() };
 			this.#attempts.set(id, { ...attempts, failures: attempts.failures + 1 });
 		}
 		// A short hole that is tried again is not an error: it shows as a gap.
-		const shown = failures.find((failure) => !failure.isQuiet);
+		const shown = failures.find((failure) => !isQuiet(failure));
 		const message = this.#report('Cannot load history', (shown ?? failures[0]!).error);
 		if (shown) this.#loadError = message;
 		const waiting = holes.filter((hole) => this.#isWaitedFor(hole) && !this.#canPass(hole));
@@ -362,6 +438,7 @@ export class Feed {
 	 */
 	#afterWrite() {
 		this.#isSettled = false;
+		this.#readSegments();
 		const live = this.#live;
 		// No pause from the save to the switch: a live series in between would be missing from the new ranker.
 		if (!live.ranker || !this.#save(() => live.commit())) return;

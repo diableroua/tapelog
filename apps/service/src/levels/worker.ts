@@ -5,7 +5,7 @@ import { levelDetail } from './levelDetail.ts';
 import { levelColumn } from './levelsView.ts';
 import type { Answer, Job } from './types.ts';
 
-const storage = openStorage(workerData as string);
+const storage = openStorage(workerData as string, { isReadOnly: true });
 const cache = new BarCache(storage);
 
 function run(job: Job) {
@@ -15,7 +15,7 @@ function run(job: Job) {
 		case 'detail':
 			return levelDetail(storage, job.isCached ? cache : new BarCache(storage), job.market, job.level, job.query);
 		case 'column':
-			return levelColumn(storage, cache, job.market, job.reference, job.query);
+			return levelColumn(storage, cache, job.market, job.reference, job.query, job.offline, job.nowTs);
 	}
 }
 

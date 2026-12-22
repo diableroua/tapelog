@@ -11,22 +11,34 @@ import { BarCache } from './BarCache.ts';
 import { LevelReader } from './LevelReader.ts';
 import { levelDetail } from './levelDetail.ts';
 import { levelColumn } from './levelsView.ts';
-import type { Job } from './types.ts';
+import { RECENT_MS, type Job } from './types.ts';
 
 /** Every worker the reader starts, with the jobs sent to it. */
-type Recorded = { jobs: Job[]; emit: (event: string, value: unknown) => void; terminate: () => Promise<number> };
-const { started } = vi.hoisted(() => ({ started: [] as Recorded[] }));
+type Recorded = {
+	jobs: Job[];
+	/** The most jobs sent and not answered yet at any time. */
+	maxWaiting: number;
+	emit: (event: string, value: unknown) => void;
+	terminate: () => Promise<number>;
+};
+/** `starts`: how many of the next workers fail to start. */
+const { started, failing } = vi.hoisted(() => ({ started: [] as Recorded[], failing: { starts: 0 } }));
 
 vi.mock('node:worker_threads', async (importOriginal) => {
 	const original = await importOriginal<typeof import('node:worker_threads')>();
 	class RecordedWorker extends original.Worker {
 		jobs: Job[] = [];
+		maxWaiting = 0;
+		#waiting = 0;
 		constructor(...args: ConstructorParameters<typeof original.Worker>) {
+			if (failing.starts > 0 && failing.starts--) throw new Error('Cannot start a worker');
 			super(...args);
 			started.push(this);
+			this.on('message', () => this.#waiting--);
 		}
 		override postMessage(...args: Parameters<InstanceType<typeof original.Worker>['postMessage']>) {
 			this.jobs.push(args[0] as Job);
+			this.maxWaiting = Math.max(this.maxWaiting, ++this.#waiting);
 			super.postMessage(...args);
 		}
 	}
@@ -86,7 +98,9 @@ it('reads the markets of a view in workers as one process would, also when polle
 	const query = { fromTs: 0, toTs: trades.at(-1)!.ts, step: 50, xBps: 20, horizonMs: 3600_000 };
 	const cache = new BarCache(storage);
 	const columnsFrom = (fromTs: number) =>
-		[market, other].map((m, i) => levelColumn(storage, cache, m, i ? market.id : undefined, { ...query, fromTs }));
+		[market, other].map((m, i) =>
+			levelColumn(storage, cache, m, i ? market.id : undefined, { ...query, fromTs }, [], Date.now()),
+		);
 	const level = columnsFrom(0)[0]!.rows.find((row) => row.visits > 1)!.level;
 
 	const reader = new LevelReader(path);
@@ -125,8 +139,15 @@ it('keeps each market in its worker while any view asked for it recently, then f
 			kept: [[0, 2], [1]],
 		});
 
-		// Nothing asked for a and b for over 10 s: their bars are freed, and a is read without keeping them.
-		vi.setSystemTime(Date.now() + 10_001);
+		// Polled every 20 s, a market stays where its bars are.
+		vi.setSystemTime(Date.now() + 20_000);
+		await reader.view([a, b], query);
+		vi.setSystemTime(Date.now() + 20_000);
+		await reader.view([b, c], query);
+		expect(sentJobs().kept).toEqual([[0, 2], [1]]);
+
+		// Nothing asked for a and b for over a minute: their bars are freed, and a is read without keeping them.
+		vi.setSystemTime(Date.now() + RECENT_MS + 1);
 		await reader.view([c], query);
 		expect(sentJobs().kept).toEqual([[2], []]);
 		await reader.detail(a, query, 5000);
@@ -160,4 +181,49 @@ it('fails the queries still running when it closes', async () => {
 	const asked = expect(reader.view([a, b], query)).rejects.toThrow('Level reader closed');
 	await reader.close();
 	await asked;
+}, 20_000);
+
+it('sends a worker one job at a time and skips the queries abandoned while they waited', async () => {
+	const reader = new LevelReader(smallDatabase('abandoned.db'));
+	try {
+		await reader.view([a, b], query);
+		const abandoned = new AbortController();
+		const kept = reader.view([a], query);
+		const dropped = reader.view([a], { ...query, toTs: 30_000 }, { signal: abandoned.signal });
+		const detail = reader.detail(a, query, 5000, abandoned.signal);
+		abandoned.abort();
+		await expect(dropped).rejects.toMatchObject({ name: 'AbortError' });
+		await expect(detail).rejects.toMatchObject({ name: 'AbortError' });
+		expect((await kept).columns[0]!.market).toBe(0);
+		// The abandoned jobs never reached the worker, and nothing was sent before the job ahead was answered.
+		expect(started[0]!.jobs.map((job) => job.kind)).toEqual(['column', 'keep', 'column', 'keep']);
+		expect(started[0]!.maxWaiting).toBe(1);
+	} finally {
+		await reader.close();
+	}
+}, 20_000);
+
+it('tells a worker when each market was not connected', async () => {
+	const reader = new LevelReader(smallDatabase('live.db'));
+	try {
+		const offline = new Map([[1, [{ fromTs: 0, toTs: 400_000 }]]]);
+		const view = await reader.view([a, b], { ...query, toTs: 400_000 }, { offline });
+		expect(view.columns.map((column) => [column.gaps, column.isIncomplete])).toEqual([
+			[[], false],
+			[[{ fromTs: 2000, toTs: 400_000 }], true],
+		]);
+	} finally {
+		await reader.close();
+	}
+}, 20_000);
+
+it('fails the jobs of a worker that cannot start, and starts one at its next job', async () => {
+	const reader = new LevelReader(smallDatabase('start.db'));
+	try {
+		failing.starts = 1;
+		await expect(reader.view([a], query)).rejects.toThrow('Cannot start a worker');
+		expect((await reader.view([a], query)).columns.map((column) => column.market)).toEqual([0]);
+	} finally {
+		await reader.close();
+	}
 }, 20_000);

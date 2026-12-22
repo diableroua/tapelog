@@ -4,3 +4,4 @@ export type { Join } from './BarStore.ts';
 export type { RankEntry } from './RankStore.ts';
 export type { Segment } from './SegmentStore.ts';
 export type { RankFields, SettledRow } from './SeriesStore.ts';
+export { gapsOf } from './gapsOf.ts';

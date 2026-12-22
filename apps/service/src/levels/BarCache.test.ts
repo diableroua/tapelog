@@ -1,10 +1,13 @@
 import { DAY, type Trade } from '@tapelog/core';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { HoleWriter } from '../feed/HoleWriter.ts';
 import { Ingest } from '../feed/Ingest.ts';
 import { openStorage, type Storage } from '../storage/index.ts';
 import { market } from '../testing/market.ts';
 import { BarCache } from './BarCache.ts';
+import { RECENT_MS } from './types.ts';
+
+afterEach(() => vi.useRealTimers());
 
 /** Trades at the given times, with prices that differ from trade to trade. */
 const trades = (firstId: number, times: number[]): Trade[] =>
@@ -152,4 +155,44 @@ it('forgets the markets no longer shown', () => {
 	const range = vi.spyOn(storage.bars, 'range');
 	barsOf(cache, 0, 60_000);
 	expect(range).toHaveBeenCalledWith(0, 0, Number.MAX_SAFE_INTEGER);
+});
+
+it('keeps the bars from the earliest start asked for recently, so a day polled between weeks reads only new seconds', () => {
+	vi.useFakeTimers({ toFake: ['Date'] });
+	const { storage } = liveMarket();
+	const cache = new BarCache(storage);
+	const expected = new Map([0, 5000].map((fromTs) => [fromTs, fresh(storage, fromTs, 60_000)]));
+	barsOf(cache, 0, 60_000); // the longer period
+	const range = vi.spyOn(storage.bars, 'range');
+	for (const fromTs of [5000, 0, 5000, 0]) {
+		vi.setSystemTime(Date.now() + RECENT_MS / 2);
+		expect(barsOf(cache, fromTs, 60_000)).toEqual(expected.get(fromTs));
+	}
+	expect(range.mock.calls.map(([, fromTs]) => fromTs)).toEqual([9000, 9000, 9000, 9000]); // the last second
+
+	// Asked for no longer: its bars are dropped, and it is read again when asked for later.
+	vi.setSystemTime(Date.now() + RECENT_MS + 1);
+	barsOf(cache, 5000, 60_000);
+	range.mockClear();
+	barsOf(cache, 0, 60_000);
+	expect(range).toHaveBeenCalledWith(0, 0, Number.MAX_SAFE_INTEGER);
+});
+
+it('forgets the market asked for least recently when its bars are over the budget', () => {
+	const storage = openStorage(':memory:');
+	for (const id of [0, 1, 2]) {
+		const ingest = new Ingest({ storage, market: { ...market, id } });
+		for (const trade of trades(1, [0, 1000, 2000, 3000])) ingest.push(trade);
+		ingest.commit();
+	}
+	const cache = new BarCache(storage, 8); // two markets of four bars
+	for (const id of [0, 1, 0, 2]) cache.parts(id, 0, 60_000);
+	const range = vi.spyOn(storage.bars, 'range');
+	for (const id of [0, 2, 1]) cache.parts(id, 0, 60_000);
+	// 0 and 2 read only their last second; 1, asked for before them, was dropped and is read whole.
+	expect(range.mock.calls.map(([id, fromTs]) => [id, fromTs])).toEqual([
+		[0, 3000],
+		[2, 3000],
+		[1, 0],
+	]);
 });

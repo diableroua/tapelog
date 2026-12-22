@@ -1,6 +1,6 @@
 import type { Interval, LevelColumn, LevelRow, LevelsView, Market, SummaryRow } from '@tapelog/contracts';
 import { DEFAULTS, alignShift, areShortHoles, confirmThreshold, type Alignment } from '@tapelog/core';
-import type { Segment, Storage } from '../storage/index.ts';
+import { gapsOf, type Storage } from '../storage/index.ts';
 import type { BarCache } from './BarCache.ts';
 import { levelRows } from './levelRows.ts';
 import type { LevelQuery } from './types.ts';
@@ -11,15 +11,20 @@ const REFERENCE: Alignment = { offset: 0, shift: 0 };
 
 const volumeOf = (row: LevelRow) => row.buyUsd + row.sellUsd;
 
-/** Levels of a market, aligned to the reference market unless it is the reference itself. */
+/**
+ * Levels of a market, aligned to the reference market unless it is the reference itself. `offline`: spans without
+ * a connection since its last stored trade, see gapsOf.
+ */
 export function levelColumn(
 	storage: Reader,
 	cache: BarCache,
 	market: Market,
 	reference: number | undefined,
 	query: LevelQuery,
+	offline: Interval[],
+	nowTs: number,
 ): LevelColumn {
-	const gaps = gapsOf(storage.segments.list(market.id), query.fromTs, query.toTs);
+	const gaps = gapsOf(storage.segments.list(market.id), query.fromTs, query.toTs, offline, nowTs);
 	return {
 		market: market.id,
 		...(reference === undefined ? REFERENCE : align(storage, reference, market.id, query)),
@@ -27,20 +32,6 @@ export function levelColumn(
 		gaps,
 		isIncomplete: !areShortHoles(gaps),
 	};
-}
-
-/** Parts of the period without stored data, up to the market's last stored trade: it may be quiet after that. */
-function gapsOf(segments: Segment[], fromTs: number, toTs: number): Interval[] {
-	const endTs = Math.min(toTs, segments.at(-1)?.toTs ?? toTs);
-	const gaps: Interval[] = [];
-	let reachedTs = fromTs;
-	for (const segment of segments) {
-		if (reachedTs >= endTs) break;
-		if (segment.fromTs > reachedTs) gaps.push({ fromTs: reachedTs, toTs: Math.min(segment.fromTs, endTs) });
-		reachedTs = Math.max(reachedTs, segment.toTs);
-	}
-	if (reachedTs < endTs) gaps.push({ fromTs: reachedTs, toTs: endTs });
-	return gaps;
 }
 
 /** The columns and their sum aligned to the first column, the reference. */

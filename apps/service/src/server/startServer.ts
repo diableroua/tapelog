@@ -22,11 +22,15 @@ export function startServer({ webRoot, port, origins = [], ...services }: Option
 	const answer = async (route: string, params: URLSearchParams, res: ServerResponse) => {
 		const reply = (code: number, body: unknown) =>
 			res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+		// A closed response is answered or abandoned: queries still waiting for it are skipped, and fail with the reason.
+		const abandoned = new AbortController();
+		res.once('close', () => abandoned.abort());
 		try {
 			const handle = Object.hasOwn(routes, route) ? routes[route] : undefined;
 			if (!handle) throw new BadRequest('Unknown request');
-			reply(200, await handle(params));
+			reply(200, await handle(params, abandoned.signal));
 		} catch (error) {
+			if (abandoned.signal.aborted && error === abandoned.signal.reason) return; // nobody waits for it
 			if (error instanceof BadRequest) return reply(400, { error: error.message });
 			console.error(error);
 			reply(500, { error: 'Internal error' });

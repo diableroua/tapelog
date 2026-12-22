@@ -1,8 +1,8 @@
-import type { Market, SeriesRow, Status, Ticker, Venue } from '@tapelog/contracts';
+import type { Interval, Market, SeriesRow, Status, Ticker, Venue } from '@tapelog/contracts';
 import { MINUTE, baseStepFor } from '@tapelog/core';
 import type { Exchange, StreamHandlers } from '@tapelog/exchanges';
-import type { Storage } from '../storage/index.ts';
-import { Feed } from './Feed.ts';
+import type { Segment, Storage } from '../storage/index.ts';
+import { Feed, statusGaps } from './Feed.ts';
 
 const TICKERS_FOR_MS = 10 * MINUTE;
 
@@ -17,8 +17,8 @@ export class Recorder {
 	/** By venue key, in the order they were given. */
 	#exchanges: Map<string, Exchange>;
 	#recordings = new Map<number, Recording>();
-	/** Stored markets whose exchange is not connected, with the reason. */
-	#unconnected = new Map<number, string>();
+	/** Stored markets whose exchange is not connected, with the reason and their segments, which do not change. */
+	#unconnected = new Map<number, { error: string; segments: Segment[] }>();
 	#tickers = new Map<string, { list: Promise<Ticker[]>; until: number }>();
 
 	constructor({ storage, exchanges }: Options) {
@@ -67,16 +67,24 @@ export class Recorder {
 		this.#close(id);
 	}
 
+	/**
+	 * Spans without a connection since the market's last stored trade, up to now: see gapsOf. A market that is not
+	 * recorded has been offline since then.
+	 */
+	offline(id: number): Interval[] {
+		return this.#recordings.get(id)?.feed.offline() ?? [{ fromTs: 0, toTs: Date.now() }];
+	}
+
 	status(): Status[] {
 		const recorded = [...this.#recordings.values()].map(({ feed }) => feed.status());
-		const unconnected = [...this.#unconnected].map(([market, error]) => ({
+		const unconnected = [...this.#unconnected].map(([market, { error, segments }]) => ({
 			market,
 			connected: false,
 			lastTs: null,
 			price: null,
 			loadingTs: null,
 			error,
-			loaded: this.#storage.segments.list(market).map(({ fromTs, toTs }) => ({ fromTs, toTs })),
+			gaps: statusGaps(segments, [{ fromTs: 0, toTs: Date.now() }]),
 		}));
 		return [...recorded, ...unconnected];
 	}
@@ -96,7 +104,7 @@ export class Recorder {
 			// Its data stays, and recording resumes once the exchange is connected again.
 			const error = `${market.exchange} ${market.type} is not connected`;
 			console.error(`${error}: ${market.symbol} is not recorded`);
-			this.#unconnected.set(market.id, error);
+			this.#unconnected.set(market.id, { error, segments: this.#storage.segments.list(market.id) });
 			return;
 		}
 		const feed = new Feed({ storage: this.#storage, market, exchange });
