@@ -784,3 +784,48 @@ it('gives up trying a short hole when 24 h after it are stored', async () => {
 	expect(storage.segments.list(0)).toHaveLength(2);
 	expect(isRanked(storage, all[c]!.ts, all[end - 1]!.ts)).toBe(true);
 });
+
+it('fills a new short hole between the batches of a long one that is still loading', async () => {
+	const storage = openStorage(':memory:');
+	const [a, d, end] = [8.2, 8.6, 8.7].map(at) as [number, number, number];
+	const e = d + 3; // the trades from d to e are lost: a short hole
+	let allowed = 2;
+	let release = () => {};
+	let isLongDone = false;
+	// The history before a is the long hole: it gives a batch only when the test allows one.
+	const feed = start(storage, async function* (instrument, hole) {
+		if (hole.after) return yield* exchange.loadHole(instrument, hole);
+		for await (const batch of exchange.loadHole(instrument, hole)) {
+			while (allowed <= 0) await new Promise<void>((resolve) => (release = resolve));
+			allowed--;
+			yield batch;
+		}
+		isLongDone = true;
+	});
+	const turn = async () => {
+		for (let i = 0; i < 20; i++) {
+			feed.flush();
+			await new Promise<void>((resolve) => setImmediate(resolve));
+		}
+	};
+	push(feed, a, d);
+	await turn();
+	push(feed, e, end);
+	await turn();
+	expect(storage.segments.list(0)).toHaveLength(2);
+	allowed = 1;
+	release();
+	await turn();
+	expect(isLongDone).toBe(false);
+	expect(feed.status().loadingTs).not.toBeNull();
+	expect(storage.segments.list(0)).toHaveLength(1); // a to end, without the hole from d to e
+	expect(storage.segments.list(0)[0]!.fromTs).toBe(all[a]!.ts);
+	allowed = Infinity;
+	release();
+	await idle(feed);
+	expect(isLongDone).toBe(true);
+	expect(storage.segments.list(0)).toHaveLength(1);
+	expect(countTrades(storage)).toBe(end);
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+	expectAlmostAll(storage, a, end);
+});
