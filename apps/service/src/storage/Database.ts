@@ -1,16 +1,18 @@
 import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite';
 import { MIGRATIONS } from './migrations.ts';
 
-/** SQLite with prepared statements and an up-to-date schema. */
+/** SQLite with prepared statements and an up-to-date schema. A read-only one leaves the schema to the writer. */
 export class Database {
 	#db: DatabaseSync;
 	#statements = new Map<string, StatementSync>();
 	#arrayStatements = new Map<string, StatementSync>();
 
-	constructor(path: string) {
-		this.#db = new DatabaseSync(path);
+	constructor(path: string, isReadOnly = false) {
+		this.#db = new DatabaseSync(path, { readOnly: isReadOnly });
 		try {
-			this.#db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;');
+			this.#db.exec('PRAGMA busy_timeout = 5000;');
+			if (isReadOnly) return;
+			this.#db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;');
 			this.#migrate();
 		} catch (error) {
 			this.#db.close();

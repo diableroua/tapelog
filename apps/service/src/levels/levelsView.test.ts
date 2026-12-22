@@ -16,12 +16,12 @@ vi.setConfig({ testTimeout: 30_000 });
 const marketWithId = (id: number): Market => ({ ...market, id, symbol: `M${id}` });
 const query = { fromTs: 0, toTs: 60_000, step: 10, xBps: 20, horizonMs: 60_000 };
 
-/** What LevelReader gives, without workers. */
-function viewOf(storage: Storage, markets: Market[], levelQuery = query) {
+/** What LevelReader gives, without workers. All markets are connected unless `live` says otherwise. */
+function viewOf(storage: Storage, markets: Market[], levelQuery = query, live = new Set(markets.map((m) => m.id))) {
 	const cache = new BarCache(storage);
 	const reference = markets[0]!.id;
 	const columns = markets.map((market, i) =>
-		levelColumn(storage, cache, market, i ? reference : undefined, levelQuery),
+		levelColumn(storage, cache, market, i ? reference : undefined, levelQuery, live.has(market.id)),
 	);
 	return levelsView(columns, levelQuery.step);
 }
@@ -97,7 +97,7 @@ it('tells the missing time of each column, so an incomplete summary can be shown
 	store(storage, 1, -1, 10_000, [50_012.3, 50_022.3], [1, 1]); // a second segment after a hole
 	store(storage, 2, 1, 5000, [50_005, 50_015], [1, 1]); // first recorded inside the period
 	const view = viewOf(storage, [0, 1, 2, 3].map(marketWithId));
-	// The time after a market's last trade is not counted: it can be quiet, and its connection shows the rest.
+	// The time after the last trade of a connected market is not counted: it can be quiet.
 	expect(view.columns.map((column) => column.gaps)).toEqual([
 		[],
 		[{ fromTs: 2000, toTs: 10_000 }],
@@ -148,4 +148,23 @@ it('counts the gaps of the period together', () => {
 		{ fromTs: 182_000, toTs: 200_000 },
 	]);
 	expect(shorter.columns[1]!.isIncomplete).toBe(false);
+});
+
+it('counts the time after the last trade of a market that is not connected as missing', () => {
+	const storage = twoMarkets(); // both stored from 0 to 2000
+	const markets = [0, 1].map(marketWithId);
+	const long = { ...query, toTs: 400_000 };
+	const view = viewOf(storage, markets, long, new Set([0]));
+	expect(view.columns.map(({ gaps, isIncomplete }) => [gaps, isIncomplete])).toEqual([
+		[[], false],
+		[[{ fromTs: 2000, toTs: 400_000 }], true],
+	]);
+	// Its volume is still added, but it no longer confirms.
+	expect(view.summary.flatMap((row) => row.confirmedBy)).toEqual([0]);
+	expect(viewOf(storage, markets, long).summary.flatMap((row) => row.confirmedBy)).toEqual([0, 1]);
+	// A short disconnection is listed but does not make it incomplete.
+	expect(viewOf(storage, markets, { ...query, toTs: 60_000 }, new Set([0])).columns[1]).toMatchObject({
+		gaps: [{ fromTs: 2000, toTs: 60_000 }],
+		isIncomplete: false,
+	});
 });

@@ -37,15 +37,16 @@ type Options = {
 };
 
 /**
- * The earliest hole since startTs that still has to be filled. A short or late hole is tried until 24 h after it are
- * stored: rank entries of the 24 h before it are kept longer. A long hole becomes late by being given up, which
- * needs 24 h stored after it, so a given-up hole is never tried again. Only a long hole cut inside data already
- * ranked is late and still tried.
+ * The holes since startTs that still have to be filled, oldest first. A short or late hole is tried until 24 h after
+ * it are stored: rank entries of the 24 h before it are kept longer. A long hole becomes late by being given up,
+ * which needs 24 h stored after it, so a given-up hole is never tried again. Only a long hole cut inside data
+ * already ranked is late and still tried.
  */
-export function findHole(all: Segment[], { startTs, rankedTs, skipped = new Set() }: Options): FoundHole | undefined {
+export function findHoles(all: Segment[], { startTs, rankedTs, skipped = new Set() }: Options): FoundHole[] {
 	// The last series before a hole becomes known this much after its last trade, maybe already after the hole.
 	const finalTs = (rankedTs ?? -Infinity) - DEFAULTS.gapMs;
 	const lastTs = all.at(-1)?.toTs ?? -Infinity;
+	const holes: FoundHole[] = [];
 	for (const [i, right] of all.entries()) {
 		if (right.toTs < startTs || skipped.has(right.firstId)) continue;
 		const before = all[i - 1];
@@ -54,7 +55,10 @@ export function findHole(all: Segment[], { startTs, rankedTs, skipped = new Set(
 		const isShort = left !== undefined && isShortHole(all, i);
 		const isLate = right.fromTs < finalTs;
 		if ((isShort || isLate) && lastTs - right.fromTs >= SHORT_RETRY_MS) continue;
-		return { left, right, isShort, isLate };
+		holes.push({ left, right, isShort, isLate });
 	}
-	return undefined;
+	return holes;
 }
+
+/** The earliest of findHoles. */
+export const findHole = (all: Segment[], options: Options): FoundHole | undefined => findHoles(all, options)[0];

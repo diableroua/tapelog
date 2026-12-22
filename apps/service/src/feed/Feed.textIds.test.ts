@@ -1,8 +1,8 @@
-import { setImmediate } from 'node:timers/promises';
 import { DAY, MINUTE, SECOND, type Trade } from '@tapelog/core';
 import { HoleCursor, RecentIds, recentTrades, type Exchange, type Hole } from '@tapelog/exchanges';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openStorage, type RankEntry, type Storage } from '../storage/index.ts';
+import { clock, freezeClock, idle } from '../testing/clock.ts';
 import { dumpStored, settledSeries } from '../testing/compare.ts';
 import { market } from '../testing/market.ts';
 import { storeAll } from '../testing/storeAll.ts';
@@ -111,21 +111,22 @@ function setup(venue: Venue) {
 	return { state, storage, starts, start, connect };
 }
 
-/** Flushes like the service does until history is complete and all series are ranked and settled. */
-const ready = (storage: Storage, feed: Feed) =>
-	vi.waitFor(() => {
-		feed.flush();
-		expect(storage.segments.list(0)).toMatchObject([{ fromTs: 0 }]);
-		expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
-		expect(feed.status().loadingTs).toBeNull();
-	}, 20_000);
+/** Flushes like the service does until nothing is loading, then checks that history is complete and ranked. */
+async function ready(storage: Storage, feed: Feed) {
+	await idle(feed);
+	expect(storage.segments.list(0)).toMatchObject([{ fromTs: 0 }]);
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+}
 
-let nowMs = 0;
+/** Trades up to `end` stored in one pass, built once for each end: the tests only read them. */
+const passes = new Map<number, Storage>();
+function onePassTo(end: number) {
+	if (!passes.has(end)) passes.set(end, storeAll(all.slice(0, end)));
+	return passes.get(end)!;
+}
+
 beforeEach(() => {
-	nowMs = 0;
-	// Time passes only when a test says so: results must not depend on how fast the machine is.
-	const startMs = Date.now();
-	vi.spyOn(Date, 'now').mockImplementation(() => startMs + nowMs);
+	freezeClock();
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => vi.restoreAllMocks());
@@ -154,7 +155,7 @@ it('gives the same data as one pass when lists of the latest trades cover every 
 
 	const end = all.at(-1)!.ts;
 	expect(starts).toEqual([bybitLike.snapshot(a)[0]]);
-	const onePass = storeAll(all);
+	const onePass = onePassTo(all.length);
 	expect(dumpStored(storage, end)).toEqual(dumpStored(onePass, end));
 	// The restart continues the stored segment, so series around it are as in one pass. Only the live start is a join.
 	const [actual, reference] = [storage, onePass].map((source) => settledSeries(source, starts, end));
@@ -187,7 +188,7 @@ it('fills a trade that the stream never brought late, after the series behind it
 	expect(state.holes).toHaveLength(asked);
 
 	const endTs = all[end - 1]!.ts;
-	const onePass = storeAll(all.slice(0, end));
+	const onePass = onePassTo(end);
 	expect(dumpStored(storage, endTs)).toEqual(dumpStored(onePass, endTs));
 	const joins = [starts[0]!, all[missed]!];
 	const [actual, reference] = [storage, onePass].map((source) => settledSeries(source, joins, endTs));
@@ -226,7 +227,7 @@ it('loads a run once when a later list shows more of its hole', async () => {
 	expect(state.holes).toHaveLength(asked);
 
 	const endTs = all[end - 1]!.ts;
-	const onePass = storeAll(all.slice(0, end));
+	const onePass = onePassTo(end);
 	expect(dumpStored(storage, endTs)).toEqual(dumpStored(onePass, endTs));
 	recording.feed.close();
 });
@@ -250,6 +251,9 @@ describe('a cut that is not a short hole together with an earlier one', () => {
 		latest: (n) => all.slice(0, n).filter((t) => t.ts > Math.min(all[n - 1]!.ts - 75 * SECOND, all[c + 50]!.ts)),
 	};
 
+	/** As a feed that was restarted before c and at the cut would store it: built once, the tests only read it. */
+	let restarted: Storage | undefined;
+
 	/** Trades lost by a reconnection after the cut. */
 	const [lostFrom, lostTo] = [filled, filled + 60];
 
@@ -268,16 +272,11 @@ describe('a cut that is not a short hole together with an earlier one', () => {
 		for (let i = c; i < missed; i++) recent.push(all[i]!);
 		const ranked = (fromTs: number) => storage.series.since(0, fromTs).filter((row) => row.sizeRank !== null);
 		const turn = async () => {
-			nowMs += 31_000;
-			for (let i = 0; i < 20; i++) {
-				feed.flush();
-				await setImmediate();
-			}
+			clock.passedMs += 31_000;
+			await idle(feed);
 		};
-		await vi.waitFor(async () => {
-			await turn();
-			expect(ranked(all[c]!.ts).length).toBeGreaterThan(0);
-		}, 20_000);
+		for (let i = 0; i < 20 && !ranked(all[c]!.ts).length; i++) await turn();
+		expect(ranked(all[c]!.ts).length).toBeGreaterThan(0);
 		// The connection loses a trade, and the next one starts with a list that has it.
 		const isCut = (hole: Hole) => hole.after?.id === all[missed - 1]!.id;
 		let failed = 0;
@@ -309,28 +308,27 @@ describe('a cut that is not a short hole together with an earlier one', () => {
 			feed.isConnected = true;
 		}
 		// It is late at once, as series after it are ranked, and still loaded.
-		await vi.waitFor(async () => {
-			await turn();
-			expect(storage.segments.list(0)).toHaveLength(2);
-			expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
-		}, 20_000);
+		const isFilled = () => storage.segments.list(0).length === 2 && storage.ranks.firstUnrankedTs(0) === null;
+		for (let i = 0; i < 20 && !isFilled(); i++) await turn();
+		expect(storage.segments.list(0)).toHaveLength(2);
+		expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
 		expect(state.holes.filter(({ hole }) => isCut(hole))).toHaveLength(failures + 1);
 		for (let i = next; i < end; i++) {
 			recent.push(all[i]!);
 			if (i % 50 === 0) feed.flush();
 		}
-		feed.flush();
-		await vi.waitFor(() => expect(storage.ranks.firstUnrankedTs(0)).toBeNull());
+		await idle(feed);
+		expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
 		feed.close();
 
 		// As a feed that was restarted before c and at the cut.
 		const endTs = all[end - 1]!.ts;
-		const restarted = storeAll([...all.slice(0, b), ...all.slice(c, end)]);
+		const expected = (restarted ??= storeAll([...all.slice(0, b), ...all.slice(c, end)]));
 		const stored = (source: Storage) => source.bars.range(0, all[c]!.ts, endTs + 1);
-		expect(stored(storage)).toEqual(stored(restarted));
+		expect(stored(storage)).toEqual(stored(expected));
 		const joins = [starts[0]!, all[c]!, all[missed]!, all[cut]!, ...(hasGap ? [all[lostFrom]!, all[lostTo]!] : [])];
 		const series = (source: Storage) => settledSeries(source, joins, endTs);
-		return { storage, restarted, series, lostEntries };
+		return { storage, restarted: expected, series, lostEntries };
 	}
 
 	it('holds ranking while its first attempts fail, so that series after it get labels', async () => {
@@ -410,22 +408,15 @@ describe.each([
 		connect(recording, a, b);
 		connect(recording, c, c + 100);
 		const attempts = () => state.holes.filter(({ hole }) => hole.after?.id === all[b - 1]!.id);
-		const idle = async () => {
-			for (let i = 0; i < 20 || recording.feed.status().loadingTs !== null; i++) {
-				recording.feed.flush();
-				await setImmediate(); // the feed waits for nothing but its own steps
-			}
-		};
-		await vi.waitFor(() => expect(attempts()).toHaveLength(1), 20_000);
-		await idle();
+		await idle(recording.feed);
+		expect(attempts()).toHaveLength(1);
 		expect(String(attempts()[0]!.error)).toContain('no longer has trade');
 		expect(recording.feed.status().error).toContain('Cannot load history');
 
 		const lastTs = all[b - 1]!.ts;
 		const nextTs = storage.segments.list(0).at(-1)!.fromTs;
 		expect(nextTs).toBeGreaterThan(lastTs + 3 * MINUTE);
-		const loaded = recording.feed.status().loaded;
-		expect(loaded.some(({ fromTs, toTs }) => fromTs <= lastTs + SECOND && toTs >= nextTs - SECOND)).toBe(false);
+		expect(recording.feed.status().gaps).toContainEqual({ fromTs: lastTs, toTs: nextTs });
 		// Nothing is stored for the missing time, not even empty bars.
 		expect(storage.bars.range(0, lastTs + SECOND, nextTs - SECOND)).toEqual([]);
 
@@ -433,8 +424,8 @@ describe.each([
 		// is the history before `a`, whose first attempt brought the archived days. Those are kept, and the attempt
 		// is not counted as a failure, so the next one comes 30 s later again.
 		const after = async (ms: number) => {
-			nowMs += ms;
-			await idle();
+			clock.passedMs += ms;
+			await idle(recording.feed);
 			return attempts().length;
 		};
 		expect([await after(0), await after(31_000), await after(31_000), await after(30_000)]).toEqual(
@@ -460,8 +451,8 @@ describe.each([
 		]);
 
 		const attempts = () => state.holes.filter(({ hole }) => hole.after?.id === before.id);
-		await vi.waitFor(() => expect(attempts()).toHaveLength(1), 20_000);
-		await vi.waitFor(() => expect(recording.feed.status().loadingTs).toBeNull(), 20_000);
+		await idle(recording.feed);
+		expect(attempts()).toHaveLength(1);
 		expect(attempts()[0]!.hole.before).toEqual({ id: after.id, ts: after.ts });
 		const bars = (source: Storage) => source.bars.range(0, all[first]!.ts, all[c - 1]!.ts + 1);
 		if (venue.hasArchives) {

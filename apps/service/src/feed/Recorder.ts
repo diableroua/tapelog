@@ -1,8 +1,8 @@
 import type { Market, SeriesRow, Status, Ticker, Venue } from '@tapelog/contracts';
 import { MINUTE, baseStepFor } from '@tapelog/core';
 import type { Exchange, StreamHandlers } from '@tapelog/exchanges';
-import type { Storage } from '../storage/index.ts';
-import { Feed } from './Feed.ts';
+import type { Segment, Storage } from '../storage/index.ts';
+import { Feed, statusGaps } from './Feed.ts';
 
 const TICKERS_FOR_MS = 10 * MINUTE;
 
@@ -17,8 +17,8 @@ export class Recorder {
 	/** By venue key, in the order they were given. */
 	#exchanges: Map<string, Exchange>;
 	#recordings = new Map<number, Recording>();
-	/** Stored markets whose exchange is not connected, with the reason. */
-	#unconnected = new Map<number, string>();
+	/** Stored markets whose exchange is not connected, with the reason and their segments, which do not change. */
+	#unconnected = new Map<number, { error: string; segments: Segment[] }>();
 	#tickers = new Map<string, { list: Promise<Ticker[]>; until: number }>();
 
 	constructor({ storage, exchanges }: Options) {
@@ -67,16 +67,21 @@ export class Recorder {
 		this.#close(id);
 	}
 
+	/** Whether the market is recorded and its stream is connected now. */
+	isLive(id: number): boolean {
+		return this.#recordings.get(id)?.feed.isConnected ?? false;
+	}
+
 	status(): Status[] {
 		const recorded = [...this.#recordings.values()].map(({ feed }) => feed.status());
-		const unconnected = [...this.#unconnected].map(([market, error]) => ({
+		const unconnected = [...this.#unconnected].map(([market, { error, segments }]) => ({
 			market,
 			connected: false,
 			lastTs: null,
 			price: null,
 			loadingTs: null,
 			error,
-			loaded: this.#storage.segments.list(market).map(({ fromTs, toTs }) => ({ fromTs, toTs })),
+			gaps: statusGaps(segments, false),
 		}));
 		return [...recorded, ...unconnected];
 	}
@@ -96,7 +101,7 @@ export class Recorder {
 			// Its data stays, and recording resumes once the exchange is connected again.
 			const error = `${market.exchange} ${market.type} is not connected`;
 			console.error(`${error}: ${market.symbol} is not recorded`);
-			this.#unconnected.set(market.id, error);
+			this.#unconnected.set(market.id, { error, segments: this.#storage.segments.list(market.id) });
 			return;
 		}
 		const feed = new Feed({ storage: this.#storage, market, exchange });

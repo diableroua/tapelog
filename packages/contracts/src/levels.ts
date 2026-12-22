@@ -36,9 +36,9 @@ export type LevelColumn = {
 	offset: number | null;
 	rows: LevelRow[];
 	/**
-	 * Parts of the period without stored data, in time order. Time after the market's last stored trade is not
-	 * included: the market may just be quiet, and its connection state tells the rest. Its rows, and so the summary,
-	 * lack the volume of these parts.
+	 * Parts of the period without stored data, in time order. While the market is connected, time after its last
+	 * stored trade is not included: it may just be quiet. When it is not connected, that time is a gap too. Its rows,
+	 * and so the summary, lack the volume of these parts.
 	 */
 	gaps: Interval[];
 	/**

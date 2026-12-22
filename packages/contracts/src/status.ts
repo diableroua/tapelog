@@ -10,7 +10,11 @@ export type Status = {
 	/** Time reached by the history loader, null when nothing is loading. */
 	loadingTs: number | null;
 	error: string | null;
-	loaded: Interval[];
+	/**
+	 * Parts of the last 8 days without stored data, in time order, by the rule of `LevelColumn.gaps`: while the
+	 * market is connected, time after its last stored trade is not included.
+	 */
+	gaps: Interval[];
 };
 
 /** One message of /api/stream. */

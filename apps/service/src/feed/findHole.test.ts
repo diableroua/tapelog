@@ -1,7 +1,7 @@
 import { DAY } from '@tapelog/core';
 import { expect, it } from 'vitest';
 import type { Segment } from '../storage/index.ts';
-import { findHole, isShortHole } from './findHole.ts';
+import { findHole, findHoles, isShortHole } from './findHole.ts';
 
 const segment = (id: number, fromTs: number, toTs: number): Segment => ({ id, firstId: id, lastId: id, fromTs, toTs });
 const options = { startTs: 100_000, rankedTs: null };
@@ -12,6 +12,25 @@ it('finds the earliest hole since the start', () => {
 	expect(findHole([old, first], options)).toBeUndefined(); // starts within a minute, the old one does not matter
 	expect(findHole([old, first, second], options)).toMatchObject({ left: first, right: second });
 	expect(findHole([old, second], options)).toMatchObject({ left: undefined, right: second });
+});
+
+it('lists every hole still to fill in one pass, as findHole finds them one after another', () => {
+	const short = segment(4, 700_000, 800_000);
+	const long = segment(5, 1_100_001, 1_200_000);
+	const segments = [old, second, short, long];
+	const ranked = { startTs: 100_000, rankedTs: 1_150_000 };
+	const holes = findHoles(segments, ranked);
+	expect(holes.map(({ left, right }) => [left?.id, right.id])).toEqual([
+		[undefined, 3],
+		[3, 4],
+		[4, 5],
+	]);
+	const skipped = new Set<Segment['firstId']>();
+	for (let hole; (hole = findHole(segments, { ...ranked, skipped })); skipped.add(hole.right.firstId)) {
+		expect(hole).toEqual(holes[skipped.size]);
+	}
+	expect(skipped.size).toBe(3);
+	expect(findHoles(segments, { ...ranked, skipped: new Set([4]) }).map(({ right }) => right.id)).toEqual([3, 5]);
 });
 
 it('passes over failed holes, even between trades of one millisecond', () => {

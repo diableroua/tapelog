@@ -10,9 +10,10 @@ const MAX_SERIES = 500;
 export type Services = {
 	storage: Pick<Storage, 'series' | 'marks' | 'bars'>;
 	levels: Pick<LevelReader, 'view' | 'detail'>;
-	recorder: Pick<Recorder, 'venues' | 'markets' | 'tickers' | 'add' | 'stop' | 'status'>;
+	recorder: Pick<Recorder, 'venues' | 'markets' | 'tickers' | 'add' | 'stop' | 'status' | 'isLive'>;
 };
-export type Routes = Record<string, (params: URLSearchParams) => unknown>;
+/** `signal` aborts when the client stops waiting for the answer. */
+export type Routes = Record<string, (params: URLSearchParams, signal: AbortSignal) => unknown>;
 
 /** API requests by method and path. */
 export const createRoutes = ({ storage, levels, recorder }: Services): Routes => {
@@ -39,14 +40,15 @@ export const createRoutes = ({ storage, levels, recorder }: Services): Routes =>
 			return recorder.markets();
 		},
 
-		'GET /api/levels': (params) => {
+		'GET /api/levels': (params, signal) => {
 			const markets = readMarkets(params, recorder.markets());
-			return levels.view(markets, readLevelQuery(params, markets));
+			const live = new Set(markets.filter((market) => recorder.isLive(market.id)).map((market) => market.id));
+			return levels.view(markets, readLevelQuery(params, markets), { live, signal });
 		},
 
-		'GET /api/level': (params) => {
+		'GET /api/level': (params, signal) => {
 			const market = marketOf(params);
-			return levels.detail(market, readLevelQuery(params, [market]), readNumber(params, 'level'));
+			return levels.detail(market, readLevelQuery(params, [market]), readNumber(params, 'level'), signal);
 		},
 
 		'GET /api/series': (params) => {

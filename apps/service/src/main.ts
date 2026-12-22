@@ -40,13 +40,14 @@ const timer = setInterval(() => {
 	server.send({ status: recorder.status(), series });
 }, FLUSH_MS);
 
-const stop = () => {
+const stop = async () => {
 	clearInterval(timer);
 	recorder.close();
 	server.close();
+	await levels.close();
 	unlock();
 	process.exit(0);
 };
-process.on('SIGINT', stop);
-process.on('SIGTERM', stop);
+process.on('SIGINT', () => void stop());
+process.on('SIGTERM', () => void stop());
 server.server.on('listening', () => console.log(`Tapelog: http://127.0.0.1:${PORT}`));

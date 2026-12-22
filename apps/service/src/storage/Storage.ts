@@ -36,8 +36,9 @@ export type Storage = {
 	close: () => void;
 };
 
-export function openStorage(path: string): Storage {
-	const db = new Database(path);
+/** A read-only storage, as the level workers use, neither migrates nor writes. */
+export function openStorage(path: string, { isReadOnly = false } = {}): Storage {
+	const db = new Database(path, isReadOnly);
 	const segments = new SegmentStore(db);
 	const bars = new BarStore(db);
 	const series = new SeriesStore(db);

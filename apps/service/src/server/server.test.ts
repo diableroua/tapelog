@@ -8,7 +8,7 @@ import { createGuard } from './createGuard.ts';
 import { startServer } from './startServer.ts';
 
 const PORT = 18_377;
-const live: Status = { market: 0, connected: true, lastTs: 5000, price: 100, loadingTs: null, error: null, loaded: [] };
+const live: Status = { market: 0, connected: true, lastTs: 5000, price: 100, loadingTs: null, error: null, gaps: [] };
 const row = { level: 5000, price: 50_000 } as LevelRow;
 const view: LevelsView = {
 	columns: [{ market: 0, shift: 0, offset: 0, rows: [row], gaps: [], isIncomplete: false }],
@@ -29,6 +29,7 @@ const recorder = {
 	add: vi.fn(async (_: Venue, symbol: string) => (symbol === 'ETHUSDT' ? eth : undefined)),
 	stop: vi.fn(),
 	status: () => [live],
+	isLive: (id: number) => id === 0,
 };
 let app: ReturnType<typeof startServer>;
 
@@ -74,13 +75,11 @@ it('answers requests and explains bad ones', async () => {
 	expect(JSON.parse((await call('GET', '/api/status')).body)).toEqual([live]);
 	const query = 'markets=0&from=1&to=2&x=20&horizon=60000';
 	expect(JSON.parse((await call('GET', `/api/levels?${query}&step=50`)).body)).toEqual(view);
-	expect(levels.view).toHaveBeenCalledWith([expect.objectContaining({ id: 0 })], {
-		fromTs: 1,
-		toTs: 2,
-		step: 50,
-		xBps: 20,
-		horizonMs: 60_000,
-	});
+	expect(levels.view).toHaveBeenCalledWith(
+		[expect.objectContaining({ id: 0 })],
+		{ fromTs: 1, toTs: 2, step: 50, xBps: 20, horizonMs: 60_000 },
+		{ live: new Set([0]), signal: expect.any(AbortSignal) },
+	);
 	const errors = [
 		[`/api/levels?${query}&step=33`, 'Unknown step'],
 		['/api/levels?market=0&from=1&to=2&x=20&horizon=60000&step=50', 'Unknown market'],
@@ -102,7 +101,10 @@ it('gives the levels of several markets with a step they all offer', async () =>
 	recorder.markets.mockReturnValue([market, eth, coin]);
 	const query = 'from=1&to=2&x=20&horizon=60000';
 	expect(JSON.parse((await call('GET', `/api/levels?markets=2,0&${query}&step=50`)).body)).toEqual(view);
-	expect(levels.view).toHaveBeenLastCalledWith([coin, market], expect.objectContaining({ step: 50 }));
+	expect(levels.view).toHaveBeenLastCalledWith([coin, market], expect.objectContaining({ step: 50 }), {
+		live: new Set([0]), // market 2 is not connected: time after its last trade is missing
+		signal: expect.any(AbortSignal),
+	});
 	const errors = [
 		[`markets=0,2&${query}&step=100`, 'Unknown step'], // not offered for market 2
 		[`markets=0,7&${query}&step=50`, 'Unknown market'],
@@ -113,6 +115,25 @@ it('gives the levels of several markets with a step they all offer', async () =>
 	for (const [path, error] of errors)
 		expect(await call('GET', `/api/levels?${path}`)).toEqual({ code: 400, body: JSON.stringify({ error }) });
 	recorder.markets.mockReset().mockReturnValue([market]);
+});
+
+it('tells the level reader when the client stops waiting', async () => {
+	let signal: AbortSignal | undefined;
+	levels.detail.mockImplementationOnce((...args: unknown[]) => {
+		signal = args[3] as AbortSignal;
+		return new Promise(() => {});
+	});
+	const log = vi.spyOn(console, 'error');
+	const req = request({
+		host: '127.0.0.1',
+		port: PORT,
+		path: '/api/level?market=0&from=1&to=2&x=20&horizon=1&step=50&level=1',
+	});
+	req.on('error', () => {}).end();
+	await vi.waitFor(() => expect(signal?.aborted).toBe(false));
+	req.destroy();
+	await vi.waitFor(() => expect(signal!.aborted).toBe(true));
+	expect(log).not.toHaveBeenCalled();
 });
 
 it('survives an address that cannot be parsed', async () => {

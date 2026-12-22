@@ -11,12 +11,12 @@ Takes trades, stores results in SQLite, answers the interface. Path of a trade: 
 - Trades into rows: `feed/Ingest.ts`. Percentiles and labels: `feed/MarketRanker.ts`, `feed/rankPending.ts`
 - Retention and reversal: `feed/settle.ts`
 - Tables: `storage/migrations.ts` and one class per table group next to it
-- Level table: `levels/levelRows.ts`, `levels/levelDetail.ts`; several markets and their summary: `levels/levelsView.ts`. All run in workers by `levels/LevelReader.ts`: each market asked for in the last 10 s has a home worker that keeps its bars between queries in `levels/BarCache.ts`
+- Level table: `levels/levelRows.ts`, `levels/levelDetail.ts`; several markets and their summary: `levels/levelsView.ts`. All run in workers by `levels/LevelReader.ts`, one job at a time per worker, skipping queries the client abandoned: each market asked for in the last minute (`RECENT_MS`) has a home worker that keeps its bars between queries in `levels/BarCache.ts`, within a budget per worker. Gaps of a period: `storage/gapsOf.ts`, also used by the status
 - API: `server/routes.ts`, parameters in `server/params.ts`, types in `packages/contracts/src/`
 
 ## Rules
 
-- `server/` is HTTP only, `levels/` and `marks/` only read. SQL stays in `storage/`.
+- `server/` is HTTP only, `levels/` and `marks/` only read; level workers open the database read-only and never migrate it. SQL stays in `storage/`.
 - Other folders are imported through their `index.ts`; tests may reach inside.
 - Change the schema only by adding an entry to `storage/migrations.ts`. Bars change only with the segment list, in one transaction, or in the last second of the last segment: `levels/BarCache.ts` relies on it.
 - Keep the Host and Origin checks, and listen only on 127.0.0.1.

@@ -2,7 +2,7 @@ import { setImmediate } from 'node:timers/promises';
 import type { Market } from '@tapelog/contracts';
 import type { Exchange } from '@tapelog/exchanges';
 import type { Segment, Storage } from '../storage/index.ts';
-import { findHole, type FoundHole } from './findHole.ts';
+import { findHoles, type FoundHole } from './findHole.ts';
 import { HoleWriter } from './HoleWriter.ts';
 
 type Options = {
@@ -13,12 +13,8 @@ type Options = {
 	/** Called at once after trades of a hole were stored, even when its loading failed later. Must not throw. */
 	onWritten: () => void;
 };
-/**
- * `isQuiet`: a short or late hole failed with an error of the exchange: it shows as a gap. A failure to store is
- * never quiet.
- * `isCounted`: nothing of the hole was stored. `isSaving`: storing failed, which is not the hole's fault.
- */
-export type HoleFailure = { hole: FoundHole; error: unknown; isQuiet: boolean; isCounted: boolean; isSaving: boolean };
+/** `hasSaved`: some trades of the hole were stored before it failed. `isSaving`: storing them failed. */
+export type HoleFailure = { hole: FoundHole; error: unknown; hasSaved: boolean; isSaving: boolean };
 
 /** Stored data could not be saved: unlike a short hole the exchange cannot fill, this is an error. */
 class SaveError extends Error {
@@ -58,23 +54,16 @@ export class HistoryLoader {
 		return this.#loadingTs;
 	}
 
-	/** Holes still to fill since startTs, oldest first. */
-	holes(startTs: number): FoundHole[] {
-		const skipped = new Set<Segment['firstId']>();
-		const holes: FoundHole[] = [];
-		for (let hole; (hole = this.findHole(startTs, { skipped })); skipped.add(hole.right.firstId)) {
-			holes.push(hole);
-		}
-		return holes;
-	}
-
-	findHole(
-		startTs: number,
-		options: Omit<Parameters<typeof findHole>[1], 'startTs' | 'rankedTs'> = {},
-	): FoundHole | undefined {
+	/** Holes still to fill since startTs, oldest first, but those skipped. */
+	holes(startTs: number, skipped?: Set<Segment['firstId']>): FoundHole[] {
 		const { id } = this.#market;
 		const rankedTs = this.#storage.ranks.lastRankedTs(id);
-		return findHole(this.#storage.segments.list(id), { startTs, rankedTs, ...options });
+		return findHoles(this.#storage.segments.list(id), { startTs, rankedTs, skipped });
+	}
+
+	/** The earliest hole still to fill, but those skipped. */
+	findHole(startTs: number, skipped?: Set<Segment['firstId']>): FoundHole | undefined {
+		return this.holes(startTs, skipped)[0];
 	}
 
 	/**
@@ -87,7 +76,8 @@ export class HistoryLoader {
 		let isWaiting = false;
 		try {
 			let hole;
-			while ((hole = this.findHole(startTs, { skipped: failed }))) {
+			// Read again after each hole: filling it joins segments, and the rank entries may have changed.
+			while ((hole = this.findHole(startTs, failed))) {
 				const progress = { hasSaved: false };
 				try {
 					// Ranks after a hole that is still to be filled would be wrong, and would make it permanent.
@@ -97,15 +87,7 @@ export class HistoryLoader {
 					this.#signal.throwIfAborted();
 					failed.add(hole.right.firstId);
 					isWaiting ||= isWaitedFor(hole);
-					const isSaving = error instanceof SaveError;
-					const isCounted = !isSaving && !progress.hasSaved;
-					failures.push({
-						hole,
-						error,
-						isQuiet: (hole.isShort || hole.isLate) && !isSaving,
-						isCounted,
-						isSaving,
-					});
+					failures.push({ hole, error, hasSaved: progress.hasSaved, isSaving: error instanceof SaveError });
 				}
 			}
 		} finally {

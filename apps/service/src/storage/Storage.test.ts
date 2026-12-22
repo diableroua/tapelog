@@ -33,6 +33,18 @@ it('upgrades a database made before versions were counted', () =>
 		}
 	}));
 
+it('opens a database read-only without changing its schema', () =>
+	withFile((path) => {
+		makeVersion3(path, `(2, 'Binance', 'coinm', 'BTCUSD_PERP', 100, 0.1, 10)`);
+		const reader = openStorage(path, { isReadOnly: true });
+		expect(reader.segments.list(0)).toEqual([]);
+		expect(() => reader.segments.add(0, { firstId: 1, lastId: 1, fromTs: 0, toTs: 0 })).toThrow(/readonly/);
+		reader.close();
+		const db = new DatabaseSync(path);
+		expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 3 });
+		db.close();
+	}));
+
 /** A database left by the version that recorded only Binance, holding the given extra tickers. */
 function makeVersion3(path: string, values: string) {
 	const old = new DatabaseSync(path);

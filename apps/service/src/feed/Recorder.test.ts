@@ -1,11 +1,14 @@
 import type { MarketType, Ticker } from '@tapelog/contracts';
 import type { Exchange, StreamHandlers, TradePoint } from '@tapelog/exchanges';
-import { expect, it, vi } from 'vitest';
+import { DAY } from '@tapelog/core';
+import { afterEach, expect, it, vi } from 'vitest';
 import { openStorage } from '../storage/index.ts';
+import { CLOCK_START, freezeClock } from '../testing/clock.ts';
 import { Recorder } from './Recorder.ts';
 
 const ticker: Ticker = { symbol: 'SOLUSDC', base: 'SOL', contractSize: null, tickSize: 0.01, price: 60, volumeUsd: 1 };
 const venue = (exchange: string, type: MarketType) => ({ exchange, type });
+afterEach(() => vi.restoreAllMocks());
 
 /** Exchanges named by `name:type`. Open streams and the stored trade each started after are kept by `name:type:symbol`. */
 function setup(venues = ['Binance:usdm', 'Binance:spot', 'Binance:coinm'], storage = openStorage(':memory:')) {
@@ -88,9 +91,18 @@ it('keeps exchanges of the same type apart', async () => {
 	await expect(recorder.tickers(venue('OKX', 'usdm'))).rejects.toThrow('OKX usdm is not connected');
 });
 
-const idle = (market: number) => ({ market, connected: false, lastTs: null, price: null, loadingTs: null, loaded: [] });
+/** Nothing stored in the last 8 days, which the status covers. */
+const idle = (market: number) => ({
+	market,
+	connected: false,
+	lastTs: null,
+	price: null,
+	loadingTs: null,
+	gaps: [{ fromTs: CLOCK_START - 8 * DAY, toTs: CLOCK_START }],
+});
 
 it('skips a stored ticker whose exchange is not connected', async () => {
+	freezeClock();
 	const storage = openStorage(':memory:');
 	const { recorder: first } = setup(['Binance:usdm', 'Bybit:usdm'], storage);
 	await first.add(venue('Bybit', 'usdm'), 'SOLUSDC');
@@ -135,4 +147,45 @@ it('starts a stream after the last stored trade of its market', async () => {
 	recorder.close();
 	const restarted = setup(['Bybit:usdm'], storage);
 	expect(restarted.afters.get('Bybit:usdm:SOLUSDC')).toEqual({ id: 'y', ts: 2000 });
+});
+
+it('gives the gaps of the last 8 days without reading stored segments at every status', () => {
+	freezeClock();
+	const storage = openStorage(':memory:');
+	storage.segments.add(0, { firstId: 1, lastId: 2, fromTs: 0, toTs: DAY }); // older than the status covers
+	storage.segments.add(0, { firstId: 3, lastId: 4, fromTs: 5 * DAY, toTs: 6 * DAY });
+	storage.segments.add(1, { firstId: 1, lastId: 2, fromTs: 5 * DAY, toTs: 6 * DAY });
+	const { streams, recorder } = setup(['Binance:spot'], storage); // markets 0 and 1 are of usdm
+	const list = vi.spyOn(storage.segments, 'list');
+	const gapsOf = (id: number) => recorder.status().find((item) => item.market === id)!.gaps;
+	// The exchange is not connected: the time since its last trade is missing too.
+	expect(gapsOf(0)).toEqual([
+		{ fromTs: 2 * DAY, toTs: 5 * DAY },
+		{ fromTs: 6 * DAY, toTs: 10 * DAY },
+	]);
+	expect(recorder.isLive(0)).toBe(false);
+	expect(list).not.toHaveBeenCalled();
+	list.mockRestore();
+	recorder.close();
+
+	const live = setup(['Binance:usdm'], storage);
+	const stream = live.streams.get('Binance:usdm:ETHUSDT')!;
+	stream.onState(true);
+	expect(live.recorder.isLive(1)).toBe(true);
+	stream.onTrade({ id: 3, ts: 7 * DAY, price: 60, qty: 1, side: 1 }, false);
+	live.recorder.flush(); // a new segment: read once
+	const reads = vi.spyOn(storage.segments, 'list');
+	stream.onTrade({ id: 4, ts: 8 * DAY, price: 60, qty: 1, side: 1 }, true);
+	live.recorder.flush();
+	const statusOf = () => live.recorder.status().find((item) => item.market === 1)!.gaps;
+	// Connected: the time after the last trade is quiet, not missing.
+	expect(statusOf()).toEqual([
+		{ fromTs: 2 * DAY, toTs: 5 * DAY },
+		{ fromTs: 6 * DAY, toTs: 7 * DAY },
+	]);
+	expect(reads.mock.calls.filter(([market]) => market === 1)).toEqual([]);
+	stream.onState(false);
+	expect(statusOf().at(-1)).toEqual({ fromTs: 8 * DAY, toTs: 10 * DAY });
+	expect(streams.size).toBe(0);
+	live.recorder.close();
 });
