@@ -186,6 +186,9 @@ export class Feed {
 			if (this.#closing.signal.aborted) return;
 			step = 'Cannot rank history';
 			this.#count(startTs, failures, wasConnected && this.isConnected && changes === this.#connectionChanges);
+			// Holes that fail only to be stored, as on a full disk, slow attempts down like other errors.
+			hasFailed = failures.length > 0 && failures.every(({ isSaving }) => isSaving);
+			if (hasFailed) this.#slowDown();
 			const live = this.#live;
 			if (!live.ranker) {
 				// After an interruption the hole is not known until something after it is saved. The next flush does that.
@@ -206,19 +209,34 @@ export class Feed {
 			this.#attempts.clear();
 		} catch (error) {
 			if (this.#closing.signal.aborted) return;
-			// Not the fault of a hole: counted for none, but it slows attempts down without hurrying them.
 			hasFailed = true;
 			this.#loadError = this.#report(step, error);
-			const delay = Math.min(MAX_RETRY_MS, RETRY_MS * 2 ** this.#passErrors++);
-			this.#retryAt = Math.max(this.#retryAt, Date.now() + delay);
+			this.#slowDown();
 		} finally {
 			if (!hasFailed) this.#passErrors = 0;
-			// A hole made during the attempt and not tried in it is tried at once.
-			const live = this.#live.segmentId;
-			const isTried = failures.some(({ hole }) => hole.right.id === live);
-			if (holesMade !== this.#holesMade && !isTried) this.#retryAt = 0;
+			if (holesMade !== this.#holesMade && this.#hasUntried(startTs, failures)) this.#retryAt = 0;
 			this.#isFilling = false;
 			this.#isRanking = false;
+		}
+	}
+
+	/** Errors that are not the fault of a hole: counted for none, they slow attempts down without hurrying them. */
+	#slowDown() {
+		const delay = Math.min(MAX_RETRY_MS, RETRY_MS * 2 ** this.#passErrors++);
+		this.#retryAt = Math.max(this.#retryAt, Date.now() + delay);
+	}
+
+	/**
+	 * Whether a hole made during an attempt was not tried in it: it is tried at once. The hole before trades not saved
+	 * yet is not stored, but it is new.
+	 */
+	#hasUntried(startTs: number, failures: HoleFailure[]): boolean {
+		if (this.#live.segmentId === undefined) return true;
+		const tried = new Set(failures.map(({ hole }) => hole.right.firstId));
+		try {
+			return this.#loader.holes(startTs).some(({ right }) => !tried.has(right.firstId));
+		} catch {
+			return false; // reading failed: the attempt planned already stays
 		}
 	}
 

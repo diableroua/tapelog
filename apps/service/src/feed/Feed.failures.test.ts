@@ -315,10 +315,16 @@ it('does not give up a hole before 24 h after it are stored, but settles what it
 
 /**
  * A feed whose loader gives nothing for the holes before the given trades until `canFill` is set, or with
- * `isPartial` gives a part of one and fails.
+ * `isPartial` gives a part of one and fails, or with `isJoinOnly` a trade of the second shared with the stored ones.
  */
 function withShortHoles(storage: Storage, ...before: number[]) {
-	const state = { asks: [] as { index: number; ms: number }[], canFill: false, isPartial: false, onAsk: () => {} };
+	const state = {
+		asks: [] as { index: number; ms: number }[],
+		canFill: false,
+		isPartial: false,
+		isJoinOnly: false,
+		onAsk: () => {},
+	};
 	const feed = start(storage, async function* (instrument, hole) {
 		const index = before.find((i) => Number(hole.before.id) === all[i]!.id);
 		if (index === undefined) return yield* exchange.loadHole(instrument, hole);
@@ -329,6 +335,11 @@ function withShortHoles(storage: Storage, ...before: number[]) {
 			yield all.slice(from, from + 5);
 			yield all.slice(from + 5, from + 10);
 			throw new Error('cut off');
+		}
+		if (state.isJoinOnly) {
+			const ts = hole.before.ts - (hole.before.ts % 1000);
+			yield [{ ...all[index - 1]!, ts }];
+			throw new Error('has no trade after the hole');
 		}
 		if (!state.canFill) throw new Error('no trades');
 		yield* exchange.loadHole(instrument, hole);
@@ -583,6 +594,51 @@ it('does not count a failure to store, nor one after some trades were stored', a
 	// Series wait until the 8th attempt, the third failure counted: the 4th, 7th and 8th.
 	await waitAttempts(storage, feed, asked, 8);
 	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+});
+
+it('counts a failure when only trades of the second shared with the stored ones came: none were stored', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
+	const c = afterShortPause(all, b);
+	const { feed, state, asked } = withShortHoles(storage, c);
+	state.isJoinOnly = true;
+	push(feed, a, b);
+	push(feed, c, end);
+	await idle(feed);
+	await waitAttempts(storage, feed, asked, 3);
+	expect(asked()).toEqual([0, 30_000, 90_000]);
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+	expect(storage.segments.list(0)).toHaveLength(2); // nothing of the hole was stored
+	while (asked().length < 4) {
+		nowMs += 10_000;
+		await idle(feed);
+	}
+	expect(asked()[3]! - asked()[2]!).toBe(120_000); // 30 s doubled twice: the attempts back off
+});
+
+it('slows down attempts when only storing fails', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
+	const c = afterShortPause(all, b);
+	const { feed, state, asked } = withShortHoles(storage, c);
+	push(feed, a, b);
+	push(feed, c, end);
+	await idle(feed);
+	const [left] = storage.segments.list(0);
+	const save = storage.save.bind(storage);
+	vi.spyOn(storage, 'save').mockImplementation((...args) => {
+		if (args[2] === left!.id) throw new Error('disk full');
+		return save(...args);
+	});
+	state.canFill = true;
+	const first = asked().length;
+	for (let i = 0; i < 40; i++) {
+		nowMs += 10_000;
+		await idle(feed);
+	}
+	expect(feed.status().error).toContain('disk full');
+	const tried = asked().slice(first);
+	expect(tried.slice(1).map((ms, i) => ms - tried[i]!)).toEqual([30_000, 60_000, 120_000]);
 });
 
 it('counts only attempts that the connection lasted through, and keeps the count over a reconnection', async () => {
