@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openStorage, type Storage } from '../storage/index.ts';
 import { dumpStored, settledSeries as settledSeriesOf } from '../testing/compare.ts';
 import { market } from '../testing/market.ts';
-import { makeTrades } from '../testing/trades.ts';
+import { afterShortPause, makeTrades } from '../testing/trades.ts';
 import { storeAll } from '../testing/storeAll.ts';
 import { Feed } from './Feed.ts';
 
@@ -83,9 +83,7 @@ it('gives the same data as one pass when the stream starts late and breaks', { t
 
 it('ranks across a short hole it cannot fill like one pass without its trades', { timeout: 60_000 }, async () => {
 	const [a, b, mid] = [0.9, 0.93, 0.96].map(burstAt) as [number, number, number];
-	// A pause of over 3 min, but at most 5 min
-	const c = all.findIndex((t, i) => t.ts > all[b - 1]!.ts + 180_000 && t.ts - all[i - 1]!.ts > 500);
-	expect(all[c]!.ts - all[b - 1]!.ts).toBeLessThanOrEqual(300_000);
+	const c = afterShortPause(all, b);
 	const loadHole: Exchange['loadHole'] = (instrument, hole) => {
 		if (Number(hole.after?.id) === all[b - 1]!.id) throw new Error('no trades');
 		return exchange.loadHole(instrument, hole);
@@ -95,7 +93,11 @@ it('ranks across a short hole it cannot fill like one pass without its trades', 
 	feed.isConnected = true;
 	send(feed, a, b);
 	send(feed, c, mid); // ranked in a batch
+	const now = Date.now();
+	let passedMs = 0;
+	vi.spyOn(Date, 'now').mockImplementation(() => now + passedMs);
 	await vi.waitFor(() => {
+		passedMs += 600_000; // ranking waits for a few attempts to load the hole
 		feed.flush();
 		expect(storage.segments.list(0).map((segment) => segment.fromTs)).toEqual([-DAY, all[c]!.ts]);
 		expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
@@ -329,9 +331,10 @@ it('learns what happened after series of a quiet ticker', async () => {
 
 it('settles series again when trades after them are loaded late', { timeout: 60_000 }, async () => {
 	let isAvailable = true;
+	let refused = 0;
 	const storage = openStorage(':memory:');
 	const loadHole: Exchange['loadHole'] = (instrument, hole) => {
-		if (!isAvailable) throw new Error('no connection');
+		if (!isAvailable && ++refused) throw new Error('no connection');
 		return exchange.loadHole(instrument, hole);
 	};
 	const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
@@ -341,7 +344,8 @@ it('settles series again when trades after them are loaded late', { timeout: 60_
 	await ready(storage, feed);
 	isAvailable = false;
 	send(feed, c, all.length);
-	await vi.waitFor(() => expect(feed.status().error).toContain('no connection'));
+	await vi.waitFor(() => expect(refused).toBe(1)); // a short hole: not shown as an error
+	await sleep(50); // the attempt ends
 	isAvailable = true;
 	const now = Date.now();
 	vi.spyOn(Date, 'now').mockImplementation(() => now + 3600_000);

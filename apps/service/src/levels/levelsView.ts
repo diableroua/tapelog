@@ -1,5 +1,5 @@
 import type { Interval, LevelColumn, LevelRow, LevelsView, Market, SummaryRow } from '@tapelog/contracts';
-import { DEFAULTS, alignShift, confirmThreshold, type Alignment } from '@tapelog/core';
+import { DEFAULTS, alignShift, areShortHoles, confirmThreshold, type Alignment } from '@tapelog/core';
 import type { Segment, Storage } from '../storage/index.ts';
 import type { BarCache } from './BarCache.ts';
 import { levelRows } from './levelRows.ts';
@@ -25,7 +25,7 @@ export function levelColumn(
 		...(reference === undefined ? REFERENCE : align(storage, reference, market.id, query)),
 		rows: levelRows(storage, cache, market, query),
 		gaps,
-		isIncomplete: gaps.some(({ fromTs, toTs }) => toTs - fromTs > DEFAULTS.shortHoleMs),
+		isIncomplete: !areShortHoles(gaps),
 	};
 }
 
@@ -63,8 +63,8 @@ function align(storage: Reader, reference: number, market: number, { fromTs, toT
 
 /**
  * Volume of the aligned columns by reference level, from the highest. An incomplete column adds its volume, but
- * does not confirm: its levels lack volume, so its threshold and shares are not comparable. Short gaps lack too
- * little to matter.
+ * does not confirm: its levels lack volume, so its threshold and shares are not comparable. Gaps of 5 min or less
+ * in total lack too little to matter.
  */
 function summarize(columns: LevelColumn[], step: number): SummaryRow[] {
 	const summary = new Map<number, SummaryRow>();

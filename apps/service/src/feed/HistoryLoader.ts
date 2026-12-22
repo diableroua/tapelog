@@ -2,10 +2,11 @@ import { setImmediate } from 'node:timers/promises';
 import type { Market } from '@tapelog/contracts';
 import type { Exchange } from '@tapelog/exchanges';
 import type { Segment, Storage } from '../storage/index.ts';
-import { findHole, isShortHole, type StoredHole } from './findHole.ts';
+import { findHole, type FoundHole } from './findHole.ts';
 import { HoleWriter } from './HoleWriter.ts';
 
 type Options = { storage: Storage; market: Market; exchange: Exchange; signal: AbortSignal };
+type FillResult = { hasFilled: boolean; failure: { error: unknown; isShortOnly: boolean } | undefined };
 
 /** Fills holes in stored data from the exchange, oldest first. */
 export class HistoryLoader {
@@ -30,40 +31,48 @@ export class HistoryLoader {
 
 	findHole(
 		startTs: number,
-		options: { skipped?: Set<Segment['firstId']>; isLongOnly?: boolean } = {},
-	): StoredHole | undefined {
+		options: { skipped?: Set<Segment['firstId']>; isPendingOnly?: boolean; isLongOnly?: boolean } = {},
+	): FoundHole | undefined {
 		const { id } = this.#market;
 		const rankedTs = this.#storage.ranks.lastRankedTs(id);
 		return findHole(this.#storage.segments.list(id), { startTs, rankedTs, ...options });
 	}
 
-	/** A hole that cannot be filled does not stop the others. In the end the first error is thrown. */
-	async fillHoles(startTs: number) {
+	/**
+	 * A hole that cannot be filled does not stop the others. Returns whether something was filled, and the first
+	 * error with whether only short holes failed.
+	 */
+	async fillHoles(startTs: number): Promise<FillResult> {
 		const errors: unknown[] = [];
 		const failed = new Set<Segment['firstId']>();
+		let hasFilled = false;
+		let isShortOnly = true;
 		let isWaiting = false;
 		try {
 			let hole;
 			while ((hole = this.findHole(startTs, { skipped: failed }))) {
 				try {
-					// Ranks after a long hole that is still to be filled would be wrong, and would make it permanent.
-					// Ranking goes on across a short one.
+					// Ranks after a hole that is still to be filled would be wrong, and would make it permanent.
+					// Series after a late one are ranked already.
 					await this.#fill(hole, hole.left?.toTs ?? startTs, !isWaiting);
+					hasFilled = true;
 				} catch (error) {
 					this.#signal.throwIfAborted();
 					errors.push(error);
 					failed.add(hole.right.firstId);
-					isWaiting ||= !isShortHole(hole.left, hole.right);
+					isShortOnly &&= hole.isShort;
+					isWaiting ||= !hole.isLate;
 				}
 			}
 		} finally {
 			this.#loadingTs = null;
 		}
-		if (errors.length) throw errors[0];
+		return { hasFilled, failure: errors.length ? { error: errors[0], isShortOnly } : undefined };
 	}
 
-	async #fill({ left, right }: StoredHole, fromTs: number, isRanking: boolean) {
-		this.#loadingTs = fromTs;
+	async #fill({ left, right, isShort }: FoundHole, fromTs: number, isRanking: boolean) {
+		// A short hole is tried often and usually gives nothing: it shows as loading only when trades come.
+		this.#loadingTs = isShort ? null : fromTs;
 		const batches = this.#exchange.loadHole(this.#market, {
 			after: left && { id: left.lastId, ts: left.toTs },
 			fromTs,

@@ -1,17 +1,29 @@
-import { DEFAULTS, MINUTE } from '@tapelog/core';
+import { DEFAULTS, MINUTE, areShortHoles } from '@tapelog/core';
 import type { Segment } from '../storage/index.ts';
 
 /** The first trade of a day comes a little after midnight. */
 const START_TOLERANCE_MS = MINUTE;
-/** A short hole is tried again until this much data after it is stored. Rank entries are kept twice as long. */
-const SHORT_RETRY_MS = DEFAULTS.windowMs;
+/** A short hole is tried again until this much data after it is stored. Rank entries are kept longer than that. */
+export const SHORT_RETRY_MS = DEFAULTS.windowMs;
 
 /** `left` is undefined when the start of the history itself is missing. */
 export type StoredHole = { left: Segment | undefined; right: Segment };
+/** `isLate`: series after the hole are ranked already, so only a short one is still filled. */
+export type FoundHole = StoredHole & { isShort: boolean; isLate: boolean };
 
-/** Ranking continues across a short hole. A missing start of the history is never short. */
-export const isShortHole = (left: Segment | undefined, right: Segment): boolean =>
-	left !== undefined && right.fromTs - left.toTs <= DEFAULTS.shortHoleMs;
+/**
+ * Whether the hole before segment `index` is short: together with the other holes in the 24 h that end where it
+ * ends, at most shortHoleMs. Ranking goes on across it. A missing start of the history is never short.
+ */
+export function isShortHole(segments: Segment[], index: number): boolean {
+	const endTs = segments[index]!.fromTs;
+	const fromTs = endTs - DEFAULTS.windowMs;
+	const holes = [];
+	for (let i = index; i > 0 && segments[i]!.fromTs > fromTs; i--) {
+		holes.push({ fromTs: Math.max(fromTs, segments[i - 1]!.toTs), toTs: segments[i]!.fromTs });
+	}
+	return index > 0 && areShortHoles(holes);
+}
 
 type Options = {
 	startTs: number;
@@ -22,31 +34,33 @@ type Options = {
 	rankedTs: number | null;
 	/** Holes to pass over, by the first trade after them: ids of segments change when holes are filled. */
 	skipped?: Set<Segment['firstId']> | undefined;
-	/** Only holes that keep ranking waiting. */
+	/** Only holes before series that wait for ranks. */
+	isPendingOnly?: boolean;
+	/** Only holes that are not short. */
 	isLongOnly?: boolean;
 };
 
 /**
- * The earliest hole since startTs that still has to be filled. Ranking does not wait for a short hole, and it is
- * tried until 24 h after it are stored: rank entries of the 24 h before it are kept that long. Filled late, its
- * series are ranked against the 24 h before them, and the ranks after it stay as they were known.
+ * The earliest hole since startTs that still has to be filled. A short hole is tried until 24 h after it are
+ * stored, even when series after it are ranked already: rank entries of the 24 h before it are kept longer.
  */
 export function findHole(
 	all: Segment[],
-	{ startTs, rankedTs, skipped = new Set(), isLongOnly = false }: Options,
-): StoredHole | undefined {
-	const segments = all.filter((segment) => segment.toTs >= startTs);
+	{ startTs, rankedTs, skipped = new Set(), isPendingOnly = false, isLongOnly = false }: Options,
+): FoundHole | undefined {
 	// The last series before a hole becomes known this much after its last trade, maybe already after the hole.
 	const finalTs = (rankedTs ?? -Infinity) - DEFAULTS.gapMs;
 	const lastTs = all.at(-1)?.toTs ?? -Infinity;
-	for (const [i, right] of segments.entries()) {
-		if (skipped.has(right.firstId)) continue;
-		const left = segments[i - 1];
+	for (const [i, right] of all.entries()) {
+		if (right.toTs < startTs || skipped.has(right.firstId)) continue;
+		const before = all[i - 1];
+		const left = before && before.toTs >= startTs ? before : undefined;
 		if (!left && right.fromTs <= startTs + START_TOLERANCE_MS) continue;
-		const isDone = isShortHole(left, right)
-			? isLongOnly || lastTs - right.fromTs >= SHORT_RETRY_MS
-			: right.fromTs < finalTs;
-		if (!isDone) return { left, right };
+		const isShort = left !== undefined && isShortHole(all, i);
+		const isLate = right.fromTs < finalTs;
+		if (isShort ? isLongOnly || lastTs - right.fromTs >= SHORT_RETRY_MS : isLate) continue;
+		if (isLate && isPendingOnly) continue;
+		return { left, right, isShort, isLate };
 	}
 	return undefined;
 }

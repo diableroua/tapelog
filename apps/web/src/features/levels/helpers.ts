@@ -84,8 +84,8 @@ export const sameNumbers = (previous: number[], next: number[]) =>
 	previous.length === next.length && previous.every((value, i) => value === next[i]) ? previous : next;
 
 /**
- * Which aligned columns the summary is complete for. An incomplete column, with a gap longer than 5 min in the
- * period, lacks volume: it adds what it has, but cannot confirm, so it is left out of the count. Shorter gaps do not
+ * Which aligned columns the summary is complete for. An incomplete column, with gaps of more than 5 min in total
+ * in the period, lacks volume: it adds what it has, but cannot confirm, so it is left out of the count. Gaps of 5 min or less in total do not
  * count. `shown` gives the market of each column of the screen.
  */
 export function coverageOf(columns: LevelColumn[], shown: (number | null)[], exchanges: string[]) {
@@ -108,7 +108,7 @@ export function columnNote(column: LevelColumn | undefined, hasLevels: boolean, 
 	if (!column.rows.length) return 'No trades in this period';
 	if (column.shift === null) return 'Not aligned: own prices, not in the summary';
 	if (column.isIncomplete) return 'Gaps in this period: volume is partial';
-	if (column.gaps.length) return 'Short gaps in this period, under 5 min each';
+	if (column.gaps.length) return 'Short gaps in this period, 5 min or less in total';
 	return null;
 }
 

@@ -1,7 +1,7 @@
 import { DAY } from '@tapelog/core';
 import { expect, it } from 'vitest';
 import type { Segment } from '../storage/index.ts';
-import { findHole } from './findHole.ts';
+import { findHole, isShortHole } from './findHole.ts';
 
 const segment = (id: number, fromTs: number, toTs: number): Segment => ({ id, firstId: id, lastId: id, fromTs, toTs });
 const options = { startTs: 100_000, rankedTs: null };
@@ -10,14 +10,14 @@ const [old, first, second] = [segment(1, 0, 50_000), segment(2, 130_000, 200_000
 it('finds the earliest hole since the start', () => {
 	expect(findHole([], options)).toBeUndefined();
 	expect(findHole([old, first], options)).toBeUndefined(); // starts within a minute, the old one does not matter
-	expect(findHole([old, first, second], options)).toEqual({ left: first, right: second });
-	expect(findHole([old, second], options)).toEqual({ left: undefined, right: second });
+	expect(findHole([old, first, second], options)).toMatchObject({ left: first, right: second });
+	expect(findHole([old, second], options)).toMatchObject({ left: undefined, right: second });
 });
 
 it('passes over failed holes, even between trades of one millisecond', () => {
 	const touching = segment(4, 400_000, 500_000);
 	const segments = [second, touching];
-	expect(findHole(segments, { ...options, skipped: new Set([3]) })).toEqual({ left: second, right: touching });
+	expect(findHole(segments, { ...options, skipped: new Set([3]) })).toMatchObject({ left: second, right: touching });
 	expect(findHole(segments, { ...options, skipped: new Set([3, 4]) })).toBeUndefined();
 });
 
@@ -25,23 +25,43 @@ it('treats long holes before ranked series as permanent', () => {
 	const later = segment(4, 800_000, 900_000);
 	const last = segment(5, 1_300_000, 1_400_000);
 	const segments = [second, later, last];
-	expect(findHole(segments, { ...options, rankedTs: 810_000 })).toEqual({ left: later, right: last });
+	expect(findHole(segments, { ...options, rankedTs: 810_000 })).toMatchObject({ left: later, right: last });
 	expect(findHole(segments, { ...options, rankedTs: 1_310_000 })).toBeUndefined();
 	// The last series before a hole becomes known 50 ms later, which can be after a very short hole.
 	const near = segment(6, 200_030, 250_000);
-	expect(findHole([first, near], { ...options, rankedTs: 200_050 })).toEqual({ left: first, right: near });
+	expect(findHole([first, near], { ...options, rankedTs: 200_050 })).toMatchObject({ left: first, right: near });
 });
 
-it('tries a hole of at most 5 min until 24 h after it are stored, but ranking does not wait for it', () => {
+it('tries a short hole until 24 h after it are stored, but ranking need not wait for it', () => {
 	const short = segment(4, 700_000, 800_000); // exactly 5 min after the second
 	const long = segment(5, 1_100_001, 1_200_000);
 	const fromSecond = { startTs: 300_000, rankedTs: null };
 	const ranked = { ...fromSecond, rankedTs: 1_150_000 };
-	expect(findHole([second, short, long], ranked)).toEqual({ left: second, right: short });
-	expect(findHole([second, short, long], { ...ranked, isLongOnly: true })).toBeUndefined();
-	expect(findHole([second, short, long], { ...fromSecond, isLongOnly: true })).toEqual({ left: short, right: long });
-	const dayLater = segment(6, 1_200_000, 1_200_000 + DAY); // next to the one before, 24 h after both holes
-	expect(findHole([second, short, long, dayLater], ranked)).toBeUndefined();
+	expect(findHole([second, short, long], ranked)).toEqual({
+		left: second,
+		right: short,
+		isShort: true,
+		isLate: true,
+	});
+	expect(findHole([second, short, long], { ...ranked, isPendingOnly: true })).toBeUndefined();
+	expect(findHole([second, short, long], { ...fromSecond, isLongOnly: true })).toMatchObject({ left: short });
+	expect(findHole([second, short, long], { ...fromSecond, isPendingOnly: true })).toMatchObject({ isLate: false });
+	// 24 h after the short hole, 1 ms less and exactly
+	const rankedLater = { ...fromSecond, rankedTs: 1_250_000 };
+	const almost = segment(6, 1_200_000, 700_000 + DAY - 1);
+	expect(findHole([second, short, long, almost], rankedLater)).toMatchObject({ right: short });
+	const day = segment(6, 1_200_000, 700_000 + DAY);
+	expect(findHole([second, short, long, day], rankedLater)).toBeUndefined();
 	// A missing start of the history is never short.
 	expect(findHole([segment(7, 160_001, 200_000)], { ...options, isLongOnly: true })).toBeDefined();
+});
+
+it('counts a hole as short only when the holes of the 24 h up to its end add up to 5 min at most', () => {
+	const segments = [
+		segment(1, 0, 1000),
+		segment(2, 181_000, 200_000), // 3 min
+		segment(3, 380_000, DAY + 200_000), // 3 min more: 6 min in 24 h
+		segment(4, DAY + 440_000, DAY + 500_000), // 4 min, the others are more than 24 h before its end
+	];
+	expect(segments.map((_, i) => i > 0 && isShortHole(segments, i))).toEqual([false, true, false, true]);
 });

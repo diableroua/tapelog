@@ -42,8 +42,8 @@ export type LevelColumn = {
 	 */
 	gaps: Interval[];
 	/**
-	 * Some gap in the period is longer than a short hole (5 min): the volume is a partial sum, and the market does
-	 * not confirm. Shorter gaps are still listed in `gaps`.
+	 * The gaps add up to more than 5 min: the volume is a partial sum, and the market does not confirm. Shorter
+	 * gaps are still listed in `gaps`.
 	 */
 	isIncomplete: boolean;
 };

@@ -1,14 +1,20 @@
 import { setImmediate } from 'node:timers/promises';
 import type { Market, SeriesRow, Status } from '@tapelog/contracts';
-import { DAY, HOUR, MINUTE, SECOND, dayStart, type Trade } from '@tapelog/core';
+import { DAY, DEFAULTS, HOUR, MINUTE, SECOND, dayStart, type Trade } from '@tapelog/core';
 import type { Exchange, TradePoint } from '@tapelog/exchanges';
 import type { Segment, Storage } from '../storage/index.ts';
 import { HistoryLoader } from './HistoryLoader.ts';
 import { Ingest } from './Ingest.ts';
-import { RANK_WINDOW_MS, hasFullWindow } from './MarketRanker.ts';
+import { SHORT_RETRY_MS } from './findHole.ts';
+import { RANK_WINDOW_MS, hasFullWindow, rankerAt } from './MarketRanker.ts';
 import { rankPending } from './rankPending.ts';
 import { SETTLE_LOOKBACK_MS, settle } from './settle.ts';
 
+/**
+ * A short hole is filled until 24 h after it are stored, and its series need the 24 h before it.
+ * The hour covers the time since the last pruning.
+ */
+const RANK_KEEP_MS = SHORT_RETRY_MS + DEFAULTS.shortHoleMs + RANK_WINDOW_MS + HOUR;
 /** 7 days for the interface and one day before them to rank series. */
 const HISTORY_DAYS = 8;
 const RETRY_MS = 30_000;
@@ -18,6 +24,8 @@ const MAX_RETRY_MS = 30 * MINUTE;
 const GIVE_UP_MS = HOUR;
 /** The hour may have passed in sleep, so it has to fail this many times too. */
 const GIVE_UP_FAILURES = 5;
+/** Failed attempts after which ranking goes on across a short hole: about 3.5 min with the delays. */
+const SHORT_HOLE_FAILURES = 3;
 
 type Options = { storage: Storage; market: Market; exchange: Exchange };
 
@@ -25,7 +33,7 @@ type Options = { storage: Storage; market: Market; exchange: Exchange };
  * Data of one market. Live trades are saved at once, without ranks while the 24 h before them are incomplete.
  * Meanwhile the loader fills holes behind them, and then the waiting series get their ranks.
  * A hole that cannot be filled becomes permanent when 24 h after it are stored, see #canGiveUp and findHole.
- * Ranking does not wait for a short hole, but it is still tried again until then.
+ * Ranking waits for a short hole only for a few attempts, but it is still tried again until then.
  */
 export class Feed {
 	readonly market: Market;
@@ -42,6 +50,8 @@ export class Feed {
 	#isFilling = false;
 	#isRanking = false;
 	#isSettling = false;
+	/** Series of loaded history and of the joins are settled. */
+	#isSettled = false;
 	#failures = 0;
 	#retryAt = 0;
 	#failingSince: number | undefined;
@@ -144,21 +154,31 @@ export class Feed {
 		this.#isFilling = true;
 		this.#loadError = null;
 		try {
-			await this.#loader.fillHoles(startTs).catch((error: unknown) => this.#failLoading(error));
+			const { hasFilled, failure } = await this.#loader
+				.fillHoles(startTs)
+				.catch((error: unknown) => ({ hasFilled: false, failure: { error, isShortOnly: false } }));
+			// A short hole that is tried again is not an error: it shows as a gap.
+			if (failure) this.#failLoading(failure.error, !failure.isShortOnly);
 			if (this.#closing.signal.aborted) return;
+			if (hasFilled) this.#isSettled = false;
 			const live = this.#live;
-			if (!live.ranker) {
+			if (live.ranker) {
+				// The ranker has to count the series of a hole filled late, as one built after a restart would.
+				if (hasFilled && !this.#restartRanker(live)) return;
+			} else {
 				// After an interruption the hole is not known until something after it is saved. The next flush does that.
 				const last = this.#storage.segments.list(this.market.id).at(-1);
 				if (last?.id !== live.segmentId) return;
-				if (this.#loader.findHole(startTs, { isLongOnly: true }) && !this.#canGiveUp()) {
+				const options = { isPendingOnly: true, isLongOnly: this.#canPassShort() };
+				if (this.#loader.findHole(startTs, options) && !this.#canGiveUp()) {
 					await this.#settleHistory(); // later holes may be filled
 					return;
 				}
 				this.#isRanking = true;
 				if (!(await this.#startRanking(live))) return;
+				this.#isSettled = false;
 			}
-			await this.#settleHistory();
+			if (!this.#isSettled) await this.#settleHistory();
 			if (live !== this.#live || this.#loader.findHole(startTs)) return; // a short hole is tried again later
 			this.#loadError = null; // what failed is filled or permanent now
 			this.#isReady = true;
@@ -183,6 +203,22 @@ export class Feed {
 			Date.now() - this.#failingSince >= GIVE_UP_MS &&
 			hasFullWindow(this.#storage, this.market.id, this.#storage.segments.list(this.market.id))
 		);
+	}
+
+	/** A short hole holds ranking back only for a few attempts: it is still tried after that. */
+	#canPassShort(): boolean {
+		return this.isConnected && this.#failures >= SHORT_HOLE_FAILURES;
+	}
+
+	/** Returns false when saving failed: the next flush starts over. */
+	#restartRanker(live: Ingest): boolean {
+		// No pause from the save to the switch: a live series in between would be missing from the new ranker.
+		if (!this.#save(() => live.commit())) return false;
+		const { id } = this.market;
+		const segments = this.#storage.segments.list(id);
+		const ts = (this.#storage.ranks.lastRankedTs(id) ?? 0) + 1;
+		live.ranker = rankerAt(this.#storage, id, segments, segments.length - 1, ts);
+		return true;
 	}
 
 	/** Returns false when the stream was interrupted or saving failed meanwhile: the next flush starts over. */
@@ -212,6 +248,7 @@ export class Feed {
 				settle(this.#storage, this.market.id, fromTs, now, Math.min(fromTs + HOUR, now));
 				await setImmediate();
 			}
+			this.#isSettled = true;
 		} finally {
 			this.#isSettling = false;
 		}
@@ -223,16 +260,17 @@ export class Feed {
 		this.#failingSince = undefined;
 	}
 
-	#failLoading(error: unknown) {
+	#failLoading(error: unknown, isShown = true) {
 		if (this.#closing.signal.aborted) return;
 		this.#failingSince ??= Date.now();
-		this.#loadError = this.#report('Cannot load history', error);
+		const message = this.#report('Cannot load history', error);
+		if (isShown) this.#loadError = message;
 		this.#retryAt = Date.now() + Math.min(MAX_RETRY_MS, RETRY_MS * 2 ** this.#failures++);
 	}
 
 	#prune(now: number) {
 		if (!this.#live.ranker || now - this.#prunedTs < HOUR) return;
-		this.#storage.ranks.deleteBefore(this.market.id, now - 2 * RANK_WINDOW_MS);
+		this.#storage.ranks.deleteBefore(this.market.id, now - RANK_KEEP_MS);
 		this.#prunedTs = now;
 	}
 

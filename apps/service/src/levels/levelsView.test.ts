@@ -133,3 +133,19 @@ it('lists a gap of at most 5 min, but lets the market confirm', () => {
 		[5000, [1]],
 	]);
 });
+
+it('counts the gaps of the period together', () => {
+	const storage = twoMarkets();
+	store(storage, 1, -1, 182_000, [50_012.3], [1]); // 3 min
+	store(storage, 1, -1, 363_000, [50_012.3], [1]); // 3 min more
+	const view = viewOf(storage, [0, 1].map(marketWithId), { ...query, toTs: 364_000 });
+	expect(view.columns[1]!.gaps).toHaveLength(2);
+	expect(view.columns[1]!.isIncomplete).toBe(true);
+	// The second gap is cut by the end of the period: 3 min and 18 s in total
+	const shorter = viewOf(storage, [0, 1].map(marketWithId), { ...query, toTs: 200_000 });
+	expect(shorter.columns[1]!.gaps).toEqual([
+		{ fromTs: 2000, toTs: 182_000 },
+		{ fromTs: 182_000, toTs: 200_000 },
+	]);
+	expect(shorter.columns[1]!.isIncomplete).toBe(false);
+});

@@ -7,7 +7,7 @@ const MIN_SIZE_RANK = 90;
 export const RANK_WINDOW_MS = DEFAULTS.windowMs;
 export const UNRANKED: RankFields = { sizeRank: null, efficiency: null, label: null };
 
-/** Ranks series against the 24 h before them, as long as those 24 h have no holes longer than a short one. */
+/** Ranks series against the 24 h before them, as long as those 24 h have no holes but short ones. */
 export class MarketRanker {
 	#ranker = new SeriesRanker();
 	#coveredFromTs: number | undefined;
@@ -44,8 +44,23 @@ export const hasFullWindow = (storage: Pick<Storage, 'bars'>, market: number, se
 
 /** When the warm-up of the segment began: at the first trade after the last hole that is not short. */
 export function warmupFrom(storage: Pick<Storage, 'bars'>, market: number, segments: Segment[], index: number): number {
-	while (index > 0 && isShortHole(segments[index - 1], segments[index]!)) index--;
+	while (isShortHole(segments, index)) index--;
 	return coveredFrom(storage, market, segments[index]!);
+}
+
+/**
+ * A ranker that continues after the stored rank entries before `ts`, as after a restart. Its warm-up is that of the
+ * segment at `index`.
+ */
+export function rankerAt(
+	storage: Pick<Storage, 'bars' | 'ranks'>,
+	market: number,
+	segments: Segment[],
+	index: number,
+	ts: number,
+): MarketRanker {
+	const past = storage.ranks.range(market, ts - RANK_WINDOW_MS, ts);
+	return new MarketRanker(warmupFrom(storage, market, segments, index), past);
 }
 
 /** When trades of the segment begin. Its own start can be earlier: a new ticker was not traded yet. */
