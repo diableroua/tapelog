@@ -1,7 +1,7 @@
 import type { Trade } from '@tapelog/core';
 
 /** A trade in the stream and in recentTrades. B: the aggressor bought, A: the aggressor sold (checked live). */
-export type RawTrade = { side: 'A' | 'B'; px: string; sz: string; time: number; tid: number };
+export type RawTrade = { coin: string; side: 'A' | 'B'; px: string; sz: string; time: number; tid: number };
 
 /** Sizes are in coins. */
 export const parseTrade = ({ side, px, sz, time, tid }: RawTrade): Trade => ({
@@ -13,13 +13,23 @@ export const parseTrade = ({ side, px, sz, time, tid }: RawTrade): Trade => ({
 });
 
 type Message = { channel: string; data: unknown };
+type Answer = { method: string; subscription: { coin: string } };
 
-/** True for the answer to a subscription. A coin that does not exist gets no answer at all (checked 2026-12-21). */
+/** True for the answer to a subscription or an unsubscription. */
 export const isSubscriptionAnswer = (text: string) => (JSON.parse(text) as Message).channel === 'subscriptionResponse';
 
-/** Trades of a stream message, none for the subscription answer and pongs. Throws on an error message. */
-export function readTrades(text: string): Trade[] {
+/**
+ * A stream message: `subscribed` is the coin of a subscription answer, and trades come with their coin. Pongs and
+ * unsubscription answers give neither. Throws on an error message.
+ */
+export function readMessage(text: string): { subscribed?: string; coin?: string; trades: Trade[] } {
 	const { channel, data } = JSON.parse(text) as Message;
 	if (channel === 'error') throw new Error(`Hyperliquid: ${String(data)}`);
-	return channel === 'trades' ? (data as RawTrade[]).map(parseTrade) : [];
+	if (channel === 'subscriptionResponse') {
+		const { method, subscription } = data as Answer;
+		return method === 'subscribe' ? { subscribed: subscription.coin, trades: [] } : { trades: [] };
+	}
+	if (channel !== 'trades') return { trades: [] };
+	const raw = data as RawTrade[];
+	return { coin: raw[0]?.coin, trades: raw.map(parseTrade) };
 }

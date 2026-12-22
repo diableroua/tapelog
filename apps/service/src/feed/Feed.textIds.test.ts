@@ -1,6 +1,8 @@
 import { setImmediate } from 'node:timers/promises';
 import { DAY, MINUTE, SECOND, type Trade } from '@tapelog/core';
-import { HoleCursor, RecentIds, recentTrades, type Exchange, type Hole } from '@tapelog/exchanges';
+import type { Exchange, Hole } from '@tapelog/exchanges';
+import { HoleCursor, recentTrades } from '../../../../packages/exchanges/src/HoleCursor.ts';
+import { RecentIds } from '../../../../packages/exchanges/src/RecentIds.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openStorage, type RankEntry, type Storage } from '../storage/index.ts';
 import { dumpStored, settledSeries } from '../testing/compare.ts';
