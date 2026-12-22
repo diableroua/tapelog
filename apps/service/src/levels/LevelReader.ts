@@ -151,9 +151,10 @@ export class LevelReader {
 		return worker;
 	}
 
-	/** Fails the running and waiting jobs of a worker, which is replaced at its next job. */
+	/** Fails the running and waiting jobs of a worker and stops it: it is replaced at its next job. */
 	#fail(slot: Slot, error: Error) {
 		const jobs = [slot.running, ...slot.queue];
+		void slot.worker?.terminate(); // when it is still running, as after a message it could not take
 		Object.assign(slot, { worker: undefined, running: undefined, queue: [] });
 		for (const queued of jobs) queued?.reject(error);
 	}

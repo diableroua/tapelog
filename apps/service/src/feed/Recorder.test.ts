@@ -215,3 +215,29 @@ it('counts the time without a connection since the last trade as missing, but no
 	expect(reads.mock.calls.filter(([market]) => market === 1)).toEqual([]);
 	recorder.close();
 });
+
+it('keeps the gap of a reconnection shorter than a flush', () => {
+	freezeClock();
+	const storage = openStorage(':memory:');
+	const { streams, recorder } = setup(['Binance:usdm'], storage);
+	const stream = streams.get('Binance:usdm:ETHUSDT')!;
+	stream.onState(true);
+	stream.onTrade({ id: 1, ts: Date.now(), price: 60, qty: 1, side: 1 }, false);
+	recorder.flush();
+	clock.passedMs += 100;
+	stream.onTrade({ id: 2, ts: Date.now(), price: 60, qty: 1, side: 1 }, true); // saved only at the next flush
+	clock.passedMs += 100;
+	stream.onState(false);
+	clock.passedMs += 200;
+	stream.onState(true);
+	recorder.flush();
+	const span = { fromTs: CLOCK_START + 200, toTs: CLOCK_START + 400 };
+	expect(recorder.offline(1)).toEqual([span]);
+	expect(
+		recorder
+			.status()
+			.find((item) => item.market === 1)!
+			.gaps.at(-1),
+	).toEqual(span);
+	recorder.close();
+});

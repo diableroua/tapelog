@@ -31,7 +31,10 @@ const CUT_KEEP_MS = 2 * MINUTE;
 
 type Options = { storage: Storage; market: Market; exchange: Exchange };
 
-/** All gaps up to now, see Status.gaps: time before the first stored trade is missing too. */
+/**
+ * All gaps up to now, see Status.gaps: time before the first stored trade is missing too. One entry per hole that
+ * was never filled, so the list grows slowly over months; the interface needs all of it for custom periods.
+ */
 export function statusGaps(segments: Segment[], offline: Interval[]) {
 	const now = Date.now();
 	return gapsOf(segments, 0, now, offline, now);
@@ -66,6 +69,8 @@ export class Feed {
 	#offline: Interval[] = [];
 	/** Start of the span without a connection going on now. */
 	#offlineSince: number | undefined;
+	/** When the newest pushed trade was received, by the clock. */
+	#receivedAt = -Infinity;
 	/** Changes of the connection, so that an attempt to load knows whether it broke meanwhile. */
 	#connectionChanges = 0;
 	#storage: Storage;
@@ -141,6 +146,7 @@ export class Feed {
 			this.#live = this.#startLive();
 		}
 		this.#last = trade;
+		this.#receivedAt = Date.now();
 		this.#live.push(trade);
 	}
 
@@ -247,14 +253,20 @@ export class Feed {
 		const { segmentId } = this.#live;
 		if (segmentId === undefined || !this.#last) return;
 		if (last?.id !== segmentId) return this.#readSegments();
-		if (this.#last.ts > last.toTs) this.#offline = [];
+		if (this.#last.ts > last.toTs) this.#dropOffline();
 		Object.assign(last, { lastId: this.#last.id, toTs: this.#last.ts });
 	}
 
 	/**
-	 * Reads the segments again. A later last stored trade drops the spans without a connection before it: from then
-	 * on the holes between segments tell what is missing.
+	 * A later stored trade ends the spans without a connection before it was received: from then on the holes between
+	 * segments tell what is missing. A span after it stays, as when a trade received before a short reconnection is
+	 * saved only after it.
 	 */
+	#dropOffline() {
+		this.#offline = this.#offline.filter(({ toTs }) => toTs > this.#receivedAt);
+	}
+
+	/** Reads the segments again. */
 	#readSegments() {
 		const lastTs = this.#segments.at(-1)?.toTs ?? -Infinity;
 		try {
@@ -262,7 +274,7 @@ export class Feed {
 		} catch (error) {
 			this.#report('Cannot read stored segments', error); // the status shows the last list read
 		}
-		if ((this.#segments.at(-1)?.toTs ?? -Infinity) > lastTs) this.#offline = [];
+		if ((this.#segments.at(-1)?.toTs ?? -Infinity) > lastTs) this.#dropOffline();
 	}
 
 	/** Trades after a possible loss, or trades that continue the stored segment. */

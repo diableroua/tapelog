@@ -137,16 +137,14 @@ export class HistoryLoader {
 				// The first trade may come long after the start: a quiet or a new ticker.
 				if (!left) this.#storage.segments.startFrom(right.id, fromTs);
 			});
-			this.#onSegments();
 		} catch (error) {
 			// What was received is kept: the next attempt continues after it.
-			if (writer && !(error instanceof SaveError) && !this.#signal.aborted) {
-				saving(() => writer!.keep());
-				this.#onSegments();
-			}
+			if (writer && !(error instanceof SaveError) && !this.#signal.aborted) saving(() => writer!.keep());
 			throw error;
 		} finally {
 			progress.hasSaved = writer?.hasSaved ?? false;
+			// Joined, kept, or saved in part before a failure: the segments may have changed in any case.
+			if (!this.#signal.aborted) this.#onSegments();
 			if (writer && !this.#signal.aborted) this.#onWritten();
 		}
 	}
