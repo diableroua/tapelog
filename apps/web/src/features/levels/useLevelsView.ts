@@ -5,11 +5,11 @@ import type { LevelQuery } from './types';
 
 const NOTHING: LevelsView = { columns: [], summary: [] };
 
-/** Levels of the markets and their summary. The first market is the reference. Nothing is asked without markets. */
-export function useLevelsView(markets: number[], query: LevelQuery) {
+/** Levels of the markets and their summary. The first market is the reference. Nothing is asked without both. */
+export function useLevelsView(markets: number[], query: LevelQuery | undefined) {
 	return usePolling(
 		(signal) =>
-			markets.length
+			markets.length && query
 				? request<LevelsView>(
 						'levels',
 						{ markets: markets.join(','), ...toParams(query, Date.now()) },
@@ -17,7 +17,7 @@ export function useLevelsView(markets: number[], query: LevelQuery) {
 						signal,
 					)
 				: Promise.resolve(NOTHING),
-		refreshMs(query.period, Date.now()),
+		query ? refreshMs(query.period, Date.now()) : null,
 		JSON.stringify([markets, query]),
 	);
 }

@@ -3,7 +3,14 @@ import type { Market, Venue } from '../../api';
 import { Panel } from '../../components';
 import { TYPE_NAMES } from '../../lib';
 import { minUsdOf, type Filters } from '../../features/filters';
-import { LevelsGrid, shiftOf, useLevelsView, type LevelChoice, type LevelQuery } from '../../features/levels';
+import {
+	LevelsGrid,
+	levelMarketsOf,
+	shiftOf,
+	useLevelsView,
+	type LevelChoice,
+	type LevelQuery,
+} from '../../features/levels';
 import type { Coin } from '../../features/markets';
 import { Ticker } from '../../features/status';
 import { TapePanel } from '../../features/tape';
@@ -20,7 +27,8 @@ type Props = {
 	markets: Market[];
 	coin: Coin;
 	filters: Filters;
-	query: LevelQuery;
+	/** Undefined while the step is unknown: then no column has levels. */
+	query: LevelQuery | undefined;
 	selected: LevelChoice | null;
 	onSelect: (choice: LevelChoice) => void;
 	onChoose: (market: Market) => void;
@@ -43,7 +51,10 @@ export function Board({
 }: Props) {
 	const [hovered, setHovered] = useState<number | null>(null);
 	/** Markets with levels: a market without the shared step keeps its column without them. */
-	const levelMarkets = columns.map(({ market }) => (market?.steps.includes(query.step) ? market.id : null));
+	const levelMarkets = levelMarketsOf(
+		columns.map(({ market }) => market),
+		query?.step,
+	);
 	const { data: view, error } = useLevelsView(
 		levelMarkets.filter((id) => id !== null),
 		query,
@@ -55,7 +66,7 @@ export function Board({
 	/** Tape rows at the highlighted level. None while the column's levels are missing: its shift is unknown. */
 	const highlightOf = (market: Market) => {
 		const column = columnOf(market);
-		return level === null || !column ? null : { level, step: query.step, shift: shiftOf(column) };
+		return level === null || !column || !query ? null : { level, step: query.step, shift: shiftOf(column) };
 	};
 	const nothing = columns.length
 		? `${coin.base} is not recorded on the exchanges shown. Start recording it in a column above.`
@@ -85,7 +96,7 @@ export function Board({
 					{...handlers}
 				/>
 			))}
-			{reference === undefined ? (
+			{reference === undefined || !query ? (
 				<p class={styles.nothing}>{nothing}</p>
 			) : (
 				<LevelsGrid

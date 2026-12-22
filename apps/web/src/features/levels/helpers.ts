@@ -1,5 +1,5 @@
 import { levelOf } from '@tapelog/core';
-import type { LevelColumn, LevelsView } from '../../api';
+import type { LevelColumn, LevelsView, Market } from '../../api';
 import { PERIODS, bounds, exactPrice, signedPrice, type Period } from '../../lib';
 import type { GridRow, LevelQuery } from './types';
 
@@ -13,6 +13,10 @@ export const toParams = ({ period, step, xBps, horizonMin }: LevelQuery, now: nu
 	x: xBps,
 	horizon: horizonMin * 60_000,
 });
+
+/** The market of each column that has levels at the step, else null. Without a known step no column has them. */
+export const levelMarketsOf = (markets: (Pick<Market, 'id' | 'steps'> | undefined)[], step: number | undefined) =>
+	markets.map((market) => (step !== undefined && market?.steps.includes(step) ? market.id : null));
 
 /**
  * Levels to subtract from a column's own levels to reach the reference scale.

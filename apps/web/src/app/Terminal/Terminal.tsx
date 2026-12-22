@@ -43,7 +43,7 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 	const primary = shown[0];
 	const steps = stepOptions(shown);
 	const step = primary && stepOf(steps, filters.markets[primary.id]);
-	const query = { period, step: step ?? 0, xBps, horizonMin };
+	const query = step === undefined ? undefined : { period, step, xBps, horizonMin };
 	const opened = selected && shown.find((market) => market.id === selected.market);
 
 	const change = (patch: Partial<Filters>) => {
@@ -90,7 +90,7 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 					onMinUsd={(market, minUsd) => updateMarket(market, { minUsd })}
 				/>
 				<aside class={styles.aside}>
-					{selected && opened && (
+					{selected && opened && query && (
 						<LevelDetail
 							market={opened.id}
 							exchange={opened.exchange}

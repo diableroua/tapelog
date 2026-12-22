@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { Market } from '../../api';
 import { DEFAULT_FILTERS } from './constants';
-import { minUsdOf, parseFilters, parseMinSize, stepOf, stepOptions } from './helpers';
+import { chosenKey, minUsdOf, parseFilters, parseMinSize, stepOf, stepOptions, toLocalInput } from './helpers';
 
 const market = (id: number, exchange: string, base: string, steps: number[]) =>
 	({ id, exchange, type: 'usdm', base, steps }) as Market;
@@ -79,4 +79,22 @@ it('reads the minimum size', () => {
 		undefined,
 		undefined,
 	]);
+});
+
+it('keys the chosen ticker by exchange, type and coin', () => {
+	expect(chosenKey(btc)).toBe('Binance:usdm:BTC');
+	expect(chosenKey({ exchange: 'Bybit', type: 'spot', base: 'ETH' })).toBe('Bybit:spot:ETH');
+});
+
+it('shows a time in the local zone of the machine, whatever it is', () => {
+	// Built from local fields, so the expectation holds in any zone, in winter and in summer time.
+	for (const [year, month, day, hours, minutes] of [
+		[2025, 0, 15, 3, 7],
+		[2025, 6, 15, 23, 59],
+	] as const) {
+		const ts = new Date(year, month, day, hours, minutes, 42).getTime();
+		const pad = (value: number) => String(value).padStart(2, '0');
+		const expected = `${year}-${pad(month + 1)}-${pad(day)}T${pad(hours)}:${pad(minutes)}`;
+		expect(toLocalInput(ts)).toBe(expected);
+	}
 });
