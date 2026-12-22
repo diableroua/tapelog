@@ -5,8 +5,31 @@ import type { Segment, Storage } from '../storage/index.ts';
 import { findHole, type FoundHole } from './findHole.ts';
 import { HoleWriter } from './HoleWriter.ts';
 
-type Options = { storage: Storage; market: Market; exchange: Exchange; signal: AbortSignal };
-type FillResult = { hasFilled: boolean; failure: { error: unknown; isShortOnly: boolean } | undefined };
+type Options = {
+	storage: Storage;
+	market: Market;
+	exchange: Exchange;
+	signal: AbortSignal;
+	/** Called at once after trades of a hole were stored, even when its loading failed later. */
+	onWritten: () => void;
+};
+/** `isQuiet`: only short holes failed, and only because the exchange gave nothing. */
+export type LoadFailure = { error: unknown; isQuiet: boolean };
+
+/** Stored data could not be saved: unlike a short hole the exchange cannot fill, this is an error. */
+class SaveError extends Error {
+	constructor(cause: unknown) {
+		super(cause instanceof Error ? cause.message : String(cause), { cause });
+	}
+}
+
+function saving<T>(work: () => T): T {
+	try {
+		return work();
+	} catch (error) {
+		throw new SaveError(error);
+	}
+}
 
 /** Fills holes in stored data from the exchange, oldest first. */
 export class HistoryLoader {
@@ -15,9 +38,11 @@ export class HistoryLoader {
 	#exchange: Exchange;
 	#signal: AbortSignal;
 	#loadingTs: number | null = null;
+	#onWritten: () => void;
 
 	/** After the signal nothing more is saved, and fillHoles throws. */
-	constructor({ storage, market, exchange, signal }: Options) {
+	constructor({ storage, market, exchange, signal, onWritten }: Options) {
+		this.#onWritten = onWritten;
 		this.#storage = storage;
 		this.#market = market;
 		this.#exchange = exchange;
@@ -39,14 +64,12 @@ export class HistoryLoader {
 	}
 
 	/**
-	 * A hole that cannot be filled does not stop the others. Returns whether something was filled, and the first
-	 * error with whether only short holes failed.
+	 * A hole that cannot be filled does not stop the others. Returns the error to report, that of a long hole
+	 * first, or undefined when everything was filled.
 	 */
-	async fillHoles(startTs: number): Promise<FillResult> {
-		const errors: unknown[] = [];
+	async fillHoles(startTs: number): Promise<LoadFailure | undefined> {
+		let failure: LoadFailure | undefined;
 		const failed = new Set<Segment['firstId']>();
-		let hasFilled = false;
-		let isShortOnly = true;
 		let isWaiting = false;
 		try {
 			let hole;
@@ -55,19 +78,18 @@ export class HistoryLoader {
 					// Ranks after a hole that is still to be filled would be wrong, and would make it permanent.
 					// Series after a late one are ranked already.
 					await this.#fill(hole, hole.left?.toTs ?? startTs, !isWaiting);
-					hasFilled = true;
 				} catch (error) {
 					this.#signal.throwIfAborted();
-					errors.push(error);
 					failed.add(hole.right.firstId);
-					isShortOnly &&= hole.isShort;
 					isWaiting ||= !hole.isLate;
+					const isQuiet = hole.isShort && !(error instanceof SaveError);
+					if (!failure || (failure.isQuiet && !isQuiet)) failure = { error, isQuiet };
 				}
 			}
 		} finally {
 			this.#loadingTs = null;
 		}
-		return { hasFilled, failure: errors.length ? { error: errors[0], isShortOnly } : undefined };
+		return failure;
 	}
 
 	async #fill({ left, right, isShort }: FoundHole, fromTs: number, isRanking: boolean) {
@@ -79,23 +101,30 @@ export class HistoryLoader {
 			before: { id: right.firstId, ts: right.fromTs },
 		});
 		let writer: HoleWriter | undefined;
-		for await (const trades of batches) {
+		try {
+			for await (const trades of batches) {
+				this.#signal.throwIfAborted();
+				// Created only now: preparing it takes time, and a hole may give nothing at every attempt.
+				const options = {
+					storage: this.#storage,
+					market: this.#market,
+					hole: { left, right },
+					fromTs,
+					isRanking,
+				};
+				writer ??= saving(() => new HoleWriter(options));
+				this.#loadingTs = saving(() => writer!.add(trades));
+				await setImmediate(); // let live trades in
+			}
 			this.#signal.throwIfAborted();
-			// Created only now: preparing it takes time, and a hole may give nothing at every attempt.
-			writer ??= new HoleWriter({
-				storage: this.#storage,
-				market: this.#market,
-				hole: { left, right },
-				fromTs,
-				isRanking,
+			saving(() => {
+				const segmentId = writer ? writer.finish() : left?.id;
+				if (segmentId !== undefined) this.#storage.segments.join(segmentId, right.id);
+				// The first trade may come long after the start: a quiet or a new ticker.
+				if (!left) this.#storage.segments.startFrom(right.id, fromTs);
 			});
-			this.#loadingTs = writer.add(trades);
-			await setImmediate(); // let live trades in
+		} finally {
+			if (writer && !this.#signal.aborted) this.#onWritten();
 		}
-		this.#signal.throwIfAborted();
-		const segmentId = writer ? writer.finish() : left?.id;
-		if (segmentId !== undefined) this.#storage.segments.join(segmentId, right.id);
-		// The first trade may come long after the start: a quiet or a new ticker.
-		if (!left) this.#storage.segments.startFrom(right.id, fromTs);
 	}
 }

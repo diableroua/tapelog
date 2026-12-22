@@ -344,8 +344,11 @@ it('settles series again when trades after them are loaded late', { timeout: 60_
 	await ready(storage, feed);
 	isAvailable = false;
 	send(feed, c, all.length);
-	await vi.waitFor(() => expect(refused).toBe(1)); // a short hole: not shown as an error
-	await sleep(50); // the attempt ends
+	// A short hole is not shown as an error, but it is logged when the attempt ends.
+	await vi.waitFor(() =>
+		expect(console.error).toHaveBeenCalledWith(market.symbol, 'Cannot load history', expect.anything()),
+	);
+	expect(refused).toBe(1);
 	isAvailable = true;
 	const now = Date.now();
 	vi.spyOn(Date, 'now').mockImplementation(() => now + 3600_000);
@@ -414,6 +417,7 @@ it('gives the same ranks when the first attempts to load fail', { timeout: 60_00
 	};
 	const storage = openStorage(':memory:');
 	const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
+	feed.isConnected = true; // failures without a connection are not counted
 	const a = burstAt(0.95);
 	send(feed, a, all.length);
 	const started = Date.now();

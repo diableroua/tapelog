@@ -3,7 +3,7 @@ import type { Market, SeriesRow, Status } from '@tapelog/contracts';
 import { DAY, DEFAULTS, HOUR, MINUTE, SECOND, dayStart, type Trade } from '@tapelog/core';
 import type { Exchange, TradePoint } from '@tapelog/exchanges';
 import type { Segment, Storage } from '../storage/index.ts';
-import { HistoryLoader } from './HistoryLoader.ts';
+import { HistoryLoader, type LoadFailure } from './HistoryLoader.ts';
 import { Ingest } from './Ingest.ts';
 import { SHORT_RETRY_MS } from './findHole.ts';
 import { RANK_WINDOW_MS, hasFullWindow, rankerAt } from './MarketRanker.ts';
@@ -24,7 +24,7 @@ const MAX_RETRY_MS = 30 * MINUTE;
 const GIVE_UP_MS = HOUR;
 /** The hour may have passed in sleep, so it has to fail this many times too. */
 const GIVE_UP_FAILURES = 5;
-/** Failed attempts after which ranking goes on across a short hole: about 3.5 min with the delays. */
+/** Failed attempts after which ranking goes on across a short hole: at 0, 30 and 90 s, so about 1.5 min. */
 const SHORT_HOLE_FAILURES = 3;
 
 type Options = { storage: Storage; market: Market; exchange: Exchange };
@@ -39,7 +39,9 @@ export class Feed {
 	readonly market: Market;
 	/** The last stored trade. A first trade that is next to it continues its segment. */
 	readonly after: TradePoint | undefined;
-	isConnected = false;
+	#isConnected = false;
+	/** Changes of the connection, so that an attempt to load knows whether it broke meanwhile. */
+	#connectionChanges = 0;
 	#storage: Storage;
 	#loader: HistoryLoader;
 	#live: Ingest;
@@ -52,9 +54,12 @@ export class Feed {
 	#isSettling = false;
 	/** Series of loaded history and of the joins are settled. */
 	#isSettled = false;
+	/** Failed attempts of the first hole that series wait for, counted only while connected. */
 	#failures = 0;
 	#retryAt = 0;
 	#failingSince: number | undefined;
+	/** That hole, by the first trade after it, or null when no series wait. */
+	#failingHole: Segment['firstId'] | null = null;
 	/** What happened after series is known up to here. */
 	#settledTs: number | undefined;
 	#prunedTs = 0;
@@ -64,10 +69,23 @@ export class Feed {
 	constructor({ storage, market, exchange }: Options) {
 		this.market = market;
 		this.#storage = storage;
-		this.#loader = new HistoryLoader({ storage, market, exchange, signal: this.#closing.signal });
+		const onWritten = () => this.#afterWrite();
+		this.#loader = new HistoryLoader({ storage, market, exchange, signal: this.#closing.signal, onWritten });
 		const stored = storage.segments.list(market.id).at(-1);
 		this.after = stored && { id: stored.lastId, ts: stored.toTs };
 		this.#live = this.#startLive(stored);
+	}
+
+	get isConnected() {
+		return this.#isConnected;
+	}
+
+	/** Errors while disconnected say nothing about a hole: counting starts again on every connection. */
+	set isConnected(isConnected: boolean) {
+		if (isConnected === this.#isConnected) return;
+		this.#isConnected = isConnected;
+		this.#connectionChanges++;
+		if (isConnected) this.#forgetFailures();
 	}
 
 	/** isNext is false when trades before this one may be missing. */
@@ -75,7 +93,6 @@ export class Feed {
 		if (!isNext) {
 			this.#save(() => this.#live.commit(true));
 			this.#live = this.#startLive();
-			this.#forgetFailures();
 		}
 		this.#last = trade;
 		this.#live.push(trade);
@@ -131,6 +148,7 @@ export class Feed {
 	/** Trades after a possible loss, or trades that continue the stored segment. */
 	#startLive(stored?: Segment) {
 		this.#isReady = false;
+		this.#forgetFailures(); // a new hole, with its own attempts
 		if (!stored) return new Ingest({ storage: this.#storage, market: this.market });
 		const fromTs = stored.fromTs - (stored.fromTs % SECOND);
 		const priceBefore = this.#storage.bars.lastClose(this.market.id, fromTs, stored.toTs);
@@ -153,19 +171,24 @@ export class Feed {
 	async #fillHistory(startTs: number) {
 		this.#isFilling = true;
 		this.#loadError = null;
+		const wasConnected = this.isConnected;
+		const changes = this.#connectionChanges;
 		try {
-			const { hasFilled, failure } = await this.#loader
+			const failure = await this.#loader
 				.fillHoles(startTs)
-				.catch((error: unknown) => ({ hasFilled: false, failure: { error, isShortOnly: false } }));
-			// A short hole that is tried again is not an error: it shows as a gap.
-			if (failure) this.#failLoading(failure.error, !failure.isShortOnly);
+				.catch((error: unknown): LoadFailure => ({ error, isQuiet: false }));
 			if (this.#closing.signal.aborted) return;
-			if (hasFilled) this.#isSettled = false;
+			const waitingFor = this.#loader.findHole(startTs, { isPendingOnly: true })?.right.firstId ?? null;
+			if (waitingFor !== this.#failingHole) {
+				this.#failures = 0; // the hole is filled or passed: the next one has its own attempts
+				this.#failingSince = undefined;
+				this.#failingHole = waitingFor;
+			}
+			const isCounted = wasConnected && this.isConnected && changes === this.#connectionChanges;
+			// A short hole that is tried again is not an error: it shows as a gap.
+			if (failure) this.#failLoading(failure.error, !failure.isQuiet, isCounted);
 			const live = this.#live;
-			if (live.ranker) {
-				// The ranker has to count the series of a hole filled late, as one built after a restart would.
-				if (hasFilled && !this.#restartRanker(live)) return;
-			} else {
+			if (!live.ranker) {
 				// After an interruption the hole is not known until something after it is saved. The next flush does that.
 				const last = this.#storage.segments.list(this.market.id).at(-1);
 				if (last?.id !== live.segmentId) return;
@@ -210,15 +233,19 @@ export class Feed {
 		return this.isConnected && this.#failures >= SHORT_HOLE_FAILURES;
 	}
 
-	/** Returns false when saving failed: the next flush starts over. */
-	#restartRanker(live: Ingest): boolean {
+	/**
+	 * After trades of a hole are stored. The live ranker has to count the series of a hole filled late, as one built
+	 * after a restart would.
+	 */
+	#afterWrite() {
+		this.#isSettled = false;
+		const live = this.#live;
 		// No pause from the save to the switch: a live series in between would be missing from the new ranker.
-		if (!this.#save(() => live.commit())) return false;
+		if (!live.ranker || !this.#save(() => live.commit())) return;
 		const { id } = this.market;
 		const segments = this.#storage.segments.list(id);
 		const ts = (this.#storage.ranks.lastRankedTs(id) ?? 0) + 1;
 		live.ranker = rankerAt(this.#storage, id, segments, segments.length - 1, ts);
-		return true;
 	}
 
 	/** Returns false when the stream was interrupted or saving failed meanwhile: the next flush starts over. */
@@ -258,14 +285,18 @@ export class Feed {
 		this.#failures = 0;
 		this.#retryAt = 0;
 		this.#failingSince = undefined;
+		this.#failingHole = null;
 	}
 
-	#failLoading(error: unknown, isShown = true) {
+	/** An attempt that the connection did not last through is not counted, and is tried again soon. */
+	#failLoading(error: unknown, isShown = true, isCounted = true) {
 		if (this.#closing.signal.aborted) return;
-		this.#failingSince ??= Date.now();
 		const message = this.#report('Cannot load history', error);
 		if (isShown) this.#loadError = message;
-		this.#retryAt = Date.now() + Math.min(MAX_RETRY_MS, RETRY_MS * 2 ** this.#failures++);
+		this.#retryAt = Date.now() + Math.min(MAX_RETRY_MS, RETRY_MS * 2 ** this.#failures);
+		if (!isCounted) return;
+		this.#failingSince ??= Date.now();
+		this.#failures++;
 	}
 
 	#prune(now: number) {

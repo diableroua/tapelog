@@ -85,8 +85,8 @@ export const sameNumbers = (previous: number[], next: number[]) =>
 
 /**
  * Which aligned columns the summary is complete for. An incomplete column, with gaps of more than 5 min in total
- * in the period, lacks volume: it adds what it has, but cannot confirm, so it is left out of the count. Gaps of 5 min or less in total do not
- * count. `shown` gives the market of each column of the screen.
+ * in the period, lacks volume: it adds what it has, but cannot confirm, so it is left out of the count. Gaps of
+ * 5 min or less in total do not count. `shown` gives the market of each column of the screen.
  */
 export function coverageOf(columns: LevelColumn[], shown: (number | null)[], exchanges: string[]) {
 	const confirming: [number, string][] = [];
