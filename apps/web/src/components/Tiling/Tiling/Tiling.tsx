@@ -1,18 +1,25 @@
 import type { ComponentChildren } from 'preact';
-import { useRef, useState } from 'preact/hooks';
-import { dropAt, moveWindow, previewOf, resizeSplit } from '../helpers';
-import { TileTree } from '../TileTree';
-import type { Box, Drop, TileNode, TileWindow } from '../types';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { boxesOf, dragSizes, dropAt, moveWindow, previewOf, resizeSplit } from '../helpers';
+import { TileFrame } from '../TileFrame';
+import type { Box, Drop, Splitter, TileNode, TileWindow } from '../types';
 import styles from './Tiling.module.css';
 
+/** Space between windows, where the splitters are, px. */
+const GAP = 6;
+/** The smallest a window can be made by a splitter, px. */
+const MIN_PX = 60;
 /** How far the pointer moves on a title bar before it drags the window, px. */
 const DRAG_PX = 5;
 /** Controls on a title bar are used, not dragged. */
 const CONTROLS = 'button, input, select, textarea, label, a';
 
 type Props = {
+	/** May hold windows missing from `windows`: they take no space but keep their place. */
 	root: TileNode | null;
 	windows: Record<string, TileWindow>;
+	/** Windows can be neither dragged nor resized. */
+	isLocked: boolean;
 	onChange: (root: TileNode | null) => void;
 	onClose: (id: string) => void;
 	/** Shown when no window is open. */
@@ -21,24 +28,57 @@ type Props = {
 
 type Target = { id: string; drop: Drop; preview: Box };
 
-const boxOf = (element: Element, origin: DOMRect): Box => {
-	const { left, top, width, height } = element.getBoundingClientRect();
-	return { left: left - origin.left, top: top - origin.top, width, height };
-};
+const px = ({ left, top, width, height }: Box) => ({
+	left: `${left}px`,
+	top: `${top}px`,
+	width: `${width}px`,
+	height: `${height}px`,
+});
+
+/** Calls `end` on pointerup, pointercancel or Escape, after removing every listener. */
+function follow(element: EventTarget, move: (event: PointerEvent) => void, end: (isDone: boolean) => void) {
+	const stop = (event: Event) => {
+		if (event instanceof KeyboardEvent && event.key !== 'Escape') return;
+		element.removeEventListener('pointermove', move as EventListener);
+		element.removeEventListener('pointerup', stop);
+		element.removeEventListener('pointercancel', stop);
+		removeEventListener('keydown', stop);
+		end(event.type === 'pointerup');
+	};
+	element.addEventListener('pointermove', move as EventListener);
+	element.addEventListener('pointerup', stop);
+	element.addEventListener('pointercancel', stop);
+	addEventListener('keydown', stop);
+}
 
 /**
  * Windows that share the space without overlapping. A window dragged by its title bar onto another lands at that
- * window's edge, or swaps with it in the middle; splitters between windows resize them.
+ * window's edge, or swaps with it in the middle; splitters between windows resize them. Every window is placed
+ * from its box in one flat list, so a change of the layout never mounts a window again.
  */
-export function Tiling({ root, windows, onChange, onClose, empty }: Props) {
+export function Tiling({ root, windows, isLocked, onChange, onClose, empty }: Props) {
 	const area = useRef<HTMLDivElement>(null);
+	const [size, setSize] = useState({ width: 0, height: 0 });
+	/** The layout while a splitter is dragged. */
+	const [draft, setDraft] = useState<TileNode | null | undefined>(undefined);
 	const [dragged, setDragged] = useState<string | null>(null);
 	const [target, setTarget] = useState<Target | null>(null);
 	const latest = useRef({ root, onChange });
 	latest.current = { root, onChange };
 
+	useLayoutEffect(() => {
+		const element = area.current!;
+		const measure = () => setSize({ width: element.clientWidth, height: element.clientHeight });
+		const observer = new ResizeObserver(measure);
+		observer.observe(element);
+		measure();
+		return () => observer.disconnect();
+	}, []);
+	const isShown = (id: string) => Object.hasOwn(windows, id);
+	const boxes = boxesOf(draft === undefined ? root : draft, size.width, size.height, GAP, isShown);
+
 	const grab = (id: string, down: PointerEvent) => {
-		if (down.button !== 0 || (down.target as Element).closest(CONTROLS)) return;
+		if (isLocked || down.button !== 0 || (down.target as Element).closest(CONTROLS)) return;
 		let isDragging = false;
 		let over: Target | null = null;
 		const move = (moved: PointerEvent) => {
@@ -46,60 +86,76 @@ export function Tiling({ root, windows, onChange, onClose, empty }: Props) {
 			isDragging = true;
 			setDragged(id);
 			const origin = area.current!.getBoundingClientRect();
+			const x = moved.clientX - origin.left;
+			const y = moved.clientY - origin.top;
 			const tile = document.elementFromPoint(moved.clientX, moved.clientY)?.closest<HTMLElement>('[data-tile]');
 			const other = tile?.dataset.tile;
-			if (!tile || !other || other === id || !area.current!.contains(tile)) over = null;
+			const box = other === undefined || other === id ? undefined : boxes.windows[other];
+			if (!box) over = null;
 			else {
-				const box = boxOf(tile, origin);
-				const drop = dropAt(moved.clientX - origin.left, moved.clientY - origin.top, box);
-				if (over?.id !== other || over.drop !== drop) over = { id: other, drop, preview: previewOf(box, drop) };
+				const drop = dropAt(x, y, box);
+				if (!over || over.id !== other || over.drop !== drop)
+					over = { id: other!, drop, preview: previewOf(box, drop) };
 			}
 			setTarget(over);
 		};
-		const end = (event: Event) => {
-			removeEventListener('pointermove', move);
-			removeEventListener('pointerup', end);
-			removeEventListener('pointercancel', end);
-			removeEventListener('keydown', cancel);
+		follow(window, move, (isDone) => {
 			setDragged(null);
 			setTarget(null);
-			if (event.type === 'pointerup' && over) {
-				const { root, onChange } = latest.current;
-				onChange(moveWindow(root, id, over.id, over.drop));
-			}
-		};
-		const cancel = (event: KeyboardEvent) => event.key === 'Escape' && end(event);
-		addEventListener('pointermove', move);
-		addEventListener('pointerup', end);
-		addEventListener('pointercancel', end);
-		addEventListener('keydown', cancel);
+			const { root, onChange } = latest.current;
+			if (isDone && over) onChange(moveWindow(root, id, over.id, over.drop));
+		});
 	};
 
+	const resize = (splitter: Splitter, down: PointerEvent) => {
+		if (isLocked || down.button !== 0) return;
+		const element = down.currentTarget as HTMLElement;
+		const at = (event: PointerEvent) => (splitter.dir === 'row' ? event.clientX : event.clientY);
+		let sizes = splitter.sizes;
+		down.preventDefault();
+		element.setPointerCapture(down.pointerId);
+		follow(
+			element,
+			(moved) => {
+				sizes = dragSizes(splitter, at(moved) - at(down), MIN_PX);
+				setDraft(resizeSplit(latest.current.root, splitter.path, sizes));
+			},
+			(isDone) => {
+				setDraft(undefined);
+				const { root, onChange } = latest.current;
+				if (isDone && sizes !== splitter.sizes) onChange(resizeSplit(root, splitter.path, sizes));
+			},
+		);
+	};
+
+	const ids = Object.keys(boxes.windows).sort();
 	return (
-		<div ref={area} class={`${styles.tiling} ${dragged ? styles.dragging : ''}`}>
-			{root === null ? (
-				<p class={`${styles.empty} dim`}>{empty}</p>
-			) : (
-				<TileTree
-					node={root}
-					path={[]}
-					windows={windows}
-					onGrab={grab}
-					onClose={onClose}
-					onResize={(path, sizes) => onChange(resizeSplit(root, path, sizes))}
-				/>
-			)}
-			{target && (
-				<div
-					class={styles.preview}
-					style={{
-						left: `${target.preview.left}px`,
-						top: `${target.preview.top}px`,
-						width: `${target.preview.width}px`,
-						height: `${target.preview.height}px`,
-					}}
-				/>
-			)}
+		<div class={`${styles.tiling} ${dragged ? styles.dragging : ''}`}>
+			<div ref={area} class={styles.area}>
+				{!ids.length && <p class={`${styles.empty} dim`}>{empty}</p>}
+				{/* Sorted by id, not by place: moving a window never moves its element. */}
+				{ids.map((id) => (
+					<TileFrame
+						key={id}
+						id={id}
+						style={px(boxes.windows[id]!)}
+						title={windows[id]!.title ?? windows[id]!.name}
+						onGrab={grab}
+						onClose={onClose}
+					>
+						{windows[id]!.content}
+					</TileFrame>
+				))}
+				{boxes.splitters.map((splitter) => (
+					<div
+						key={`${splitter.path.join('.')}:${splitter.before}`}
+						class={`${styles.splitter} ${styles[splitter.dir]}`}
+						style={px(splitter.box)}
+						onPointerDown={(event) => resize(splitter, event)}
+					/>
+				))}
+				{target && <div class={styles.preview} style={px(target.preview)} />}
+			</div>
 		</div>
 	);
 }

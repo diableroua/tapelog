@@ -1,4 +1,4 @@
-import type { Box, Drop, Edge, TileNode, TileSplit } from './types';
+import type { Box, Drop, Edge, Splitter, TileNode, TileSplit } from './types';
 
 /** The middle of a window, as a share of its width and height, where a drop swaps the two windows. */
 const CENTRE = [0.3, 0.7];
@@ -61,25 +61,59 @@ export const keepWindows = (node: TileNode | null, keep: (id: string) => boolean
 
 export const removeWindow = (node: TileNode | null, id: string) => keepWindows(node, (other) => other !== id);
 
-/** Puts window `id` at an edge of `target`, or of the whole tree when `target` is null, with `share` of its space. */
+/**
+ * Puts window `id` at an edge of `target`, with `share` of its space. The target is a window, or the smallest part
+ * of the tree that holds all the windows listed (neighbours in a split with others count as one part), or the
+ * whole tree when it is null or not found.
+ */
 export function insertWindow(
 	node: TileNode | null,
 	id: string,
-	target: string | null,
+	target: string | string[] | null,
 	edge: Edge,
 	share = 0.5,
 ): TileNode | null {
-	const place = (other: TileNode): TileNode | null => {
-		const isFirst = edge === 'left' || edge === 'top';
-		return normalize({
+	if (node === null) return id;
+	const isFirst = edge === 'left' || edge === 'top';
+	const place = (other: TileNode) =>
+		normalize({
 			dir: axisOf(edge),
 			children: isFirst ? [id, other] : [other, id],
 			sizes: isFirst ? [share, 1 - share] : [1 - share, share],
 		});
+	const targets = target === null ? [] : typeof target === 'string' ? [target] : target;
+	const holdsAll = (other: TileNode) => targets.every((each) => leavesOf(other).includes(each));
+	const visit = (other: TileNode): TileNode | null => {
+		if (typeof other === 'string') return place(other);
+		const index = other.children.findIndex(holdsAll);
+		if (index >= 0)
+			return normalize({
+				...other,
+				children: other.children.map((child, i) => (i === index ? visit(child) : child)),
+			});
+		// The targets are side by side in this split among others: they are joined into one part first.
+		const holding = other.children.flatMap((child, i) =>
+			leavesOf(child).some((leaf) => targets.includes(leaf)) ? [i] : [],
+		);
+		const first = holding[0]!;
+		const end = first + holding.length;
+		if (holding.length === other.children.length || holding.at(-1) !== end - 1) return place(other);
+		const run = {
+			dir: other.dir,
+			children: other.children.slice(first, end),
+			sizes: other.sizes.slice(first, end),
+		};
+		return normalize({
+			...other,
+			children: [...other.children.slice(0, first), place(run), ...other.children.slice(end)],
+			sizes: [
+				...other.sizes.slice(0, first),
+				run.sizes.reduce((sum, size) => sum + size, 0),
+				...other.sizes.slice(end),
+			],
+		});
 	};
-	if (node === null) return id;
-	if (target === null) return place(node);
-	return mapLeaves(node, (leaf) => (leaf === target ? place(leaf) : leaf));
+	return targets.length && holdsAll(node) ? visit(node) : place(node);
 }
 
 export const swapWindows = (node: TileNode | null, a: string, b: string) =>
@@ -124,4 +158,53 @@ export function previewOf(box: Box, drop: Drop): Box {
 	if (drop === 'top') return { left, top, width, height: height / 2 };
 	if (drop === 'bottom') return { left, top: top + height / 2, width, height: height / 2 };
 	return box;
+}
+
+/**
+ * Boxes of the windows that `isShown` accepts, and of the splitters between them, in an area of `width` × `height`
+ * with `gap` between windows. Windows not shown take no space but keep their place in the tree.
+ */
+export function boxesOf(
+	root: TileNode | null,
+	width: number,
+	height: number,
+	gap: number,
+	isShown: (id: string) => boolean = () => true,
+) {
+	const windows: Record<string, Box> = {};
+	const splitters: Splitter[] = [];
+	const hasShown = (node: TileNode) => leavesOf(node).some(isShown);
+	const place = (node: TileNode, path: number[], box: Box) => {
+		if (typeof node === 'string') {
+			if (isShown(node)) windows[node] = box;
+			return;
+		}
+		const shown = node.children.flatMap((child, i) => (hasShown(child) ? [i] : []));
+		const isRow = node.dir === 'row';
+		const length = (isRow ? box.width : box.height) - gap * (shown.length - 1);
+		const unit = length / shown.reduce((sum, i) => sum + node.sizes[i]!, 0);
+		let at = isRow ? box.left : box.top;
+		shown.forEach((i, k) => {
+			const size = node.sizes[i]! * unit;
+			const part = isRow ? { ...box, left: at, width: size } : { ...box, top: at, height: size };
+			place(node.children[i]!, [...path, i], part);
+			at += size;
+			const next = shown[k + 1];
+			if (next === undefined) return;
+			const line = isRow ? { ...box, left: at, width: gap } : { ...box, top: at, height: gap };
+			splitters.push({ path, dir: node.dir, before: i, after: next, sizes: node.sizes, unit, box: line });
+			at += gap;
+		});
+	};
+	if (root !== null && hasShown(root)) place(root, [], { left: 0, top: 0, width, height });
+	return { windows, splitters };
+}
+
+/** Sizes of a split after its splitter moved by `px`; neither side gets smaller than `minPx`. */
+export function dragSizes(splitter: Splitter, px: number, minPx: number): number[] {
+	const { before, after, sizes, unit } = splitter;
+	const pair = sizes[before]! + sizes[after]!;
+	const min = Math.min(minPx / unit, pair / 2);
+	const first = Math.min(pair - min, Math.max(min, sizes[before]! + px / unit));
+	return sizes.map((size, i) => (i === before ? first : i === after ? pair - first : size));
 }

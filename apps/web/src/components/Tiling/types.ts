@@ -12,3 +12,14 @@ export type Drop = Edge | 'centre';
 export type TileWindow = { name: string; title?: ComponentChildren; content: ComponentChildren };
 
 export type Box = { left: number; top: number; width: number; height: number };
+
+/** The line between two shown children of the split at `path`, by their indexes; `unit` is px per unit of size. */
+export type Splitter = {
+	path: number[];
+	dir: TileSplit['dir'];
+	before: number;
+	after: number;
+	sizes: number[];
+	unit: number;
+	box: Box;
+};

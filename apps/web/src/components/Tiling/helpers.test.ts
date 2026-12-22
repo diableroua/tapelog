@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+	boxesOf,
+	dragSizes,
 	dropAt,
 	insertWindow,
 	keepWindows,
@@ -78,6 +80,23 @@ describe('insertWindow', () => {
 		);
 	});
 
+	it('puts a window at an edge of the smallest part that holds the targets', () => {
+		expect(insertWindow(tree, 'd', ['b', 'c'], 'top', 0.25)).toEqual(
+			row(['a', column(['d', 'b', 'c'], [0.25, 0.375, 0.375])], [0.5, 0.5]),
+		);
+		expect(insertWindow(tree, 'd', ['a', 'c'], 'top', 0.25)).toEqual(column(['d', tree], [0.25, 0.75]));
+		// Neighbours in a split with others are joined into one part.
+		const four = row(['a', 'b', 'c', 'e'], [0.25, 0.25, 0.25, 0.25]);
+		expect(insertWindow(four, 'd', ['b', 'c'], 'top', 0.5)).toEqual(
+			row(['a', column(['d', row(['b', 'c'], [0.5, 0.5])], [0.5, 0.5]), 'e'], [0.25, 0.5, 0.25]),
+		);
+		expect(insertWindow(four, 'd', ['b', 'c'], 'left', 0.5)).toEqual(
+			row(['a', 'd', 'b', 'c', 'e'], [0.25, 0.25, 0.125, 0.125, 0.25]),
+		);
+		expect(insertWindow(four, 'd', ['a', 'c'], 'top', 0.5)).toEqual(column(['d', four], [0.5, 0.5]));
+		expect(insertWindow(tree, 'd', 'x', 'right', 0.2)).toEqual(insertWindow(tree, 'd', null, 'right', 0.2));
+	});
+
 	it('puts a window at an edge of the whole tree, or alone', () => {
 		expect(insertWindow(tree, 'd', null, 'right', 0.2)).toEqual(
 			row(['a', column(['b', 'c'], [0.5, 0.5]), 'd'], [0.4, 0.4, 0.2]),
@@ -125,4 +144,55 @@ describe('dropping', () => {
 		expect(previewOf(box, 'bottom')).toEqual({ left: 100, top: 100, width: 100, height: 100 });
 		expect(previewOf(box, 'centre')).toEqual(box);
 	});
+});
+
+describe('boxesOf', () => {
+	it('gives every window its share and a splitter between neighbours', () => {
+		const { windows, splitters } = boxesOf(tree, 206, 106, 6);
+		expect(windows).toEqual({
+			a: { left: 0, top: 0, width: 100, height: 106 },
+			b: { left: 106, top: 0, width: 100, height: 50 },
+			c: { left: 106, top: 56, width: 100, height: 50 },
+		});
+		expect(splitters).toEqual([
+			{
+				path: [],
+				dir: 'row',
+				before: 0,
+				after: 1,
+				sizes: [0.5, 0.5],
+				unit: 200,
+				box: { left: 100, top: 0, width: 6, height: 106 },
+			},
+			{
+				path: [1],
+				dir: 'column',
+				before: 0,
+				after: 1,
+				sizes: [0.5, 0.5],
+				unit: 100,
+				box: { left: 106, top: 50, width: 100, height: 6 },
+			},
+		]);
+	});
+
+	it('gives no space to windows not shown, keeping their place', () => {
+		const three = row(['a', 'b', 'c'], [0.25, 0.25, 0.5]);
+		const { windows, splitters } = boxesOf(three, 156, 10, 6, (id) => id !== 'b');
+		expect(windows).toEqual({
+			a: { left: 0, top: 0, width: 50, height: 10 },
+			c: { left: 56, top: 0, width: 100, height: 10 },
+		});
+		expect(splitters).toMatchObject([{ path: [], before: 0, after: 2 }]);
+		expect(boxesOf(tree, 100, 100, 6, (id) => id === 'c').windows).toEqual({
+			c: { left: 0, top: 0, width: 100, height: 100 },
+		});
+		expect(boxesOf(tree, 100, 100, 6, () => false)).toEqual({ windows: {}, splitters: [] });
+	});
+});
+
+it('moves a splitter within the limits of its two windows', () => {
+	const splitter = boxesOf(tree, 206, 106, 6).splitters[0]!;
+	expect(dragSizes(splitter, 20, 10)).toEqual([0.6, 0.4]);
+	expect(dragSizes(splitter, -500, 10)).toEqual([0.05, 0.95]);
 });

@@ -1,14 +1,32 @@
 .tiling {
-	position: relative;
 	flex: 1;
 	min-height: 0;
 	display: flex;
 	padding: 0 6px 6px;
 }
+.area {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+}
 .dragging,
 .dragging * {
 	cursor: grabbing;
 	user-select: none;
+}
+.splitter {
+	position: absolute;
+	touch-action: none;
+}
+.splitter.row {
+	cursor: col-resize;
+}
+.splitter.column {
+	cursor: row-resize;
+}
+.splitter:hover {
+	background: var(--line);
 }
 .preview {
 	position: absolute;

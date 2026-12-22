@@ -3,6 +3,8 @@ import styles from './TileFrame.module.css';
 
 type Props = {
 	id: string;
+	/** Where the window is. */
+	style: Record<string, string>;
 	title: ComponentChildren;
 	children: ComponentChildren;
 	/** Pressed on the title bar: may start dragging the window. */
@@ -11,9 +13,9 @@ type Props = {
 };
 
 /** A window: a title bar to drag it by, a button to close it, and its content. */
-export function TileFrame({ id, title, children, onGrab, onClose }: Props) {
+export function TileFrame({ id, style, title, children, onGrab, onClose }: Props) {
 	return (
-		<section class={styles.frame} data-tile={id}>
+		<section class={styles.frame} style={style} data-tile={id}>
 			<header class={styles.bar} onPointerDown={(event) => onGrab(id, event)}>
 				<span class={styles.title}>{title}</span>
 				<button class={styles.close} title="Close the window" aria-label="Close" onClick={() => onClose(id)}>

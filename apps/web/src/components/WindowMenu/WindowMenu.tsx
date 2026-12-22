@@ -1,17 +1,23 @@
 import styles from './WindowMenu.module.css';
 
+const ID = 'window-menu';
+
 type Props = {
 	windows: { id: string; name: string; isOpen: boolean }[];
+	/** Nothing can be changed. */
+	isDisabled: boolean;
 	onToggle: (id: string, isOpen: boolean) => void;
 	onReset: () => void;
 };
 
-/** Opens and closes windows, and puts them all back where they were at first. */
-export function WindowMenu({ windows, onToggle, onReset }: Props) {
+/** Opens and closes windows, and puts them all back where they were at first. Closes on a click outside. */
+export function WindowMenu({ windows, isDisabled, onToggle, onReset }: Props) {
 	return (
-		<details class={styles.menu}>
-			<summary>Windows</summary>
-			<div class={styles.list}>
+		<>
+			<button class={styles.button} popovertarget={ID} disabled={isDisabled}>
+				Windows
+			</button>
+			<div id={ID} popover="auto" class={styles.list}>
 				{windows.map(({ id, name, isOpen }) => (
 					<label key={id}>
 						<input
@@ -24,6 +30,6 @@ export function WindowMenu({ windows, onToggle, onReset }: Props) {
 				))}
 				<button onClick={onReset}>Reset layout</button>
 			</div>
-		</details>
+		</>
 	);
 }
