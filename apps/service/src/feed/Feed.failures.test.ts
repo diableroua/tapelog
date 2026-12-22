@@ -616,7 +616,18 @@ it('counts a failure when only trades of the second shared with the stored ones 
 	expect(asked()[3]! - asked()[2]!).toBe(120_000); // 30 s doubled twice: the attempts back off
 });
 
-it('slows down attempts when only storing fails', async () => {
+/** Steps of 10 s until `count` more attempts were asked for. Returns the time between them. */
+async function gapsOf(feed: Feed, asked: () => number[], count: number) {
+	const from = asked().length - 1;
+	while (asked().length <= from + count) {
+		nowMs += 10_000;
+		await idle(feed);
+	}
+	const tried = asked().slice(from);
+	return tried.slice(1).map((ms, i) => ms - tried[i]!);
+}
+
+it('slows down attempts while storing fails, and from the start after an attempt without such errors', async () => {
 	const storage = openStorage(':memory:');
 	const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
 	const c = afterShortPause(all, b);
@@ -625,20 +636,42 @@ it('slows down attempts when only storing fails', async () => {
 	push(feed, c, end);
 	await idle(feed);
 	const [left] = storage.segments.list(0);
+	let isFull = true;
 	const save = storage.save.bind(storage);
 	vi.spyOn(storage, 'save').mockImplementation((...args) => {
-		if (args[2] === left!.id) throw new Error('disk full');
+		if (isFull && args[2] === left!.id) throw new Error('disk full');
 		return save(...args);
 	});
 	state.canFill = true;
-	const first = asked().length;
-	for (let i = 0; i < 40; i++) {
-		nowMs += 10_000;
-		await idle(feed);
-	}
+	expect(await gapsOf(feed, asked, 4)).toEqual([30_000, 30_000, 60_000, 120_000]);
 	expect(feed.status().error).toContain('disk full');
-	const tried = asked().slice(first);
-	expect(tried.slice(1).map((ms, i) => ms - tried[i]!)).toEqual([30_000, 60_000, 120_000]);
+	isFull = state.canFill = false; // the exchange fails now
+	await gapsOf(feed, asked, 1);
+	isFull = state.canFill = true;
+	// 60 s for the two failures of the hole counted, then doubling from 30 s again: 30, 60, 120.
+	expect(await gapsOf(feed, asked, 4)).toEqual([60_000, 60_000, 60_000, 120_000]);
+});
+
+it('slows down attempts when one hole fails to be stored and another to be loaded', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, d, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
+	const c = afterShortPause(all, b);
+	const e = d + 3;
+	expect(all[c]!.ts - all[b - 1]!.ts + all[e]!.ts - all[d - 1]!.ts).toBeLessThanOrEqual(300_000);
+	const { feed, asked } = withShortHoles(storage, e); // the hole before c is given by the exchange
+	push(feed, a, b);
+	feed.flush();
+	const [left] = storage.segments.list(0);
+	const save = storage.save.bind(storage);
+	vi.spyOn(storage, 'save').mockImplementation((...args) => {
+		if (args[2] === left!.id && storage.segments.list(0).length > 1) throw new Error('disk full');
+		return save(...args);
+	});
+	push(feed, c, d);
+	push(feed, e, end);
+	await idle(feed);
+	expect(await gapsOf(feed, () => asked(e), 3)).toEqual([30_000, 60_000, 120_000]);
+	expect(storage.segments.list(0)).toHaveLength(3);
 });
 
 it('counts only attempts that the connection lasted through, and keeps the count over a reconnection', async () => {

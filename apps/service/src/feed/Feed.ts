@@ -186,8 +186,8 @@ export class Feed {
 			if (this.#closing.signal.aborted) return;
 			step = 'Cannot rank history';
 			this.#count(startTs, failures, wasConnected && this.isConnected && changes === this.#connectionChanges);
-			// Holes that fail only to be stored, as on a full disk, slow attempts down like other errors.
-			hasFailed = failures.length > 0 && failures.every(({ isSaving }) => isSaving);
+			// Holes that fail to be stored, as on a full disk, slow attempts down like other errors.
+			hasFailed = failures.some(({ isSaving }) => isSaving);
 			if (hasFailed) this.#slowDown();
 			const live = this.#live;
 			if (!live.ranker) {
@@ -209,9 +209,9 @@ export class Feed {
 			this.#attempts.clear();
 		} catch (error) {
 			if (this.#closing.signal.aborted) return;
-			hasFailed = true;
 			this.#loadError = this.#report(step, error);
-			this.#slowDown();
+			if (!hasFailed) this.#slowDown(); // once in an attempt
+			hasFailed = true;
 		} finally {
 			if (!hasFailed) this.#passErrors = 0;
 			if (holesMade !== this.#holesMade && this.#hasUntried(startTs, failures)) this.#retryAt = 0;
