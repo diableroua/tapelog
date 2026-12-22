@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { leavesOf, removeWindow, type TileNode } from '../../components';
+import { moveWindow } from '../../components/Tiling/helpers';
 import { arrange, defaultLayout, repairLayout, tapeWindow } from './helpers';
 
 const [binance, bybit, okx] = ['Binance', 'Bybit', 'OKX'].map(tapeWindow) as [string, string, string];
@@ -45,9 +46,29 @@ describe('arrange', () => {
 		expect(arrange(root, [], presentWith(binance, bybit))).toEqual(root);
 	});
 
-	it('hides the tape of a hidden column and leaves closed windows closed', () => {
-		const shown = arrange(removeWindow(root, 'marks'), ['marks'], presentWith(bybit));
-		expect(leavesOf(shown)).toEqual(['filters', 'levels', bybit, 'status', 'detail']);
+	it('keeps the place of a hidden column and leaves closed windows closed', () => {
+		const without = removeWindow(root, 'marks');
+		expect(arrange(without, ['marks'], presentWith(bybit))).toEqual(without);
+	});
+
+	it('brings a hidden tape back where it was after other changes', () => {
+		const three = defaultLayout([binance, okx, bybit]);
+		const hidden = arrange(three, [], presentWith(binance, bybit));
+		// While OKX is hidden the user moves the marks; then shows OKX again.
+		const moved = moveWindow(hidden, 'marks', 'levels', 'left');
+		const shown = arrange(moved, [], presentWith(binance, okx, bybit));
+		expect(shown).toEqual(moved);
+		expect(shown).toMatchObject({
+			children: [
+				'filters',
+				{
+					children: [
+						{ children: [{ children: ['marks', 'levels'] }, { children: [binance, okx, bybit] }] },
+						{},
+					],
+				},
+			],
+		});
 	});
 
 	it('puts a new tape beside the tapes in the order of the columns', () => {
@@ -71,6 +92,21 @@ describe('arrange', () => {
 		expect(arrange(noFilters, [], presentWith(binance, bybit))).toMatchObject({
 			dir: 'column',
 			children: ['filters', { dir: 'row' }],
+		});
+	});
+
+	it('puts reopened levels above all the tapes', () => {
+		const three = removeWindow(defaultLayout([binance, okx, bybit]), 'levels');
+		expect(arrange(three, [], presentWith(binance, okx, bybit))).toMatchObject({
+			children: [
+				'filters',
+				{
+					children: [
+						{ dir: 'column', children: ['levels', { dir: 'row', children: [binance, okx, bybit] }] },
+						{},
+					],
+				},
+			],
 		});
 	});
 

@@ -1,7 +1,9 @@
-import type { LevelsView, Market, Venue } from '../../api';
+import { useEffect } from 'preact/hooks';
+import type { Market, Venue } from '../../api';
+import type { Store } from '../../hooks';
 import { TYPE_NAMES } from '../../lib';
 import type { Filters } from '../../features/filters';
-import { LevelsGrid, type LevelChoice, type LevelQuery } from '../../features/levels';
+import { LevelsGrid, shiftOf, useLevelsView, type LevelChoice, type LevelQuery } from '../../features/levels';
 import type { Coin } from '../../features/markets';
 import { Ticker } from '../../features/status';
 import { ColumnHead } from '../ColumnHead';
@@ -19,13 +21,13 @@ type Props = {
 	filters: Filters;
 	/** Undefined while the step is unknown: then no column has levels. */
 	query: LevelQuery | undefined;
-	view: LevelsView | undefined;
-	error: string | undefined;
 	/** Market with levels of each column, null for a column without the shared step. */
 	levelMarkets: (number | null)[];
 	selected: LevelChoice | null;
 	onSelect: (choice: LevelChoice) => void;
 	onHover: (level: number | null) => void;
+	/** Receives the shift of each market with levels to the reference scale, for the tapes. */
+	shifts: Store<Map<number, number>>;
 	onChoose: (market: Market) => void;
 	onAdd: (venue: Venue, symbol: string) => Promise<Market>;
 	onStop: (market: Market) => Promise<void>;
@@ -39,14 +41,21 @@ export function LevelsBoard({
 	coin,
 	filters,
 	query,
-	view,
-	error,
 	levelMarkets,
 	selected,
 	onSelect,
 	onHover,
+	shifts,
 	...handlers
 }: Props) {
+	const { data: view, error } = useLevelsView(
+		levelMarkets.filter((id) => id !== null),
+		query,
+	);
+	useEffect(() => {
+		shifts.set(new Map(view?.columns.map((column) => [column.market, shiftOf(column)])));
+		return () => shifts.set(new Map());
+	}, [view]);
 	const reference = levelMarkets.find((id) => id !== null) ?? undefined;
 	const primary = columns.find(({ market }) => market)?.market;
 	const columnOf = (market: Market) => view?.columns.find((column) => column.market === market.id);

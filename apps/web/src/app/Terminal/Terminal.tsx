@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { Market, Venue } from '../../api';
 import { Tiling, WindowMenu, type TileWindow } from '../../components';
+import { createStore } from '../../hooks';
 import {
 	ColumnToggles,
 	FilterBar,
@@ -12,13 +13,13 @@ import {
 	type Filters,
 } from '../../features/filters';
 import { tapeWindow, useLayout } from '../../features/layout';
-import { LevelDetail, levelMarketsOf, shiftOf, useLevelsView, type LevelChoice } from '../../features/levels';
+import { LevelDetail, levelMarketsOf, type LevelChoice } from '../../features/levels';
 import { CoinPicker, exchangesOf, marketOf, type Coin } from '../../features/markets';
 import { MarksPanel } from '../../features/marks';
 import { StatusPanel } from '../../features/status';
-import { TapePanel } from '../../features/tape';
 import { LevelsBoard, type Column } from '../LevelsBoard';
 import { TapeHead } from '../TapeHead';
+import { TapeWindow } from '../TapeWindow';
 import styles from './Terminal.module.css';
 
 type Props = {
@@ -34,8 +35,12 @@ const note = (text: string) => <p class={`${styles.note} dim`}>{text}</p>;
 export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 	const { filters, update, updateView, updateMarket } = useFilters(markets);
 	const [selected, setSelected] = useState<LevelChoice | null>(null);
-	/** The level under the pointer or the focus in the levels window, highlighted in the tapes too. */
-	const [hovered, setHovered] = useState<number | null>(null);
+	/**
+	 * The level under the pointer or the focus in the levels window, and the shift of each market to the reference
+	 * scale: read by the tapes themselves, so that hovering and new levels redraw nothing else.
+	 */
+	const [hovered] = useState(() => createStore<number | null>(null));
+	const [shifts] = useState(() => createStore(new Map<number, number>()));
 	const { view, period, xBps, horizonMin } = filters;
 
 	const exchanges = exchangesOf(venues, markets, view.type);
@@ -58,16 +63,6 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 		columns.map(({ market }) => market),
 		query?.step,
 	);
-	const levels = useLevelsView(
-		levelMarkets.filter((id) => id !== null),
-		query,
-	);
-	const level = hovered ?? (opened ? selected.aligned : null);
-	/** Tape rows at the highlighted level. None while the column's levels are missing: its shift is unknown. */
-	const highlightOf = (market: Market) => {
-		const column = levels.data?.columns.find((item) => item.market === market.id);
-		return level === null || !column || !query ? null : { level, step: query.step, shift: shiftOf(column) };
-	};
 
 	const present = [
 		'filters',
@@ -98,6 +93,11 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 		setSelected(choice);
 		if (!layout.isOpen('detail')) layout.open('detail');
 	};
+	/** Closing the level detail also forgets the chosen level. */
+	const close = (id: string) => {
+		if (id === 'detail') setSelected(null);
+		layout.close(id);
+	};
 	const setMinUsd = (market: number, minUsd: number) => updateMarket(market, { minUsd });
 
 	const windows: Record<string, TileWindow> = {
@@ -126,12 +126,11 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 					coin={view}
 					filters={filters}
 					query={query}
-					view={levels.data}
-					error={levels.error}
 					levelMarkets={levelMarkets}
 					selected={opened ? selected : null}
 					onSelect={select}
-					onHover={setHovered}
+					onHover={hovered.set}
+					shifts={shifts}
 					onChoose={choose}
 					onAdd={onAdd}
 					onStop={onStop}
@@ -149,7 +148,6 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 						query={query}
 						level={selected.level}
 						labels={filters.labels}
-						onClose={() => setSelected(null)}
 					/>
 				) : (
 					note('Click a level to list its large series and visits.')
@@ -164,14 +162,19 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 		const minUsd = market ? minUsdOf(filters.markets[market.id]) : 0;
 		windows[tapeWindow(exchange)] = {
 			name: `Tape: ${exchange}`,
-			title: <TapeHead exchange={exchange} market={market} minUsd={minUsd} onMinUsd={setMinUsd} />,
+			title: (
+				<TapeHead exchange={exchange} market={market} minUsd={minUsd} period={period} onMinUsd={setMinUsd} />
+			),
 			content: market ? (
-				<TapePanel
+				<TapeWindow
 					market={market}
 					minUsd={minUsd}
 					period={period}
 					labels={filters.labels}
-					highlight={highlightOf(market)}
+					step={query?.step}
+					selected={opened ? selected.aligned : null}
+					hovered={hovered}
+					shifts={shifts}
 				/>
 			) : (
 				note('Not recorded')
@@ -184,19 +187,21 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 			<header class={styles.header}>
 				<WindowMenu
 					windows={present.map((id) => ({ id, name: windows[id]!.name, isOpen: layout.isOpen(id) }))}
-					onToggle={(id, isOpen) => (isOpen ? layout.open(id) : layout.close(id))}
+					isDisabled={!layout.isReady}
+					onToggle={(id, isOpen) => (isOpen ? layout.open(id) : close(id))}
 					onReset={layout.reset}
 				/>
+				{layout.isFailed && <span class="error">Layout not loaded from the service, retrying</span>}
+				{layout.saveError && <span class="error">Layout not saved: {layout.saveError}</span>}
 			</header>
-			{!layout.isLoading && (
-				<Tiling
-					root={layout.root}
-					windows={windows}
-					onChange={layout.change}
-					onClose={layout.close}
-					empty="Every window is closed. Open one from the Windows menu."
-				/>
-			)}
+			<Tiling
+				root={layout.root}
+				windows={windows}
+				isLocked={!layout.isReady}
+				onChange={layout.change}
+				onClose={close}
+				empty="Every window is closed. Open one from the Windows menu."
+			/>
 		</>
 	);
 }

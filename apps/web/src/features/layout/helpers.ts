@@ -35,8 +35,8 @@ export function repairLayout(saved: Layout | null): Pick<Layout, 'root' | 'close
 }
 
 /** Where a window without a place goes: beside its neighbours in the default layout, else at an edge of all. */
-function placeOf(id: string, root: TileNode | null, present: string[]): [string | null, Edge, number] {
-	const shown = leavesOf(root);
+function placeOf(id: string, root: TileNode | null, present: string[]): [string | string[] | null, Edge, number] {
+	const shown = leavesOf(root).filter((other) => present.includes(other));
 	const neighbours = (group: string[]) => {
 		const index = group.indexOf(id);
 		const before = group.slice(0, index).findLast((other) => shown.includes(other));
@@ -56,20 +56,20 @@ function placeOf(id: string, root: TileNode | null, present: string[]): [string 
 		return [null, 'right', 0.22];
 	}
 	if (id === 'filters') return [null, 'top', 0.07];
-	const tape = shown.find(isTape);
-	return tape ? [tape, 'top', 0.6] : [null, 'left', 0.7];
+	const tapes = shown.filter(isTape);
+	return tapes.length ? [tapes, 'top', 0.6] : [null, 'left', 0.7];
 }
 
 /**
- * The windows to show: only those of `present`, in the order of the screen, each where the layout puts it.
- * A present window that is neither placed nor closed gets a default place.
+ * The layout with a default place for every window of `present` (the windows the screen has now, in its order)
+ * that is neither placed nor closed. Windows not present keep their place: a hidden column's tape comes back there.
  */
 export function arrange(root: TileNode | null, closed: string[], present: string[]): TileNode | null {
-	let shown = keepWindows(root, (id) => present.includes(id));
+	let arranged = root;
 	for (const id of present) {
-		if (closed.includes(id) || leavesOf(shown).includes(id)) continue;
-		const [target, edge, share] = placeOf(id, shown, present);
-		shown = insertWindow(shown, id, target, edge, share);
+		if (closed.includes(id) || leavesOf(arranged).includes(id)) continue;
+		const [target, edge, share] = placeOf(id, arranged, present);
+		arranged = insertWindow(arranged, id, target, edge, share);
 	}
-	return shown;
+	return arranged;
 }

@@ -1,32 +1,63 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { LAYOUT_VERSION, request, type Layout } from '../../api';
 import { leavesOf, removeWindow, type TileNode } from '../../components';
-import { SAVE_MS } from './constants';
+import { RETRY_MS, SAVE_MS } from './constants';
 import { arrange, defaultLayout, isTape, repairLayout } from './helpers';
 
 type Saved = Pick<Layout, 'root' | 'closed'>;
 
+const put = (saved: Saved, keepalive = false) =>
+	request('layout', {}, 'PUT', undefined, { body: { version: LAYOUT_VERSION, ...saved }, keepalive });
+
 /**
- * The window layout kept by the service: loaded once, saved a moment after each change. Without a saved one, or
- * when it cannot be read, the default. `present` lists the windows the screen has now, in its order.
+ * The window layout kept by the service, saved a moment after each change. Until the service has answered, the
+ * default is shown and nothing can change it, so the saved layout is never written over. `present` lists the
+ * windows the screen has now, in its order; the layout also keeps the places of the others.
  */
 export function useLayout(present: string[]) {
-	/** Undefined while loading, null for the default. */
+	/** Undefined until the service answers, null for the default. */
 	const [saved, setSaved] = useState<Saved | null | undefined>(undefined);
-	const isChanged = useRef(false);
+	const [isFailed, setFailed] = useState(false);
+	const [saveError, setSaveError] = useState<string | null>(null);
+	const pending = useRef<Saved | null>(null);
+
 	useEffect(() => {
-		request<Layout | null>('layout')
-			.then((layout) => setSaved((old) => (old === undefined ? repairLayout(layout) : old)))
-			.catch(() => setSaved((old) => (old === undefined ? null : old)));
+		let timer: ReturnType<typeof setTimeout>;
+		const load = () =>
+			request<Layout | null>('layout')
+				.then((layout) => {
+					setFailed(false);
+					setSaved(repairLayout(layout));
+				})
+				.catch(() => {
+					setFailed(true);
+					timer = setTimeout(load, RETRY_MS);
+				});
+		void load();
+		return () => clearTimeout(timer);
 	}, []);
+
+	/** Sends the change waiting to be saved, if any. */
+	const flush = (keepalive: boolean) => {
+		if (!pending.current) return;
+		put(pending.current, keepalive).then(
+			() => setSaveError(null),
+			(error: Error) => setSaveError(error.message),
+		);
+		pending.current = null;
+	};
 	useEffect(() => {
-		if (!isChanged.current || !saved) return;
-		const timer = setTimeout(() => {
-			const layout: Layout = { version: LAYOUT_VERSION, ...saved };
-			request('layout', {}, 'PUT', undefined, layout).catch((error) => console.warn('Layout not saved:', error));
-		}, SAVE_MS);
+		const timer = setTimeout(() => flush(false), SAVE_MS);
 		return () => clearTimeout(timer);
 	}, [saved]);
+	useEffect(() => {
+		const onHide = () => flush(true);
+		addEventListener('pagehide', onHide);
+		return () => {
+			removeEventListener('pagehide', onHide);
+			flush(true);
+		};
+	}, []);
 
 	const key = present.join('\n');
 	const closed = saved?.closed ?? [];
@@ -34,19 +65,27 @@ export function useLayout(present: string[]) {
 		() => arrange(saved ? saved.root : defaultLayout(present.filter(isTape)), closed, present),
 		[saved, key],
 	);
+	const isReady = saved !== undefined;
 	const save = (next: Saved) => {
-		isChanged.current = true;
+		if (!isReady) return;
+		pending.current = next;
 		setSaved(next);
 	};
-	const shown = leavesOf(root);
+	const shown = leavesOf(root).filter((id) => present.includes(id));
 	return {
-		isLoading: saved === undefined,
+		isReady,
+		/** The service could not be asked; it is asked again. */
+		isFailed,
+		saveError,
 		root,
 		isOpen: (id: string) => shown.includes(id),
 		change: (next: TileNode | null) => save({ root: next, closed }),
 		close: (id: string) => save({ root: removeWindow(root, id), closed: [...closed, id] }),
 		/** The window takes its default place. */
-		open: (id: string) => save({ root, closed: closed.filter((other) => other !== id) }),
+		open: (id: string) => {
+			const rest = closed.filter((other) => other !== id);
+			save({ root: arrange(root, rest, present), closed: rest });
+		},
 		reset: () => save({ root: defaultLayout(present.filter(isTape)), closed: [] }),
 	};
 }
