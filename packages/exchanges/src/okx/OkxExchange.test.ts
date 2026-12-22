@@ -53,7 +53,7 @@ function openStream(after?: { id: number; ts: number }) {
 	const got: [number | string, boolean][] = [];
 	const close = new OkxExchange(dir).openStream(
 		BTC,
-		{ onTrade: (trade, isNext) => got.push([trade.id, isNext]), onState: () => {} },
+		{ onTrade: (trade, isNext) => got.push([trade.id, isNext]), onMissed: () => {}, onState: () => {} },
 		after,
 	);
 	const socket = FakeSocket.all[0]!;
@@ -86,7 +86,11 @@ it('subscribes to every fill, ignores pongs and acks, and restarts the socket on
 
 it('is connected only from the subscription ack, not from trades or pongs before it', () => {
 	const states: boolean[] = [];
-	new OkxExchange(dir).openStream(BTC, { onTrade: () => {}, onState: (state) => states.push(state) });
+	new OkxExchange(dir).openStream(BTC, {
+		onTrade: () => {},
+		onMissed: () => {},
+		onState: (state) => states.push(state),
+	});
 	const socket = FakeSocket.all[0]!;
 	socket.onopen!();
 	for (const data of [STREAM[0]!, 'pong']) socket.onmessage!({ data });

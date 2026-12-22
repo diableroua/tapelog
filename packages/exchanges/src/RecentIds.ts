@@ -11,10 +11,12 @@ const KEEP_MS = 2 * MINUTE;
 /**
  * Live trades of an exchange whose ids are not ordered, so they cannot show a gap: only a new connection can.
  * Drops trades sent again, by a resend or by a snapshot of the latest trades. A snapshot that reaches back past the
- * last trade proves that nothing was missed, so the trades after it are next.
+ * last trade proves that nothing was missed after it, so the trades after it are next. Trades it has before the
+ * last one that never came are reported by the passed trades around them.
  */
 export class RecentIds {
 	#onTrade: StreamHandlers['onTrade'];
+	#onMissed: StreamHandlers['onMissed'];
 	#last: TradePoint | undefined;
 	/** Times of the passed trades no older than KEEP_MS before the last one, by id, oldest first. */
 	#times = new Map<Trade['id'], number>();
@@ -29,8 +31,9 @@ export class RecentIds {
 	 * `after` is the last stored trade. Trades up to it are dropped, and a snapshot that reaches back past it proves
 	 * that nothing was missed since.
 	 */
-	constructor(onTrade: StreamHandlers['onTrade'], after?: TradePoint) {
+	constructor({ onTrade, onMissed }: Pick<StreamHandlers, 'onTrade' | 'onMissed'>, after?: TradePoint) {
 		this.#onTrade = onTrade;
+		this.#onMissed = onMissed;
 		if (!after) return;
 		this.#remember(after);
 		this.#sinceTs = after.ts;
@@ -62,8 +65,7 @@ export class RecentIds {
 		const lastAt = last ? trades.findIndex((trade) => trade.id === last.id) : -1;
 		if (lastAt >= 0) {
 			this.#isConnected = true;
-			const missed = trades.slice(0, lastAt).filter((trade) => this.#isMissed(trade));
-			for (const trade of missed) this.#lose(trade, 'was never received');
+			this.#reportMissed(trades.slice(0, lastAt + 1));
 			for (const trade of trades.slice(lastAt + 1)) this.push(trade);
 			return;
 		}
@@ -78,8 +80,42 @@ export class RecentIds {
 	}
 
 	/** True for a trade before the last one that should have been passed on and was not. */
-	#isMissed({ id, ts }: Trade): boolean {
+	#isMissed({ id, ts }: TradePoint): boolean {
 		return !this.#times.has(id) && ts > this.#sinceTs && ts >= this.#last!.ts - KEEP_MS;
+	}
+
+	/**
+	 * Reports every run of trades in the list that should have been passed and were not, by the passed trades
+	 * around it: the list keeps the order of the stream, so nothing else came between them.
+	 */
+	#reportMissed(trades: Trade[]) {
+		let isMissing = false;
+		for (const { id, ts } of trades) {
+			if (!this.#times.has(id)) {
+				isMissing ||= this.#isMissed({ id, ts });
+				continue;
+			}
+			if (!isMissing) continue;
+			isMissing = false;
+			const after = this.#previous(id);
+			const what = `Trades before ${id} of ${isoTime(ts)} were never received`;
+			if (!after) {
+				console.error(`${what}, and the trade before them is forgotten: not stored`);
+				continue;
+			}
+			console.error(`${what}: reported as a hole after ${after.id} of ${isoTime(after.ts)}`);
+			this.#onMissed(after, { id, ts });
+		}
+	}
+
+	/** The trade passed just before the one with this id, if still remembered. */
+	#previous(id: Trade['id']): TradePoint | undefined {
+		let previous: TradePoint | undefined;
+		for (const [oldId, ts] of this.#times) {
+			if (oldId === id) return previous;
+			previous = { id: oldId, ts };
+		}
+		return undefined;
 	}
 
 	/** It is not stored: trades after it are. The next trade starts a hole, so that the loader checks the time after it. */

@@ -43,6 +43,11 @@ export class Ingest {
 		return this.#segmentId;
 	}
 
+	/** The segment that the trades to come continue: the later part when the segment was cut. */
+	set segmentId(segmentId: number | undefined) {
+		this.#segmentId = segmentId;
+	}
+
 	push(trade: Trade) {
 		this.#trades ??= { firstId: trade.id, lastId: trade.id, fromTs: trade.ts, toTs: trade.ts };
 		this.#trades.lastId = trade.id;

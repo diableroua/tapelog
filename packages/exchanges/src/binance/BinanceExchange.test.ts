@@ -33,7 +33,7 @@ function openStream(after?: { id: number; ts: number }) {
 	const got: [number | string, boolean][] = [];
 	const close = new BinanceExchange('usdm', 'unused').openStream(
 		BTC,
-		{ onTrade: (trade, isNext) => got.push([trade.id, isNext]), onState: () => {} },
+		{ onTrade: (trade, isNext) => got.push([trade.id, isNext]), onMissed: () => {}, onState: () => {} },
 		after,
 	);
 	const receive = (...ids: number[]) => ids.forEach((id) => FakeSocket.all[0]!.onmessage!({ data: aggTrade(id) }));

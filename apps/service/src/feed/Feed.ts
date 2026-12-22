@@ -31,6 +31,10 @@ type Options = { storage: Storage; market: Market; exchange: Exchange };
 /** Counted failures of one hole, and when the first of them was. */
 type Attempts = { failures: number; sinceTs: number };
 
+/** Whether both trades lie inside the segment, `after` not at its end and `before` not at its start. */
+const holds = ({ firstId, lastId, fromTs, toTs }: Segment, after: TradePoint, before: TradePoint) =>
+	fromTs <= after.ts && before.ts <= toTs && firstId !== before.id && lastId !== after.id;
+
 /**
  * Data of one market. Live trades are saved at once, without ranks while the 24 h before them are incomplete.
  * Meanwhile the loader fills holes behind them, and then the waiting series get their ranks.
@@ -101,6 +105,23 @@ export class Feed {
 		this.#live.push(trade);
 	}
 
+	/**
+	 * Trades between two passed ones turned out to be missing: the stored segment is cut between them, so that they
+	 * are loaded as a hole. Nothing is cut when the two are not in the last segment: a hole is between them already.
+	 */
+	cut(after: TradePoint, before: TradePoint) {
+		const live = this.#live;
+		const isCut = this.#save(() => {
+			live.commit();
+			const segment = this.#storage.segments.list(this.market.id).at(-1);
+			if (!segment || !holds(segment, after, before)) return false;
+			const laterId = this.#storage.segments.split(this.market.id, segment, after, before);
+			if (live.segmentId === segment.id) live.segmentId = laterId;
+			return true;
+		});
+		if (isCut) this.#newHole();
+	}
+
 	/** Saves live data and returns new and changed series. */
 	flush(): SeriesRow[] {
 		const now = this.#last?.ts;
@@ -150,13 +171,18 @@ export class Feed {
 
 	/** Trades after a possible loss, or trades that continue the stored segment. */
 	#startLive(stored?: Segment) {
-		this.#isReady = false;
-		this.#retryAt = 0; // a new hole is tried at once
-		this.#holesMade++;
+		this.#newHole();
 		if (!stored) return new Ingest({ storage: this.#storage, market: this.market });
 		const fromTs = stored.fromTs - (stored.fromTs % SECOND);
 		const priceBefore = this.#storage.bars.lastClose(this.market.id, fromTs, stored.toTs);
 		return new Ingest({ storage: this.#storage, market: this.market, segmentId: stored.id, priceBefore });
+	}
+
+	/** A new hole is tried at once. */
+	#newHole() {
+		this.#isReady = false;
+		this.#retryAt = 0;
+		this.#holesMade++;
 	}
 
 	/** When saving fails, the unsaved trades become a hole that is filled later like any other. */

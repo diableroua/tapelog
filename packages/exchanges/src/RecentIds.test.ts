@@ -8,8 +8,15 @@ const trades = (...list: [string, number][]) => list.map(([id, ts]) => trade(id,
 
 function setup(after?: TradePoint) {
 	const passed: [Trade['id'], boolean][] = [];
-	const recent = new RecentIds((t, isNext) => passed.push([t.id, isNext]), after);
-	return { passed, recent };
+	const missed: [Trade['id'], Trade['id']][] = [];
+	const recent = new RecentIds(
+		{
+			onTrade: (t, isNext) => passed.push([t.id, isNext]),
+			onMissed: (before, next) => missed.push([before.id, next.id]),
+		},
+		after,
+	);
+	return { passed, missed, recent };
 }
 
 let log: ReturnType<typeof vi.spyOn>;
@@ -145,16 +152,52 @@ describe('snapshot', () => {
 		]);
 	});
 
-	it('reports a trade of the current run that was never passed', () => {
-		const { passed, recent } = setup();
-		for (const t of trades(['a', 1], ['b', 3], ['c', 5])) recent.push(t);
-		recent.snapshot(trades(['a', 1], ['b', 3], ['missed', 4], ['c', 5], ['d', 6], ['e', 7]));
-		expect(passed.slice(3)).toEqual([
-			['d', false],
-			['e', true],
+	it('reports trades of the current run that were never passed by the passed trades around them', () => {
+		const { passed, missed, recent } = setup();
+		for (const t of trades(['a', 1], ['b', 3], ['c', 5], ['d', 7], ['e', 9])) recent.push(t);
+		recent.snapshot(
+			trades(['a', 1], ['b', 3], ['m1', 4], ['m2', 4], ['c', 5], ['d', 7], ['m3', 8], ['e', 9], ['f', 10]),
+		);
+		recent.push(trade('g', 11));
+		expect(missed).toEqual([
+			['b', 'c'],
+			['d', 'e'],
 		]);
-		expect(log).toHaveBeenCalledOnce();
-		expect(String(log.mock.calls[0]![0])).toContain('missed');
+		// The holes lie before the last trade: the trades after it are all that followed.
+		expect(passed.slice(5)).toEqual([
+			['f', true],
+			['g', true],
+		]);
+		expect(log).toHaveBeenCalledTimes(2);
+	});
+
+	it('finds the trade before missed ones among those passed when the list starts with them', () => {
+		const { missed, recent } = setup();
+		for (const t of trades(['a', 1], ['b', 3], ['c', 5])) recent.push(t);
+		// The list is cut inside the millisecond of b, which came before the missed trade.
+		recent.snapshot(trades(['m', 3], ['c', 5], ['d', 6]));
+		expect(missed).toEqual([['b', 'c']]);
+	});
+
+	it('only logs missed trades when the trade before them is forgotten', () => {
+		const { missed, recent } = setup();
+		const keep = 2 * MINUTE;
+		for (const t of trades(['a', 0], ['b', keep + 1])) recent.push(t);
+		recent.snapshot(trades(['m', 2], ['b', keep + 1]));
+		expect(missed).toEqual([]);
+		expect(String(log.mock.calls[0]![0])).toContain('forgotten');
+	});
+
+	it('reports missed trades after the stored trade of a restart', () => {
+		const { passed, missed, recent } = setup({ id: 's', ts: 5 });
+		recent.snapshot(trades(['s', 5], ['n', 6], ['o', 7]));
+		recent.snapshot(trades(['s', 5], ['m', 6], ['n', 6], ['o', 7], ['p', 8]));
+		expect(missed).toEqual([['s', 'n']]);
+		expect(passed).toEqual([
+			['n', true],
+			['o', true],
+			['p', true],
+		]);
 	});
 
 	it('does not report trades older than the first trade after a known loss', () => {

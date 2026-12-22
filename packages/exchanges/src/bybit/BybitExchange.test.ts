@@ -38,10 +38,12 @@ afterEach(() => {
 /** Opens a stream and gives the handlers that openSocket received, and the trades passed on. */
 function open(after?: TradePoint) {
 	const passed: [Trade['id'], boolean][] = [];
+	const missed: [Trade['id'], Trade['id']][] = [];
 	const close = new BybitExchange('unused').openStream(
 		BTC,
 		{
 			onTrade: (trade, isNext) => void passed.push([trade.id, isNext]),
+			onMissed: (before, next) => void missed.push([before.id, next.id]),
 			onState: () => {},
 		},
 		after,
@@ -57,7 +59,7 @@ function open(after?: TradePoint) {
 		answers.shift()!(list);
 		await vi.waitFor(() => expect(passed.length).toBeGreaterThan(count));
 	};
-	return { url, handlers, sent, passed, connect, receive, answer, close };
+	return { url, handlers, sent, passed, missed, connect, receive, answer, close };
 }
 
 /** A live trade after all trades of the fixtures. */
@@ -139,6 +141,19 @@ it('continues without a mark after a reconnection that the latest trades reach b
 	receive(ACK);
 	await answer(latest);
 	expect(passed).toEqual(idsOf(latest).map((id, i) => [id, i > 0]));
+});
+
+it('reports trades that the latest trades of a reconnection have and the stream never brought', async () => {
+	const { passed, missed, connect, receive, answer } = open();
+	connect();
+	receive(ACK);
+	// The first connection never got trade 60e306ee.
+	await answer(latest.slice(3).filter((_, i) => i !== 1));
+	connect();
+	receive(ACK);
+	await answer(latest);
+	expect(missed).toEqual([[latest[5]!.execId, latest[3]!.execId]]);
+	expect(passed.slice(-3)).toEqual(idsOf(latest.slice(0, 3)).map((id) => [id, true]));
 });
 
 it('marks the first new trade after a reconnection that the latest trades do not reach back past', async () => {

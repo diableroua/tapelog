@@ -80,9 +80,12 @@ function setup(venue: Venue) {
 		feed.isConnected = true;
 		const last = storage.segments.list(0).at(-1);
 		const recent = new RecentIds(
-			(trade, isNext) => {
-				if (!isNext) starts.push(trade);
-				feed.push(trade, isNext);
+			{
+				onTrade: (trade, isNext) => {
+					if (!isNext) starts.push(trade);
+					feed.push(trade, isNext);
+				},
+				onMissed: (after, before) => feed.cut(after, before),
 			},
 			last && { id: last.lastId, ts: last.toTs },
 		);
@@ -153,6 +156,34 @@ it('gives the same data as one pass when lists of the latest trades cover every 
 	expect(actual).toEqual(reference);
 });
 
+it('fills a trade that the stream never brought late, after the series behind it are ranked', async () => {
+	const { storage, starts, start, connect } = setup(bybitLike);
+	const [a, b, missed] = [8 * DAY + 5 * SECOND, 8 * DAY + 45 * SECOND, 8.05 * DAY].map(at) as [
+		number,
+		number,
+		number,
+	];
+	const [c, end] = [missed + 5, missed + 15];
+	const recording = start();
+	connect(recording, a, b);
+	await ready(storage, recording.feed);
+	// The connection loses the first trade of a burst, and the latest trades the next one starts with have it.
+	connect(recording, b, missed);
+	for (let i = missed + 1; i < c; i++) recording.recent.push(all[i]!);
+	connect(recording, c, end);
+	expect(storage.segments.list(0)).toHaveLength(2);
+	await ready(storage, recording.feed);
+
+	const endTs = all[end - 1]!.ts;
+	const onePass = storeAll(all.slice(0, end));
+	expect(dumpStored(storage, endTs)).toEqual(dumpStored(onePass, endTs));
+	const joins = [starts[0]!, all[missed]!];
+	const [actual, reference] = [storage, onePass].map((source) => settledSeries(source, joins, endTs));
+	expect(reference!.length).toBeGreaterThan(100);
+	expect(actual).toEqual(reference);
+	recording.feed.close();
+});
+
 describe.each([
 	['Bybit', bybitLike],
 	['Hyperliquid', hyperliquidLike],
@@ -207,6 +238,40 @@ describe.each([
 		expect([await after(0), await after(31_000), await after(31_000), await after(30_000)]).toEqual(
 			venue.hasArchives ? [1, 2, 3, 3] : [1, 2, 2, 3],
 		);
+		recording.feed.close();
+	});
+
+	it('cuts the segment where a snapshot has a trade the stream never brought, and loads it as a hole', async () => {
+		const { state, storage, starts, start, connect } = setup(venue);
+		const [a, b] = [8.1 * DAY, 8.11 * DAY].map(at) as [number, number];
+		const [missed, c] = [b - 3, b + 15];
+		const recording = start();
+		// The connection loses one trade, and the snapshot of the next one has it.
+		connect(recording, a, missed);
+		for (let i = missed + 1; i < b; i++) recording.recent.push(all[i]!);
+		connect(recording, b, c);
+		const [before, after] = [all[missed - 1]!, all[missed + 1]!];
+		const first = all.indexOf(starts[0]!);
+		expect(storage.segments.list(0).slice(-2)).toMatchObject([
+			{ firstId: all[first]!.id, lastId: before.id, toTs: before.ts },
+			{ firstId: after.id, fromTs: after.ts, lastId: all[c - 1]!.id },
+		]);
+
+		const attempts = () => state.holes.filter(({ hole }) => hole.after?.id === before.id);
+		await vi.waitFor(() => expect(attempts()).toHaveLength(1), 20_000);
+		await vi.waitFor(() => expect(recording.feed.status().loadingTs).toBeNull(), 20_000);
+		expect(attempts()[0]!.hole.before).toEqual({ id: after.id, ts: after.ts });
+		const bars = (source: Storage) => source.bars.range(0, all[first]!.ts, all[c - 1]!.ts + 1);
+		if (venue.hasArchives) {
+			// The latest trades still have it: the segment is whole again, and as in one pass.
+			expect(attempts()[0]!.error).toBeUndefined();
+			expect(storage.segments.list(0).at(-1)).toMatchObject({ firstId: all[first]!.id, lastId: all[c - 1]!.id });
+			expect(bars(storage)).toEqual(bars(storeAll(all.slice(first, c))));
+		} else {
+			// The 10 latest trades no longer reach it: the hole stays a gap.
+			expect(String(attempts()[0]!.error)).toContain('no longer has trade');
+			expect(storage.segments.list(0).at(-1)).toMatchObject({ firstId: after.id });
+		}
 		recording.feed.close();
 	});
 
