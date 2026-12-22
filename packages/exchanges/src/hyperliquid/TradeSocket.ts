@@ -1,3 +1,4 @@
+import { MINUTE, SECOND } from '@tapelog/core';
 import { openSocket } from '../openSocket.ts';
 import { RecentIds } from '../RecentIds.ts';
 import type { StreamHandlers, TradePoint } from '../types.ts';
@@ -5,36 +6,51 @@ import { isSubscriptionAnswer, readMessage } from './trades.ts';
 
 const STREAM = 'wss://api.hyperliquid.xyz/ws';
 const PING = '{"method":"ping"}';
-/** A coin whose subscription was cut off by the socket this many times in a row is not subscribed again. */
-const MAX_REFUSALS = 3;
+/** How long a subscription waits for its answer. */
+const ANSWER_MS = 10 * SECOND;
+/** The list of coins is fetched again at most this often, and a coin missing from it is checked again this often. */
+const LIST_MS = MINUTE;
+const MAX_DELAY_MS = 30 * MINUTE;
 
 type Coin = {
 	recent: RecentIds;
 	onState: StreamHandlers['onState'];
+	/** Hyperliquid listed the coin at the last check, undefined before the first one. Only a listed coin is subscribed. */
+	isListed: boolean | undefined;
 	/** Its subscription was sent on this connection. */
 	isSent: boolean;
-	/** Its subscription was answered on this connection. */
-	isConnected: boolean;
+	/** Its subscription was answered on this connection: it is connected. */
+	isAnswered: boolean;
 	/** Its next trades are the snapshot of the latest ones that a subscription starts with. */
 	isSubscribing: boolean;
-	/** The socket closed before its subscription was answered, so many times in a row. */
-	refusals: number;
+	/** Subscriptions in a row that got no answer. */
+	timeouts: number;
+	/** Waits for the answer, the next check of the list or the next attempt. */
+	timer?: NodeJS.Timeout;
 };
 
 const request = (method: 'subscribe' | 'unsubscribe', coin: string) =>
 	JSON.stringify({ method, subscription: { type: 'trades', coin } });
 
 /**
- * One WebSocket for the trades of every coin: Hyperliquid allows 10 per IP. Opened with the first coin and closed
- * with the last. Subscriptions are sent one at a time: an unknown coin closes the socket at once, and then the
- * coin waiting for its answer is the one to blame.
+ * One WebSocket for the trades of every coin, opened with the first coin and closed with the last: Hyperliquid
+ * allows 10 per IP. A subscription of an unknown coin closes the socket with every other one on it, so a coin is
+ * subscribed only while Hyperliquid lists it.
  */
 export class TradeSocket {
+	#listCoins: () => Promise<string[]>;
+	#listing: Promise<Set<string>> | undefined;
+	#listed: Set<string> | undefined;
+	#listedTs = -Infinity;
 	#coins = new Map<string, Coin>();
 	#close: (() => void) | undefined;
 	#send: ((message: string) => void) | undefined;
-	/** The coin whose subscription waits for its answer. */
-	#pending: string | undefined;
+	#restart: (() => void) | undefined;
+
+	/** listCoins gives the names of all coins that Hyperliquid lists. */
+	constructor(listCoins: () => Promise<string[]>) {
+		this.#listCoins = listCoins;
+	}
 
 	/** Streams the trades of a coin until the returned function is called. See `Exchange.openStream`. */
 	add(coin: string, { onState, ...handlers }: StreamHandlers, after?: TradePoint): () => void {
@@ -42,47 +58,103 @@ export class TradeSocket {
 		const state: Coin = {
 			recent: new RecentIds(handlers, after),
 			onState,
+			isListed: undefined,
 			isSent: false,
-			isConnected: false,
+			isAnswered: false,
 			isSubscribing: false,
-			refusals: 0,
+			timeouts: 0,
 		};
 		this.#coins.set(coin, state);
-		if (this.#close) this.#subscribeNext();
-		else this.#open();
+		this.#close ??= this.#open();
+		void this.#check(coin, state);
 		return () => this.#remove(coin, state);
 	}
 
 	#open() {
-		this.#close = openSocket(STREAM, {
+		return openSocket(STREAM, {
 			ping: PING,
 			isSubscribed: isSubscriptionAnswer,
 			onState: (isConnected) => {
 				// Each coin is connected by the answer to its own subscription.
 				if (!isConnected) this.#onClose();
 			},
-			onOpen: (send) => {
+			onOpen: (send, restart) => {
 				this.#send = send;
-				this.#subscribeNext();
+				this.#restart = restart;
+				for (const [coin, state] of this.#coins) this.#subscribe(coin, state);
 			},
 			onMessage: (text) => this.#onMessage(text),
 		});
+	}
+
+	/**
+	 * Subscribes the coin when Hyperliquid lists it, otherwise checks again every minute: it stays not connected
+	 * until then. isFresh asks for a list no older than a minute even when the coin was in the last one.
+	 */
+	async #check(coin: string, state: Coin, isFresh = false) {
+		let isListed: boolean | undefined;
+		try {
+			isListed = await this.#isListed(coin, isFresh);
+		} catch (error) {
+			console.error(`Hyperliquid: no list of coins to check ${coin}`, error);
+		}
+		if (this.#coins.get(coin) !== state) return;
+		if (isListed) {
+			state.isListed = true;
+			this.#subscribe(coin, state);
+			return;
+		}
+		if (isListed === false && state.isListed !== false) {
+			console.error(`Hyperliquid does not list ${coin}: not subscribed, checked again every minute`);
+			state.isListed = false;
+		}
+		clearTimeout(state.timer);
+		state.timer = setTimeout(() => void this.#check(coin, state), LIST_MS);
+	}
+
+	/** True when the list has the coin. The list is fetched again when it lacks the coin, at most once a minute. */
+	async #isListed(coin: string, isFresh: boolean): Promise<boolean> {
+		if (Date.now() - this.#listedTs >= LIST_MS && (isFresh || !this.#listed?.has(coin))) {
+			this.#listedTs = Date.now();
+			this.#listing = this.#listCoins().then((coins) => (this.#listed = new Set(coins)));
+		}
+		return (await this.#listing!).has(coin);
+	}
+
+	#subscribe(coin: string, state: Coin) {
+		if (!this.#send || !state.isListed) return;
+		clearTimeout(state.timer);
+		state.isSent = true;
+		state.isAnswered = false;
+		// Armed here, so that a repeated answer cannot take live trades for the snapshot.
+		state.isSubscribing = true;
+		this.#send(request('subscribe', coin));
+		state.timer = setTimeout(() => this.#onTimeout(coin, state), ANSWER_MS);
+	}
+
+	/**
+	 * The first missing answer restarts the socket. When it is missing again, the coin waits longer each time and is
+	 * checked against a fresh list before it is subscribed again, so that one coin cannot keep restarting the socket.
+	 */
+	#onTimeout(coin: string, state: Coin) {
+		state.timeouts++;
+		console.error(`Hyperliquid ${coin}: no answer to the subscription in 10 s, ${state.timeouts} times in a row`);
+		if (state.timeouts === 1) return this.#restart?.();
+		const delay = Math.min(MAX_DELAY_MS, ANSWER_MS * 2 ** (state.timeouts - 1));
+		state.timer = setTimeout(() => void this.#check(coin, state, true), delay);
 	}
 
 	#onMessage(text: string) {
 		const { subscribed, coin, trades } = readMessage(text);
 		if (subscribed !== undefined) {
 			const state = this.#coins.get(subscribed);
-			if (state) {
-				state.refusals = 0;
-				state.isConnected = true;
-				state.isSubscribing = true;
-				state.onState(true);
-			}
-			if (subscribed === this.#pending) {
-				this.#pending = undefined;
-				this.#subscribeNext();
-			}
+			// A late answer for a closed stream: the subscription lives on the server.
+			if (!state) return this.#send?.(request('unsubscribe', subscribed));
+			if (!state.isSent || state.isAnswered) return;
+			clearTimeout(state.timer);
+			state.isAnswered = true;
+			state.timeouts = 0;
+			state.onState(true);
 			return;
 		}
 		const state = coin === undefined ? undefined : this.#coins.get(coin);
@@ -94,31 +166,16 @@ export class TradeSocket {
 		state.isSubscribing = false;
 	}
 
-	/** Sends the subscription of the next coin that has none on this connection, once the previous one is answered. */
-	#subscribeNext() {
-		if (!this.#send || this.#pending !== undefined) return;
-		for (const [coin, state] of this.#coins) {
-			if (state.isSent || state.refusals >= MAX_REFUSALS) continue;
-			state.isSent = true;
-			this.#pending = coin;
-			this.#send(request('subscribe', coin));
-			return;
-		}
-	}
-
-	/** The socket closed or will reconnect: every coin starts again on the next connection. */
+	/** The socket closed or will reconnect: every listed coin is subscribed again on the next connection. */
 	#onClose() {
-		const pending = this.#pending === undefined ? undefined : this.#coins.get(this.#pending);
-		if (pending && ++pending.refusals === MAX_REFUSALS) {
-			console.error(`Hyperliquid ${this.#pending}: the socket closed before every answer: not subscribed again`);
-		}
 		this.#send = undefined;
-		this.#pending = undefined;
+		this.#restart = undefined;
 		for (const state of this.#coins.values()) {
-			if (state.isConnected) state.onState(false);
+			if (state.isAnswered) state.onState(false);
+			// A coin not listed keeps waiting for its next check.
+			if (state.isListed) clearTimeout(state.timer);
 			state.isSent = false;
-			state.isConnected = false;
-			state.isSubscribing = false;
+			state.isAnswered = false;
 			// Trades may be missed before the next subscription, whose snapshot may not reach back far enough.
 			state.recent.reconnect();
 		}
@@ -127,18 +184,16 @@ export class TradeSocket {
 	#remove(coin: string, state: Coin) {
 		if (this.#coins.get(coin) !== state) return;
 		this.#coins.delete(coin);
+		clearTimeout(state.timer);
 		if (this.#coins.size === 0) {
 			this.#close!();
 			this.#close = undefined;
 			this.#send = undefined;
-			this.#pending = undefined;
+			this.#restart = undefined;
 			return;
 		}
-		// Unsubscribing a coin that has no subscription is answered with an error, which would restart the socket.
-		if (state.isSent) this.#send?.(request('unsubscribe', coin));
-		if (this.#pending === coin) {
-			this.#pending = undefined;
-			this.#subscribeNext();
-		}
+		// Unsubscribing a coin without a subscription gets an error, which would restart the socket. An answer that
+		// comes later is unsubscribed then.
+		if (state.isAnswered) this.#send?.(request('unsubscribe', coin));
 	}
 }

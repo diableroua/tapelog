@@ -31,15 +31,24 @@ const answer = (coin: string, method = 'subscribe') =>
 const request = (coin: string, method = 'subscribe') =>
 	JSON.stringify({ method, subscription: { type: 'trades', coin } });
 
+/** The coins that metaAndAssetCtxs lists. */
+let listed: string[];
+/** Lets timers and requests run without reaching the 10 s that a subscription waits for its answer. */
+const flush = async () => {
+	for (let i = 0; i < 5; i++) await vi.advanceTimersByTimeAsync(1);
+};
+
 /** One exchange, whose streams share the socket: gives the handlers that openSocket received and what was sent. */
 function exchange() {
 	const instance = new HyperliquidExchange();
 	const sent: string[] = [];
+	const restart = vi.fn();
 	const handlers = () => vi.mocked(openSocket).mock.lastCall![1];
 	/** A new connection: the previous one, if any, is reported closed first, as openSocket does. */
-	const connect = () => {
+	const connect = async () => {
 		handlers().onState(false);
-		handlers().onOpen!((message) => sent.push(message));
+		handlers().onOpen!((message) => sent.push(message), restart);
+		await flush();
 	};
 	const receive = (messages: string[]) => messages.forEach((text) => handlers().onMessage(text));
 	/** Opens the stream of a coin and gives the trades passed on, those reported missed and connection states. */
@@ -56,7 +65,7 @@ function exchange() {
 		);
 		return { passed, missed, states, close };
 	};
-	return { sent, handlers, connect, receive, open };
+	return { sent, restart, handlers, connect, receive, open };
 }
 
 /** Opens the ETH stream of a new exchange. */
@@ -67,123 +76,154 @@ function open(after?: TradePoint) {
 
 const idsOf = (passed: [Trade, boolean][]) => passed.map(([trade, isNext]) => [trade.id, isNext]);
 
-beforeEach(() => {
-	vi.mocked(openSocket).mockClear();
-	vi.spyOn(console, 'error').mockImplementation(() => {});
-});
-afterEach(() => vi.restoreAllMocks());
+describe('openStream', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.mocked(openSocket).mockClear();
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		listed = ['BTC', 'ETH', 'MATIC'];
+		const universe = () => [{ universe: listed.map((name) => ({ name, szDecimals: 0 })) }, []];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => Response.json(universe())),
+		);
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+	});
 
-it('subscribes to the trades of the coin on every connection and pings', () => {
-	const { handlers, sent, connect, receive } = open();
-	expect(vi.mocked(openSocket).mock.lastCall![0]).toBe('wss://api.hyperliquid.xyz/ws');
-	expect(handlers().ping).toBe('{"method":"ping"}');
-	connect();
-	receive([stream[0]!]);
-	connect();
-	const subscribe = '{"method":"subscribe","subscription":{"type":"trades","coin":"ETH"}}';
-	expect(sent).toEqual([subscribe, subscribe]);
-});
+	it('subscribes to the trades of the coin on every connection and pings', async () => {
+		const { handlers, sent, connect, receive } = open();
+		expect(vi.mocked(openSocket).mock.lastCall![0]).toBe('wss://api.hyperliquid.xyz/ws');
+		expect(handlers().ping).toBe('{"method":"ping"}');
+		await connect();
+		receive([stream[0]!]);
+		await connect();
+		const subscribe = '{"method":"subscribe","subscription":{"type":"trades","coin":"ETH"}}';
+		expect(sent).toEqual([subscribe, subscribe]);
+		expect(vi.mocked(fetch).mock.lastCall![1]?.body).toBe('{"type":"metaAndAssetCtxs"}');
+	});
 
-it('is connected only from the subscription answer, and restarts the socket on an error', () => {
-	const { handlers, states, connect, receive } = open();
-	// The subscription answer, trades and a pong.
-	expect([stream[0]!, stream[1]!, stream[4]!].map(handlers().isSubscribed!)).toEqual([true, false, false]);
-	connect();
-	receive([stream[4]!]);
-	expect(states).toEqual([]);
-	receive([stream[0]!]);
-	expect(states).toEqual([true]);
-	// Checked live on 2026-12-21 with a subscription of an unknown type.
-	const error = JSON.stringify({ channel: 'error', data: 'Error parsing JSON into valid websocket request' });
-	expect(() => handlers().onMessage(error)).toThrow('Error parsing JSON');
-});
+	it('is connected only from the subscription answer, and restarts the socket on an error', async () => {
+		const { handlers, states, connect, receive } = open();
+		// The subscription answer, trades and a pong.
+		expect([stream[0]!, stream[1]!, stream[4]!].map(handlers().isSubscribed!)).toEqual([true, false, false]);
+		await connect();
+		receive([stream[4]!]);
+		expect(states).toEqual([]);
+		receive([stream[0]!]);
+		expect(states).toEqual([true]);
+		// Checked live on 2026-12-21 with a subscription of an unknown type.
+		const error = JSON.stringify({ channel: 'error', data: 'Error parsing JSON into valid websocket request' });
+		expect(() => handlers().onMessage(error)).toThrow('Error parsing JSON');
+	});
 
-it('reads trades with the aggressor side and passes the snapshot trade sent again once', () => {
-	const { passed, connect, receive } = open();
-	connect();
-	receive(stream);
-	expect(passed[0]).toEqual([
-		{ id: 902363627760252, ts: 1797844559605, price: 1497.2, qty: 0.0617, side: -1 },
-		false,
-	]);
-	expect(passed[1]).toEqual([{ id: 464768375957067, ts: 1797844560479, price: 1497.3, qty: 0.008, side: 1 }, true]);
-	// The last trade of the snapshot comes again in the first live message.
-	expect(idsOf(passed)).toEqual([
-		[902363627760252, false],
-		[464768375957067, true],
-		[704940048623812, true],
-		[208478904635303, true],
-		[165015552600507, true],
-	]);
-});
+	it('reads trades with the aggressor side and passes the snapshot trade sent again once', async () => {
+		const { passed, connect, receive } = open();
+		await connect();
+		receive(stream);
+		expect(passed[0]).toEqual([
+			{ id: 902363627760252, ts: 1797844559605, price: 1497.2, qty: 0.0617, side: -1 },
+			false,
+		]);
+		expect(passed[1]).toEqual([
+			{ id: 464768375957067, ts: 1797844560479, price: 1497.3, qty: 0.008, side: 1 },
+			true,
+		]);
+		// The last trade of the snapshot comes again in the first live message.
+		expect(idsOf(passed)).toEqual([
+			[902363627760252, false],
+			[464768375957067, true],
+			[704940048623812, true],
+			[208478904635303, true],
+			[165015552600507, true],
+		]);
+	});
 
-it('continues without a mark after a reconnection whose snapshot reaches back past the last trade', () => {
-	const { passed, connect, receive } = open();
-	connect();
-	receive(stream.slice(0, 3));
-	connect();
-	// The snapshot repeats trades already passed, then the stream goes on.
-	receive(stream);
-	expect(idsOf(passed)).toEqual([
-		[902363627760252, false],
-		[464768375957067, true],
-		[704940048623812, true],
-		[208478904635303, true],
-		[165015552600507, true],
-	]);
-});
+	it('continues without a mark after a reconnection whose snapshot reaches back past the last trade', async () => {
+		const { passed, connect, receive } = open();
+		await connect();
+		receive(stream.slice(0, 3));
+		await connect();
+		// The snapshot repeats trades already passed, then the stream goes on.
+		receive(stream);
+		expect(idsOf(passed)).toEqual([
+			[902363627760252, false],
+			[464768375957067, true],
+			[704940048623812, true],
+			[208478904635303, true],
+			[165015552600507, true],
+		]);
+	});
 
-it('marks the first new trade after a reconnection whose snapshot starts after the last trade', () => {
-	const { passed, connect, receive } = open();
-	connect();
-	receive([stream[0]!, message(902363627760252)]);
-	connect();
-	receive([stream[0]!, message(464768375957067, 704940048623812), message(208478904635303)]);
-	expect(idsOf(passed)).toEqual([
-		[902363627760252, false],
-		[464768375957067, false],
-		[704940048623812, true],
-		[208478904635303, true],
-	]);
-});
+	it('marks the first new trade after a reconnection whose snapshot starts after the last trade', async () => {
+		const { passed, connect, receive } = open();
+		await connect();
+		receive([stream[0]!, message(902363627760252)]);
+		await connect();
+		receive([stream[0]!, message(464768375957067, 704940048623812), message(208478904635303)]);
+		expect(idsOf(passed)).toEqual([
+			[902363627760252, false],
+			[464768375957067, false],
+			[704940048623812, true],
+			[208478904635303, true],
+		]);
+	});
 
-it('reports trades that the snapshot of a reconnection has and the stream never brought', () => {
-	const { passed, missed, connect, receive } = open();
-	connect();
-	receive([stream[0]!, message(902363627760252, 704940048623812)]);
-	connect();
-	// The snapshot has trade 464768375957067 between the two passed before.
-	receive([stream[0]!, message(902363627760252, 464768375957067, 704940048623812), message(208478904635303)]);
-	expect(missed).toEqual([
-		[
-			{ id: 902363627760252, ts: 1797844559605 },
-			{ id: 704940048623812, ts: rawTrades.get(704940048623812)!.time },
-		],
-	]);
-	expect(idsOf(passed).slice(2)).toEqual([[208478904635303, true]]);
-});
+	it('reports trades that the snapshot of a reconnection has and the stream never brought', async () => {
+		const { passed, missed, connect, receive } = open();
+		await connect();
+		receive([stream[0]!, message(902363627760252, 704940048623812)]);
+		await connect();
+		// The snapshot has trade 464768375957067 between the two passed before.
+		receive([stream[0]!, message(902363627760252, 464768375957067, 704940048623812), message(208478904635303)]);
+		expect(missed).toEqual([
+			[
+				{ id: 902363627760252, ts: 1797844559605 },
+				{ id: 704940048623812, ts: rawTrades.get(704940048623812)!.time },
+			],
+		]);
+		expect(idsOf(passed).slice(2)).toEqual([[208478904635303, true]]);
+	});
 
-it('after a restart drops the stored trades of the snapshot and continues from the last one', () => {
-	const { passed, connect, receive } = open({ id: 464768375957067, ts: 1797844560479 });
-	connect();
-	receive(stream);
-	expect(idsOf(passed)).toEqual([
-		[704940048623812, true],
-		[208478904635303, true],
-		[165015552600507, true],
-	]);
-});
+	it('after a restart drops the stored trades of the snapshot and continues from the last one', async () => {
+		const { passed, connect, receive } = open({ id: 464768375957067, ts: 1797844560479 });
+		await connect();
+		receive(stream);
+		expect(idsOf(passed)).toEqual([
+			[704940048623812, true],
+			[208478904635303, true],
+			[165015552600507, true],
+		]);
+	});
 
-describe('one socket for all coins', () => {
-	it('subscribes coins one at a time, routes trades by coin and connects each by its own answer', () => {
+	it('takes the first live trades as the snapshot when the snapshot is empty', async () => {
+		const { passed, connect, receive } = open();
+		await connect();
+		receive([stream[0]!, JSON.stringify({ channel: 'trades', data: [] }), stream[3]!, stream[5]!]);
+		expect(idsOf(passed)).toEqual([
+			[208478904635303, false],
+			[165015552600507, true],
+		]);
+	});
+
+	it('does not take live trades for a snapshot when the subscription is answered twice', async () => {
+		const { passed, connect, receive } = open();
+		await connect();
+		receive([stream[0]!, stream[1]!, stream[0]!, message(208478904635303)]);
+		expect(idsOf(passed).at(-1)).toEqual([208478904635303, true]);
+	});
+
+	it('shares one socket, routes trades by coin and connects each coin by its own answer', async () => {
 		const { sent, connect, receive, open } = exchange();
 		const eth = open('ETH');
 		const btcStream = open('BTC');
 		expect(openSocket).toHaveBeenCalledTimes(1);
-		connect();
-		expect(sent).toEqual([request('ETH')]);
-		receive([stream[0]!]);
+		await connect();
 		expect(sent).toEqual([request('ETH'), request('BTC')]);
+		receive([stream[0]!]);
 		expect([eth.states, btcStream.states]).toEqual([[true], []]);
 		receive([answer('BTC'), stream[1]!, btc[0]!, btc[1]!, stream[3]!]);
 		expect(btcStream.states).toEqual([true]);
@@ -194,30 +234,26 @@ describe('one socket for all coins', () => {
 			[latest.at(-1)!.tid, false],
 			[latest.at(-2)!.tid, true],
 		]);
+		// One list of coins serves both.
+		expect(fetch).toHaveBeenCalledTimes(1);
 	});
 
-	it('disconnects every coin when the socket drops and subscribes them all again with their snapshots', () => {
+	it('disconnects every coin when the socket drops and subscribes them all again at once', async () => {
 		const { sent, connect, receive, open } = exchange();
 		const eth = open('ETH');
 		const btcStream = open('BTC');
-		connect();
+		await connect();
 		receive([stream[0]!, answer('BTC'), stream[1]!, btc[0]!]);
-		connect();
+		await connect();
 		expect([eth.states, btcStream.states]).toEqual([
 			[true, false],
 			[true, false],
 		]);
-		expect(sent.slice(2)).toEqual([request('ETH')]);
-		// Each snapshot reaches back past the coin's last trade, so nothing is marked.
-		receive([
-			stream[0]!,
-			answer('BTC'),
-			stream[2]!,
-			JSON.stringify({ channel: 'trades', data: latest.slice(-3).toReversed() }),
-		]);
-		receive([btc[3]!]);
 		expect(sent.slice(2)).toEqual([request('ETH'), request('BTC')]);
-		expect(idsOf(eth.passed).slice(3)).toEqual([]);
+		// Each snapshot reaches back past the coin's last trade, so nothing is marked.
+		const snapshot = JSON.stringify({ channel: 'trades', data: latest.slice(-3).toReversed() });
+		receive([stream[0]!, answer('BTC'), stream[2]!, snapshot, btc[3]!]);
+		expect(idsOf(eth.passed)).toHaveLength(3);
 		expect(idsOf(btcStream.passed)).toEqual(
 			latest
 				.slice(-4)
@@ -226,13 +262,13 @@ describe('one socket for all coins', () => {
 		);
 	});
 
-	it('unsubscribes only the closed coin and closes the socket with the last one', () => {
+	it('unsubscribes only the closed coin and closes the socket with the last one', async () => {
 		const { sent, connect, receive, open } = exchange();
 		const closeSocket = vi.fn();
 		vi.mocked(openSocket).mockReturnValueOnce(closeSocket);
 		const eth = open('ETH');
 		const btcStream = open('BTC');
-		connect();
+		await connect();
 		receive([stream[0]!, answer('BTC')]);
 		eth.close();
 		eth.close();
@@ -244,46 +280,73 @@ describe('one socket for all coins', () => {
 		btcStream.close();
 		expect(closeSocket).toHaveBeenCalledTimes(1);
 		expect(sent.filter((text) => text.includes('unsubscribe'))).toHaveLength(1);
-		open('SOL');
+		open('MATIC');
 		expect(openSocket).toHaveBeenCalledTimes(2);
 	});
 
-	it('never unsubscribes a coin whose subscription was not sent', () => {
-		const { sent, connect, open } = exchange();
+	it('unsubscribes a closed coin whose answer comes only after it was closed', async () => {
+		const { sent, connect, receive, open } = exchange();
 		open('ETH');
 		const btcStream = open('BTC');
-		connect();
+		await connect();
 		btcStream.close();
-		expect(sent).toEqual([request('ETH')]);
+		expect(sent).toEqual([request('ETH'), request('BTC')]);
+		receive([answer('BTC')]);
+		expect(sent.at(-1)).toBe(request('BTC', 'unsubscribe'));
 	});
 
-	it('stops subscribing a coin that the socket closes on three times in a row, and goes on with the others', () => {
+	it('never subscribes a coin that Hyperliquid does not list, and starts it once it does', async () => {
 		// An unknown coin closes the socket at once (checked live on 2026-12-22).
 		const { sent, connect, receive, open } = exchange();
-		const unknown = open('NOPE');
 		const eth = open('ETH');
-		connect();
-		connect();
-		connect();
-		expect(sent).toEqual([request('NOPE'), request('NOPE'), request('NOPE')]);
-		connect();
-		expect(sent.at(-1)).toBe(request('ETH'));
-		receive([stream[0]!, stream[1]!]);
-		expect(eth.passed).toHaveLength(3);
-		expect(unknown.states).toEqual([]);
+		const unknown = open('NEW');
+		await connect();
+		expect(sent).toEqual([request('ETH')]);
 		expect(console.error).toHaveBeenCalledWith(
-			'Hyperliquid NOPE: the socket closed before every answer: not subscribed again',
+			'Hyperliquid does not list NEW: not subscribed, checked again every minute',
 		);
+		receive([stream[0]!]);
+		expect([eth.states, unknown.states]).toEqual([[true], []]);
+		// It is checked every minute, and the list is asked for at most once a minute.
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(fetch).toHaveBeenCalledTimes(2);
+		expect(sent).toEqual([request('ETH')]);
+		listed.push('NEW');
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(sent).toEqual([request('ETH'), request('NEW')]);
+		receive([answer('NEW')]);
+		expect(unknown.states).toEqual([true]);
+		expect(console.error).toHaveBeenCalledTimes(1);
 	});
 
-	it('takes the first live trades as the snapshot when the snapshot is empty', () => {
-		const { passed, connect, receive } = open();
-		connect();
-		receive([stream[0]!, JSON.stringify({ channel: 'trades', data: [] }), stream[3]!, stream[5]!]);
-		expect(idsOf(passed)).toEqual([
-			[208478904635303, false],
-			[165015552600507, true],
-		]);
+	it('restarts the socket when an answer does not come, then waits longer each time for that coin', async () => {
+		const { sent, restart, connect, receive, open } = exchange();
+		open('ETH');
+		const btcStream = open('BTC');
+		await connect();
+		receive([stream[0]!]);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(restart).toHaveBeenCalledTimes(1);
+		await connect();
+		expect(sent.slice(2)).toEqual([request('ETH'), request('BTC')]);
+		receive([stream[0]!]);
+		// Missing again: no restart, BTC is checked against the list and subscribed again 20 s later. The list is
+		// younger than a minute, so it is not asked for again.
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(restart).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(19_000);
+		expect(sent).toHaveLength(4);
+		await vi.advanceTimersByTimeAsync(1000);
+		await flush();
+		expect(sent.at(-1)).toBe(request('BTC'));
+		expect(fetch).toHaveBeenCalledTimes(1);
+		receive([answer('BTC')]);
+		expect(btcStream.states).toEqual([true]);
+		// Answered, the next missing answer restarts the socket again.
+		await connect();
+		receive([stream[0]!]);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(restart).toHaveBeenCalledTimes(2);
 	});
 });
 

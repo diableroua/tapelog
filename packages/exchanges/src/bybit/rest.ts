@@ -10,8 +10,10 @@ const INTERVAL_MS = 100;
 
 type Answer<T> = { retCode: number; retMsg: string; result: T };
 
-/** Codes that a later attempt may not get, per the API docs: server timeout, too many visits, server error. */
-const BUSY = new Set([10000, 10006, 10016, 10429]);
+/** Codes that a later attempt may not get, per the API docs: server timeout and server error. */
+const BUSY = new Set([10000, 10016]);
+/** Too many visits, and system level frequency protection. */
+const RATE_LIMIT = new Set([10006, 10429]);
 type Page<T> = { list: T[]; nextPageCursor?: string };
 
 /** Public market data of linear contracts. */
@@ -47,8 +49,9 @@ export class BybitRest {
 
 	/** Throws at once on an error code other than a busy one: asking again would not change the answer. */
 	async #get<T>(path: string, attempts?: number): Promise<T> {
-		const isBusy = ({ retCode }: Answer<T>) => BUSY.has(retCode);
-		const options = { name: 'Bybit REST', limiter: this.#limiter, attempts, isBusy };
+		const busyOf = ({ retCode }: Answer<T>) =>
+			RATE_LIMIT.has(retCode) ? 'rate' : BUSY.has(retCode) ? 'busy' : undefined;
+		const options = { name: 'Bybit REST', limiter: this.#limiter, attempts, busyOf };
 		const { retCode, retMsg, result } = await fetchJson<Answer<T>>(`${URL}/${path}`, undefined, options);
 		if (retCode !== 0) throw new Error(`Bybit REST ${retCode} ${retMsg}`);
 		return result;

@@ -181,3 +181,22 @@ it('waits longer before each new connection while subscriptions fail, even when 
 		expect(FakeSocket.all).toHaveLength(count + 1);
 	}
 });
+
+it('gives onOpen a restart that replaces only its own connection', async () => {
+	let restart = () => {};
+	openSocket('wss://test', {
+		onMessage: () => {},
+		onState: () => {},
+		onOpen: (_, restartThis) => void (restart = restartThis),
+	});
+	const first = latest();
+	first.onopen!();
+	const restartFirst = restart;
+	restartFirst();
+	expect(first.isClosed).toBe(true);
+	await vi.advanceTimersByTimeAsync(1000);
+	expect(FakeSocket.all).toHaveLength(2);
+	latest().onopen!();
+	restartFirst();
+	expect(latest().isClosed).toBe(false);
+});

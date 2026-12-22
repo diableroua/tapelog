@@ -6,8 +6,11 @@ type Handlers = {
 	/** Throw to restart the socket: the new connection then shows whether anything was lost. */
 	onMessage: (data: string) => void;
 	onState: (isConnected: boolean) => void;
-	/** Called on every connection and reconnection, for example to subscribe. */
-	onOpen?: (send: (message: string) => void) => void;
+	/**
+	 * Called on every connection and reconnection, for example to subscribe. `restart` closes this connection and
+	 * opens a new one, as a throw would; it does nothing once the connection is replaced.
+	 */
+	onOpen?: (send: (message: string) => void, restart: () => void) => void;
 	/**
 	 * True for the message that confirms the subscription. Until it comes, the connection is not reported as
 	 * connected and the delay before the next one keeps growing: pongs do not show that trades will come.
@@ -65,7 +68,7 @@ export function openSocket(url: string, { onMessage, onState, onOpen, isSubscrib
 			if (socket !== current) return;
 			const send = (message: string) => current.send(message);
 			if (ping !== undefined) pinger = setInterval(send, PING_MS, ping);
-			safely('subscribing', () => onOpen?.(send));
+			safely('subscribing', () => onOpen?.(send, restart));
 		};
 		// Any message, a pong too, shows that the connection is alive.
 		current.onmessage = ({ data }) => {

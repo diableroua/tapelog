@@ -27,11 +27,16 @@ async function takeTurn(): Promise<() => void> {
 	};
 }
 
+/** Errors of the system, unlike those of unpacking (zlib's have a code but no syscall) or parsing. */
+const isSystemError = (error: unknown) => error instanceof Error && 'syscall' in error;
+
 async function* readOnce<T>(path: string, read: (path: string) => AsyncIterable<T[]>): AsyncGenerator<T[]> {
 	const end = await takeTurn();
 	try {
 		yield* read(path);
 	} catch (error) {
+		// A file system error (busy, no access, too many open files) says nothing about the file.
+		if (isSystemError(error)) throw error;
 		// A file that does not unpack or parse would fail every time. On Windows it can be busy for a moment until
 		// the failed read closes it: rm retries only with `recursive`, which works on a file too.
 		await rm(path, { force: true, recursive: true, maxRetries: 5 }).catch((rmError: unknown) => {

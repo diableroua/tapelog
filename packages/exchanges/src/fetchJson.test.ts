@@ -60,14 +60,24 @@ it('holds back every request of the limiter when the exchange says it is asked t
 	expect(times).toEqual([0, 30_000, 35_000]);
 });
 
-it('treats a busy answer as a 429 and tries again', async () => {
-	const limiter = new RateLimiter(100);
-	const { times } = serve(
-		() => Response.json({ code: '50013' }),
-		() => Response.json({ code: '0' }),
-	);
-	const isBusy = ({ code }: { code: string }) => code === '50013';
-	const request = fetchJson(URL, undefined, { name: 'Test', limiter, pauseMs: 5000, isBusy });
-	expect(await settle(request)).toEqual({ code: '0' });
-	expect(times).toEqual([0, 5000]);
+it('tries a busy answer again, holding requests back like a 429 only when the rate is exceeded', async () => {
+	const busyOf = ({ code }: { code: string }) => (code === '0' ? undefined : (code as 'rate' | 'busy'));
+	const ask = (...codes: string[]) => {
+		const served = serve(...codes.map((code) => () => Response.json({ code })));
+		const request = fetchJson(URL, undefined, {
+			name: 'Test',
+			limiter: new RateLimiter(100),
+			pauseMs: 30_000,
+			busyOf,
+		});
+		return { ...served, request };
+	};
+	const rate = ask('rate', '0');
+	expect(await settle(rate.request)).toEqual({ code: '0' });
+	expect(rate.times).toEqual([0, 30_000]);
+	const busy = ask('busy', '0');
+	expect(await settle(busy.request)).toEqual({ code: '0' });
+	const [first, second] = busy.times;
+	// Only the delay before the next attempt.
+	expect(second! - first!).toBe(2000);
 });

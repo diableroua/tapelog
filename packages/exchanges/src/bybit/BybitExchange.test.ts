@@ -56,7 +56,11 @@ function open(after?: TradePoint, failOn?: Trade['id']) {
 	);
 	const [url, handlers] = vi.mocked(openSocket).mock.lastCall!;
 	const sent: string[] = [];
-	const connect = () => handlers.onOpen!((message) => sent.push(message));
+	const connect = () =>
+		handlers.onOpen!(
+			(message) => sent.push(message),
+			() => {},
+		);
 	const receive = (...messages: string[]) => messages.forEach(handlers.onMessage);
 	/** Answers the request for the latest trades of the connection, then waits until they are passed on. */
 	const answer = async (list: RawRestTrade[] | Error) => {

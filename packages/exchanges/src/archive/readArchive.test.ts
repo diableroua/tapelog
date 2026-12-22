@@ -1,4 +1,6 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { pipeline } from 'node:stream';
+import { createGunzip } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -69,6 +71,38 @@ it('deletes an archive that fails to read, so that the next attempt downloads it
 		},
 	);
 	await expect(Array.fromAsync(parts!)).rejects.toThrow('Expected a zip');
+	expect(existsSync(path)).toBe(false);
+});
+
+it('keeps an archive that fails to read because of the file system', async () => {
+	const path = join(dir, 'day.zip');
+	writeFileSync(path, 'good');
+	const busy = Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY', syscall: 'open' });
+	const parts = await readArchive(
+		path,
+		async () => true,
+		() => {
+			throw busy;
+		},
+	);
+	await expect(Array.fromAsync(parts!)).rejects.toBe(busy);
+	expect(existsSync(path)).toBe(true);
+});
+
+it('deletes an archive that fails to unpack', async () => {
+	const path = join(dir, 'day.csv.gz');
+	writeFileSync(path, 'not gzip');
+	const parts = await readArchive(
+		path,
+		async () => true,
+		() => {
+			const text = pipeline(createReadStream(path), createGunzip(), () => {});
+			return (async function* () {
+				for await (const chunk of text) yield [chunk];
+			})();
+		},
+	);
+	await expect(Array.fromAsync(parts!)).rejects.toThrow('incorrect header check');
 	expect(existsSync(path)).toBe(false);
 });
 

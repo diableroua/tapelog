@@ -18,7 +18,10 @@ export class HyperliquidExchange implements Exchange {
 	readonly name = 'Hyperliquid';
 	readonly type = 'usdm';
 	#info = new HyperliquidInfo();
-	#socket = new TradeSocket();
+	#socket = new TradeSocket(async () => {
+		const [{ universe }] = await this.#info.post<RawMeta>({ type: 'metaAndAssetCtxs' });
+		return universe.map(({ name }) => name);
+	});
 
 	async listTickers() {
 		return toTickers(await this.#info.post<RawMeta>({ type: 'metaAndAssetCtxs' }));

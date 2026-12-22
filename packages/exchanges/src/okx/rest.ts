@@ -14,10 +14,11 @@ const PAUSE_MS = 2000;
 type Reply<T> = { code: string; msg: string; data: T };
 
 /**
- * Codes that a later attempt may not get, per the API docs: service unavailable, timeout, rate limit, systems busy,
- * system error. They can come with status 200.
+ * Codes that a later attempt may not get, per the API docs: service unavailable, timeout, systems busy, system error,
+ * and the rate limit. They can come with status 200.
  */
-const BUSY = new Set(['50001', '50004', '50011', '50013', '50026']);
+const BUSY = new Set(['50001', '50004', '50013', '50026']);
+const RATE_LIMIT = '50011';
 
 export class OkxRest {
 	#limiter = new RateLimiter(INTERVAL_MS);
@@ -52,8 +53,8 @@ export class OkxRest {
 	/** Throws at once on an error code other than a busy one: asking again would not change the answer. */
 	async get<T>(path: string, params: Record<string, string | number>): Promise<T> {
 		const query = new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)]));
-		const isBusy = ({ code }: Reply<T>) => BUSY.has(code);
-		const options = { name: 'OKX REST', limiter: this.#limiter, pauseMs: PAUSE_MS, isBusy };
+		const busyOf = ({ code }: Reply<T>) => (code === RATE_LIMIT ? 'rate' : BUSY.has(code) ? 'busy' : undefined);
+		const options = { name: 'OKX REST', limiter: this.#limiter, pauseMs: PAUSE_MS, busyOf };
 		const { code, msg, data } = await fetchJson<Reply<T>>(`${URL}/${path}?${query}`, undefined, options);
 		if (code !== '0') throw new Error(`OKX REST ${code}: ${msg}`);
 		return data;
