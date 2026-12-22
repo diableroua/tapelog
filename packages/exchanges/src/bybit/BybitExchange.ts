@@ -72,13 +72,22 @@ export class BybitExchange implements Exchange {
 			const latest = await this.#rest.recentTrades(symbol, 1).catch((error: unknown) => {
 				console.error(`Bybit ${symbol}: no latest trades for a new connection`, error);
 			});
-			if (current !== connection) return;
-			const first = held![0];
-			if (latest) recent.snapshot(latest);
-			// REST can lag behind the stream: then trades between its list and the held ones may be missing.
-			if (!latest || (first && !reachesLive(latest, first))) recent.reconnect();
-			for (const trade of held!) recent.push(trade);
+			// A repeated subscribe answer starts a second bridge: only the first one to finish passes the held trades.
+			if (current !== connection || !held) return;
+			const pending = held;
 			held = undefined;
+			try {
+				const first = pending[0];
+				if (latest) recent.snapshot(latest);
+				// REST can lag behind the stream: then trades between its list and the held ones may be missing.
+				if (!latest || (first && !reachesLive(latest, first))) recent.reconnect();
+				for (const trade of pending) recent.push(trade);
+			} catch (error) {
+				// Outside the socket's handlers a throw would end the process. The held trades after it are lost, so
+				// the next trade starts a hole.
+				console.error(`Bybit ${symbol}: passing the trades of a new connection failed`, error);
+				recent.reconnect();
+			}
 		};
 
 		const close = openSocket(STREAM, {

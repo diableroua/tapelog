@@ -12,7 +12,7 @@ const MICROSECONDS_FROM = 1e14;
 const isDigit = (byte: number | undefined) => byte !== undefined && byte >= ZERO && byte <= 57;
 
 /** Rows: agg_trade_id,price,quantity,first_trade_id,last_trade_id,transact_time,is_buyer_maker. Spot adds one more field. */
-export function* parseAggTrades(csv: Buffer, contractUsd: number | null = null): Generator<SequentialTrade> {
+export function* parseAggTrades(csv: Buffer, contractSize: number | null = null): Generator<SequentialTrade> {
 	let at = isDigit(csv[0]) ? 0 : csv.indexOf(NEWLINE) + 1;
 	const field = () => {
 		let value = 0;
@@ -41,6 +41,6 @@ export function* parseAggTrades(csv: Buffer, contractUsd: number | null = null):
 		const side = csv[at] === LETTER_T || csv[at] === CAPITAL_T ? -1 : 1;
 		const end = csv.indexOf(NEWLINE, at);
 		at = end < 0 ? csv.length : end + 1;
-		yield { id, ts, price, qty: toCoins(size, price, contractUsd), side };
+		yield { id, ts, price, qty: toCoins(size, price, contractSize), side };
 	}
 }

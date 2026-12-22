@@ -71,3 +71,11 @@ it('gives up at once on an error code', async () => {
 	await expect(settle(request)).rejects.toThrow('OKX REST 51000: Parameter instId error');
 	expect(fetch).toHaveBeenCalledOnce();
 });
+
+it('tries again when the systems are busy or the rate is exceeded, though the status is 200', async () => {
+	const fetch = serve(1250);
+	const busy = (code: string) => async () => Response.json({ code, msg: 'Systems are busy', data: [] });
+	fetch.mockImplementationOnce(busy('50013')).mockImplementationOnce(busy('50011'));
+	expect(ids(await settle(new OkxRest().tradesFrom('BTC-USDT-SWAP', 0.01, 1201)))).toEqual(range(1201, 1250));
+	expect(fetch).toHaveBeenCalledTimes(10);
+});

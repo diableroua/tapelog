@@ -4,6 +4,7 @@ import { pipeline } from 'node:stream';
 import { createGunzip } from 'node:zlib';
 import { SECOND, isoDay, type Trade } from '@tapelog/core';
 import { downloadFile } from '../archive/downloadFile.ts';
+import { deleteOldDays, readArchive } from '../archive/readArchive.ts';
 import { sideOf } from './trades.ts';
 
 const BASE = 'https://public.bybit.com/trading';
@@ -53,7 +54,7 @@ function gunzipped(path: string): AsyncIterable<string> {
 
 /**
  * The trades of a closed UTC day, downloaded once into dir and read as a stream. Undefined when Bybit has not
- * published the day: it does around 01:10 UTC the next day.
+ * published the day: it does around 01:10 UTC the next day. Days older than the history kept are deleted.
  */
 export async function readArchiveDay(
 	dir: string,
@@ -63,6 +64,10 @@ export async function readArchiveDay(
 	const name = `${symbol}${isoDay(dayTs)}.csv.gz`;
 	const path = join(dir, name);
 	const url = `${BASE}/${encodeURIComponent(symbol)}/${encodeURIComponent(name)}`;
-	const isPublished = await downloadFile(url, path, { name: 'Bybit archive' });
-	return isPublished ? parseArchive(gunzipped(path)) : undefined;
+	await deleteOldDays(dir, Date.now());
+	return readArchive(
+		path,
+		() => downloadFile(url, path, { name: 'Bybit archive' }),
+		() => parseArchive(gunzipped(path)),
+	);
 }

@@ -18,7 +18,7 @@ Command-line tests of hypotheses on archives. Method: "Testing on history" in `d
 
 ## Not visible from the code
 
-- The scripts read only USD-M tickers.
+- The scripts read only Binance USD-M tickers.
 - The default period and split date are the ones used in `docs/hypotheses.md`. Other dates give results that cannot be compared with them.
 - A run downloads about three months of archives if they are not there yet: gigabytes for BTCUSDT.
 

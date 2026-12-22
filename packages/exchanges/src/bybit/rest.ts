@@ -9,6 +9,11 @@ const URL = 'https://api.bybit.com/v5/market';
 const INTERVAL_MS = 100;
 
 type Answer<T> = { retCode: number; retMsg: string; result: T };
+
+/** Codes that a later attempt may not get, per the API docs: server timeout and server error. */
+const BUSY = new Set([10000, 10016]);
+/** Too many visits, and system level frequency protection. */
+const RATE_LIMIT = new Set([10006, 10429]);
 type Page<T> = { list: T[]; nextPageCursor?: string };
 
 /** Public market data of linear contracts. */
@@ -42,9 +47,11 @@ export class BybitRest {
 		return (await this.#get<Page<RawTicker>>('tickers?category=linear')).list;
 	}
 
-	/** Throws at once on an error code: asking again would not change the answer. */
+	/** Throws at once on an error code other than a busy one: asking again would not change the answer. */
 	async #get<T>(path: string, attempts?: number): Promise<T> {
-		const options = { name: 'Bybit REST', limiter: this.#limiter, attempts };
+		const busyOf = ({ retCode }: Answer<T>) =>
+			RATE_LIMIT.has(retCode) ? 'rate' : BUSY.has(retCode) ? 'busy' : undefined;
+		const options = { name: 'Bybit REST', limiter: this.#limiter, attempts, busyOf };
 		const { retCode, retMsg, result } = await fetchJson<Answer<T>>(`${URL}/${path}`, undefined, options);
 		if (retCode !== 0) throw new Error(`Bybit REST ${retCode} ${retMsg}`);
 		return result;

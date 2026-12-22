@@ -4,7 +4,7 @@ Shows service data and calculates nothing about the market itself. Preact, CSS m
 
 ## Where to look
 
-- Screen layout and what features share: `app/Terminal/Terminal.tsx`; the columns (header, levels, tape): `app/Board/Board.tsx`
+- Screen layout and what features share: `app/Terminal/Terminal.tsx`; the columns (header, levels, tape): `app/Board/Board.tsx`; a column's header (ticker, offset, minimum size, status): `app/ColumnHead/ColumnHead.tsx`
 - Market type, coin, ticker per exchange, tickers cache: `features/markets/`
 - Filters, the saved view (coin, hidden and chosen columns), steps: `features/filters/`, rules in `features/filters/helpers.ts`
 - Levels of all columns on the reference scale, summary, details: `features/levels/`, start with `LevelsGrid`

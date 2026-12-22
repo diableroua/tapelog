@@ -1,3 +1,4 @@
+import { DAY } from '@tapelog/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { BinanceExchange } from './BinanceExchange.ts';
 
@@ -72,4 +73,26 @@ it('after a restart marks the first trade when trades were missed since the last
 		[14, true],
 	]);
 	close();
+});
+
+it('takes the history of a spot ticker from its first trade, numbered from 0, when days before have no archive', async () => {
+	const now = Date.now();
+	const fromTs = now - 703 * DAY;
+	const firstTs = now - 695 * DAY;
+	// Checked live on 2026-12-22: the first aggregate trade of a new spot ticker has id 0, of futures 1.
+	const rows = [0, 1, 2].map((a) => ({ a, p: '7.56', q: '1', T: firstTs + a, m: false }));
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(async (url: string) =>
+			url.includes('/aggTrades?') ? Response.json(rows) : new Response(null, { status: 404 }),
+		),
+	);
+	const hole = { after: undefined, fromTs, before: { id: 3, ts: firstTs + 3 } };
+	const trades = (await Array.fromAsync(new BinanceExchange('spot', 'unused').loadHole(BTC, hole))).flat();
+	expect(trades.map((trade) => trade.id)).toEqual([0, 1, 2]);
+	// Days older than about 2 years are not asked of REST.
+	const startTime = new URL(
+		vi.mocked(fetch).mock.calls.find(([url]) => String(url).includes('/aggTrades?'))![0] as string,
+	).searchParams.get('startTime');
+	expect(Number(startTime)).toBeGreaterThanOrEqual(now - 700 * DAY);
 });

@@ -5,11 +5,14 @@ import {
 	columnNote,
 	coverageOf,
 	inRange,
+	levelMarketsOf,
+	levelTitle,
 	levelRange,
 	offsetText,
 	refreshMs,
 	reuseRows,
 	sameNumbers,
+	toParams,
 } from './helpers';
 import type { GridRow } from './types';
 
@@ -124,4 +127,35 @@ it('says in one line why the levels of a column are missing or partial', () => {
 		'Short gaps in this period, 5 min or less in total',
 	);
 	expect(columnNote(column(5, 0, [100]), true, true)).toBe(null);
+});
+
+it('asks for the bounds of the period and the horizon in milliseconds', () => {
+	const now = 10_000_000_000;
+	const query = { step: 10, xBps: 20, horizonMin: 15 };
+	expect(toParams({ ...query, period: { name: '1h' } }, now)).toEqual({
+		from: now - 3_600_000,
+		to: now + 1,
+		step: 10,
+		x: 20,
+		horizon: 900_000,
+	});
+	const custom = toParams({ ...query, period: { name: 'custom', from: 1000, to: 2000 } }, now);
+	expect(custom).toMatchObject({ from: 1000, to: 2000, horizon: 900_000 });
+	expect(toParams({ ...query, period: { name: '7d' }, horizonMin: 60 }, now)).toMatchObject({
+		from: now - 7 * 86_400_000,
+		horizon: 3_600_000,
+	});
+});
+
+it('titles a level by its price bounds', () => {
+	expect(levelTitle(9512, 10)).toBe('95120–95130');
+	expect(levelTitle(7, 0.5)).toBe('3.5–4.0');
+	expect(levelTitle(5, 0.00002)).toBe('0.00010–0.00012');
+});
+
+it('gives levels only to columns that offer the known step', () => {
+	const markets = [{ id: 1, steps: [10, 20] }, undefined, { id: 3, steps: [5] }];
+	expect(levelMarketsOf(markets, 10)).toEqual([1, null, null]);
+	expect(levelMarketsOf(markets, undefined)).toEqual([null, null, null]);
+	expect(levelMarketsOf([{ id: 1, steps: [] }], 0)).toEqual([null]);
 });
