@@ -792,17 +792,26 @@ it('logs a repeated error of loading as one line after the first full log', asyn
 	const feed = start(storage, async function* (instrument, hole) {
 		if (!hole.after) return yield* exchange.loadHole(instrument, hole);
 		asked++;
+		if (asked >= 5) {
+			const code = asked === 7 ? 'ECONNRESET' : 'ENOTFOUND';
+			throw new TypeError('fetch failed', { cause: Object.assign(new Error(`getaddrinfo ${code}`), { code }) });
+		}
 		throw new Error(asked === 3 ? 'socket hang up' : 'keeps no trade history');
 	});
 	const log = vi.mocked(console.error);
 	push(feed, a, b);
 	push(feed, c, end);
-	while (asked < 4) {
+	while (asked < 8) {
 		passHours(0.5);
 		await idle(feed);
 	}
 	const logged = log.mock.calls.filter((args) => String(args.slice(1).join(' ')).includes('Cannot load history'));
-	expect(logged).toHaveLength(4);
-	expect(logged.map((args) => args.at(-1) instanceof Error)).toEqual([true, false, true, false]);
+	expect(logged).toHaveLength(8);
+	const isFull = [true, false, true, false, true, false, true, false];
+	expect(logged.map((args) => args.at(-1) instanceof Error)).toEqual(isFull);
 	expect(logged[1]).toEqual([market.symbol, 'Cannot load history: keeps no trade history']);
+	// The same error with another cause is new: logged in full.
+	expect(logged[5]).toEqual([market.symbol, 'Cannot load history: fetch failed (ENOTFOUND)']);
+	expect((logged[6]!.at(-1) as Error).cause).toMatchObject({ code: 'ECONNRESET' });
+	expect(logged[7]).toEqual([market.symbol, 'Cannot load history: fetch failed (ENOTFOUND)']);
 });

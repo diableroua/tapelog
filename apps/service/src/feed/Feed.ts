@@ -42,6 +42,16 @@ export function statusGaps(segments: Segment[], offline: Interval[]) {
 	return gapsOf(segments, 0, now, offline, now);
 }
 
+/** The code or message of an error's cause, when it says more than the error itself. */
+function reasonOf(error: unknown): string | undefined {
+	const cause: unknown = error instanceof Error ? error.cause : undefined;
+	if (typeof cause !== 'object' || cause === null) return cause === undefined ? undefined : String(cause);
+	const { code, message } = cause as { code?: unknown; message?: unknown };
+	const reason = code ?? message;
+	if (reason === undefined || (error instanceof Error && reason === error.message)) return undefined;
+	return String(reason);
+}
+
 /** A short or late hole that failed with an error of the exchange shows as a gap. A failure to store never does. */
 const isQuiet = ({ hole, isSaving }: HoleFailure) => (hole.isShort || hole.isLate) && !isSaving;
 /** A failure counts against its hole only when nothing of it was stored and storing did not fail. */
@@ -501,15 +511,20 @@ export class Feed {
 		this.#prunedTs = now;
 	}
 
-	/** Logs an error in full the first time, and as one line when the same one repeats. */
+	/**
+	 * Logs an error in full the first time, and as one line when the same one repeats. Its cause is part of it:
+	 * `fetch failed` hides whether the name was not found or the connection was reset.
+	 */
 	#report(what: string, error: unknown): string {
 		const message = `${what}: ${error instanceof Error ? error.message : String(error)}`;
-		if (this.#logged.has(message)) {
-			console.error(this.market.symbol, message);
+		const reason = reasonOf(error);
+		const line = reason === undefined ? message : `${message} (${reason})`;
+		if (this.#logged.has(line)) {
+			console.error(this.market.symbol, line);
 			return message;
 		}
 		if (this.#logged.size >= LOGGED_KEEP) this.#logged.clear();
-		this.#logged.add(message);
+		this.#logged.add(line);
 		console.error(this.market.symbol, what, error);
 		return message;
 	}
