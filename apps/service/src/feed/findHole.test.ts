@@ -21,12 +21,15 @@ it('passes over failed holes, even between trades of one millisecond', () => {
 	expect(findHole(segments, { ...options, skipped: new Set([3, 4]) })).toBeUndefined();
 });
 
-it('treats long holes before ranked series as permanent', () => {
+it('tries long holes before ranked series until 24 h after them are stored', () => {
 	const later = segment(4, 800_000, 900_000);
 	const last = segment(5, 1_300_000, 1_400_000);
-	const segments = [second, later, last];
-	expect(findHole(segments, { ...options, rankedTs: 810_000 })).toMatchObject({ left: later, right: last });
-	expect(findHole(segments, { ...options, rankedTs: 1_310_000 })).toBeUndefined();
+	const fromLater = { startTs: 800_000, rankedTs: 810_000 };
+	expect(findHole([later, last], fromLater)).toMatchObject({ right: last, isShort: false, isLate: false });
+	const ranked = { ...fromLater, rankedTs: 1_310_000 };
+	expect(findHole([later, last], ranked)).toMatchObject({ right: last, isShort: false, isLate: true });
+	expect(findHole([later, last], { ...ranked, isPendingOnly: true })).toBeUndefined();
+	expect(findHole([later, segment(5, 1_300_000, 1_300_000 + DAY)], ranked)).toBeUndefined();
 	// The last series before a hole becomes known 50 ms later, which can be after a very short hole.
 	const near = segment(6, 200_030, 250_000);
 	expect(findHole([first, near], { ...options, rankedTs: 200_050 })).toMatchObject({ left: first, right: near });
@@ -51,7 +54,10 @@ it('tries a short hole until 24 h after it are stored, but ranking need not wait
 	const almost = segment(6, 1_200_000, 700_000 + DAY - 1);
 	expect(findHole([second, short, long, almost], rankedLater)).toMatchObject({ right: short });
 	const day = segment(6, 1_200_000, 700_000 + DAY);
-	expect(findHole([second, short, long, day], rankedLater)).toBeUndefined();
+	// The long hole before is late too: it is tried until 24 h after it are stored.
+	expect(findHole([second, short, long, day], rankedLater)).toMatchObject({ right: long, isLate: true });
+	const longDay = segment(5, 1_100_001, 1_100_001 + DAY);
+	expect(findHole([second, short, longDay], rankedLater)).toBeUndefined();
 	// A missing start of the history is never short.
 	expect(findHole([segment(7, 160_001, 200_000)], options)).toMatchObject({ isShort: false });
 });

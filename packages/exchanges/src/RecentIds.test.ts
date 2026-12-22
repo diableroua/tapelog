@@ -202,6 +202,25 @@ describe('snapshot', () => {
 		expect(missed).toEqual([['a', 'b']]);
 	});
 
+	it('does not report a run again when a later list shows more of its hole', () => {
+		const { missed, recent } = setup();
+		for (const t of trades(['a', 1], ['b', 5], ['c', 9], ['d', 13])) recent.push(t);
+		recent.snapshot(trades(['m2', 3], ['b', 5], ['x', 7], ['c', 9], ['d', 13]));
+		// The hole from a to b brought m1 too, which the stream never knew of.
+		recent.snapshot(trades(['a', 1], ['m1', 2], ['m2', 3], ['b', 5], ['x', 7], ['c', 9], ['d', 13], ['e', 14]));
+		expect(missed).toEqual([
+			['a', 'b'],
+			['b', 'c'],
+		]);
+	});
+
+	it('does not report the hole of a late trade again when a later list shows more of it', () => {
+		const { missed, recent } = setup();
+		for (const t of trades(['a', 1], ['b', 5], ['late', 3], ['c', 9])) recent.push(t);
+		recent.snapshot(trades(['a', 1], ['m', 2], ['late', 3], ['b', 5], ['c', 9]));
+		expect(missed).toEqual([['a', 'b']]);
+	});
+
 	it('reports missed trades once, and drops them when they come later', () => {
 		const { passed, missed, recent } = setup();
 		for (const t of trades(['a', 1], ['b', 3], ['c', 5])) recent.push(t);

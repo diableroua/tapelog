@@ -190,8 +190,43 @@ it('fills a trade that the stream never brought late, after the series behind it
 	recording.feed.close();
 });
 
-it('starts ranking over after a cut that is not a short hole together with an earlier one', async () => {
-	const { storage, start, connect } = setup(bybitLike);
+it('loads a run once when a later list shows more of its hole', async () => {
+	let list: Trade[] | undefined;
+	const { state, storage, start, connect } = setup({ ...bybitLike, snapshot: (n) => list ?? bybitLike.latest(n) });
+	const [a, b] = [8 * DAY + 5 * SECOND, 8 * DAY + 45 * SECOND].map(at) as [number, number];
+	const isAlone = (i: number) => all[i - 1]!.ts < all[i]!.ts && all[i]!.ts < all[i + 1]!.ts;
+	// Missed: m1 and m2 before b2, and x before c2, all in milliseconds of their own.
+	const from = at(8.05 * DAY);
+	const m1 = all.findIndex((_, i) => i > from && isAlone(i) && isAlone(i + 1));
+	const x = all.findIndex((_, i) => i > m1 + 3 && isAlone(i));
+	const [e1, e2, end] = [x + 5, x + 8, x + 11];
+	const recording = start();
+	connect(recording, a, b);
+	await ready(storage, recording.feed);
+	connect(recording, b, m1);
+	for (let i = m1 + 2; i < e1; i++) if (i !== x) recording.recent.push(all[i]!);
+	// The next connection starts with a list that has m2 and x, but not m1.
+	list = all.slice(m1 + 1, e1);
+	connect(recording, e1, e2);
+	expect(storage.segments.list(0)).toHaveLength(3);
+	await ready(storage, recording.feed);
+	// The next one starts with a list that has m1 too, which the hole brought.
+	const asked = state.holes.length;
+	list = all.slice(m1 - 1, e2);
+	connect(recording, e2, end);
+	list = undefined;
+	expect(storage.segments.list(0)).toHaveLength(1);
+	await ready(storage, recording.feed);
+	expect(state.holes).toHaveLength(asked);
+
+	const endTs = all[end - 1]!.ts;
+	const onePass = storeAll(all.slice(0, end));
+	expect(dumpStored(storage, endTs)).toEqual(dumpStored(onePass, endTs));
+	recording.feed.close();
+});
+
+it('fills a cut late that is not a short hole together with an earlier one', async () => {
+	const { state, storage, starts, start, connect } = setup(bybitLike);
 	const a = at(8 * DAY + 5 * SECOND);
 	// A pause of just under 5 min after b - 1, so that any cut after it makes the holes too long together.
 	const ends = Array.from({ length: 40 }, (_, i) => at(8 * DAY + 45 * SECOND) + i);
@@ -219,19 +254,40 @@ it('starts ranking over after a cut that is not a short hole together with an ea
 	}, 20_000);
 	// The connection loses a trade, and the next one starts with a list that has it.
 	for (let i = missed + 1; i < missed + 5; i++) recent.push(all[i]!);
-	connect(recording, missed + 5, missed + 300);
+	const end = missed + 300;
+	connect(recording, missed + 5, missed + 15);
 	expect(storage.segments.list(0).slice(-2)).toMatchObject([
 		{ lastId: all[missed - 1]!.id },
 		{ firstId: all[missed + 1]!.id },
 	]);
-	for (let i = 0; i < 20; i++) {
-		feed.flush();
-		await setImmediate();
+	// It is late at once, as series after it are ranked, and still loaded. Ranking after it starts over.
+	await vi.waitFor(async () => {
+		nowMs += 31_000;
+		for (let i = 0; i < 20; i++) {
+			feed.flush();
+			await setImmediate();
+		}
+		expect(storage.segments.list(0)).toHaveLength(2);
+		expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+	}, 20_000);
+	const asked = state.holes.filter(({ hole }) => hole.after?.id === all[missed - 1]!.id);
+	expect(asked).toMatchObject([{ hole: { before: { id: all[missed + 1]!.id } } }]);
+	for (let i = missed + 15; i < end; i++) {
+		recent.push(all[i]!);
+		if (i % 50 === 0) feed.flush();
 	}
-	// Series after the cut wait for a new warm-up instead of being ranked across the long hole.
-	const after = storage.series.since(0, all[missed + 5]!.ts);
-	expect(after.length).toBeGreaterThan(0);
-	expect(ranked(all[missed + 5]!.ts)).toEqual([]);
+	feed.flush();
+	await vi.waitFor(() => expect(storage.ranks.firstUnrankedTs(0)).toBeNull());
+
+	// As a feed that was restarted before c and at the cut.
+	const endTs = all[end - 1]!.ts;
+	const restarted = storeAll([...all.slice(0, b), ...all.slice(c, end)]);
+	const stored = (source: Storage) => source.bars.range(0, all[c]!.ts, endTs + 1);
+	expect(stored(storage)).toEqual(stored(restarted));
+	const joins = [starts[0]!, all[c]!, all[missed]!, all[missed + 5]!];
+	const [actual, reference] = [storage, restarted].map((source) => settledSeries(source, joins, endTs));
+	expect(reference!.length).toBeGreaterThan(100);
+	expect(actual).toEqual(reference);
 	feed.close();
 });
 

@@ -26,6 +26,8 @@ const GIVE_UP_MS = HOUR;
 const GIVE_UP_FAILURES = 5;
 /** Failed attempts after which ranking goes on across a short hole: at 0, 30 and 90 s, so about 1.5 min. */
 const SHORT_HOLE_FAILURES = 3;
+/** How long a cut is remembered by trade time: connectors report trades missed in the last 2 min. */
+const CUT_KEEP_MS = 2 * MINUTE;
 
 type Options = { storage: Storage; market: Market; exchange: Exchange };
 /** Counted failures of one hole, and when the first of them was. */
@@ -75,6 +77,8 @@ export class Feed {
 	#rankError: string | null = null;
 	/** Missing trades that could not be marked stay inside stored data: shown until a restart. */
 	#cutError: string | null = null;
+	/** Times of the trades after recent cuts, by id: a hole loads everything before such a trade, so it is cut once. */
+	#cutBefore = new Map<Trade['id'], number>();
 
 	constructor({ storage, market, exchange }: Options) {
 		this.market = market;
@@ -110,11 +114,17 @@ export class Feed {
 	/**
 	 * Trades between two passed ones turned out to be missing: the live segment is cut between them, so that they are
 	 * loaded as a hole. When the two are not both inside it, as after a failed save, nothing is cut: if a hole lies
-	 * between them it is loaded anyway, otherwise the missing trades stay unmarked, which is logged.
+	 * between them it is loaded anyway, otherwise the missing trades stay unmarked, which is logged. So a late trade
+	 * whose neighbours lie outside the live segment stays only logged.
 	 * A cut that is not a short hole restarts the live series as a reconnection does, so that the ranker that went
 	 * across it is dropped and ranking after the hole starts over.
 	 */
 	cut(after: TradePoint, before: TradePoint) {
+		for (const [id, ts] of this.#cutBefore) if (ts < before.ts - CUT_KEEP_MS) this.#cutBefore.delete(id);
+		if (this.#cutBefore.has(before.id)) {
+			console.error(this.market.symbol, `Trades before ${before.id} were cut already: not cut again`);
+			return;
+		}
 		const live = this.#live;
 		if (!this.#save(() => live.commit())) return;
 		let segments: Segment[];
@@ -133,6 +143,7 @@ export class Feed {
 			this.#cutError = this.#report(`Cannot mark missing trades before ${before.id}`, error);
 			return;
 		}
+		this.#cutBefore.set(before.id, before.ts);
 		this.#attempts.delete(before.id);
 		if (!live.ranker || isShortHole(segments, segments.length - 1)) return this.#newHole();
 		const stored = this.#save(() => {
@@ -184,7 +195,7 @@ export class Feed {
 			price: this.#last?.price ?? null,
 			loadingTs:
 				this.#loader.loadingTs ?? (this.#isRanking || this.#isSettling ? (this.#last?.ts ?? null) : null),
-			error: this.#saveError ?? this.#cutError ?? this.#loadError ?? this.#rankError,
+			error: this.#saveError ?? this.#loadError ?? this.#rankError ?? this.#cutError,
 			loaded: this.#storage.segments.list(this.market.id).map(({ fromTs, toTs }) => ({ fromTs, toTs })),
 		};
 	}

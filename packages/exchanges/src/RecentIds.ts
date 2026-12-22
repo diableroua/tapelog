@@ -25,8 +25,11 @@ export class RecentIds {
 	#times = new Map<Trade['id'], number>();
 	/** Times of the trades reported missing no older than KEEP_MS, by id: they are loaded, never passed. */
 	#reported = new Map<Trade['id'], number>();
-	/** The trade after the last reported run, so that a run is reported once. */
-	#reportedBefore: Trade['id'] | undefined;
+	/**
+	 * Times of the trades after reported runs no older than KEEP_MS, by id. The hole before such a trade brings every
+	 * trade between it and the one before, so a run before it is reported once, even when a later list shows more.
+	 */
+	#reportedBefore = new Map<Trade['id'], number>();
 	/** Time of the first trade after a possible loss: unknown older trades belong to the hole it starts. */
 	#sinceTs = -Infinity;
 	/** Nothing was missed since the last trade on this connection. */
@@ -61,7 +64,8 @@ export class RecentIds {
 		if (this.#last && trade.ts < this.#last.ts) {
 			// A new connection may resend trades from before the hole that its first trade starts.
 			if (!this.#isConnected) return;
-			const around = trade.ts > this.#sinceTs ? this.#around(trade.ts) : undefined;
+			const isRecent = trade.ts > this.#sinceTs && trade.ts >= this.#last.ts - KEEP_MS;
+			const around = isRecent ? this.#around(trade.ts) : undefined;
 			if (!around) return this.#lose(trade, 'came after a later trade');
 			this.#reportRun(around[0], around[1], [trade]);
 			return;
@@ -122,8 +126,8 @@ export class RecentIds {
 
 	#reportRun(after: TradePoint, before: TradePoint, run: Trade[]) {
 		for (const { id, ts } of run) this.#reported.set(id, ts);
-		if (before.id === this.#reportedBefore) return;
-		this.#reportedBefore = before.id;
+		if (this.#reportedBefore.has(before.id)) return;
+		this.#reportedBefore.set(before.id, before.ts);
 		const what = `${run.length} trades from ${isoTime(run[0]!.ts)} were never received in time`;
 		console.error(`${what}: reported as missing between ${after.id} and ${before.id}`);
 		this.#onMissed({ id: after.id, ts: after.ts }, { id: before.id, ts: before.ts });
@@ -175,6 +179,8 @@ export class RecentIds {
 			if (older !== undefined) this.#times.delete(older);
 			older = oldId;
 		}
-		for (const [oldId, oldTs] of this.#reported) if (oldTs < fromTs) this.#reported.delete(oldId);
+		for (const reported of [this.#reported, this.#reportedBefore]) {
+			for (const [oldId, oldTs] of reported) if (oldTs < fromTs) reported.delete(oldId);
+		}
 	}
 }
