@@ -7,9 +7,9 @@ type Props = {
 	step: number;
 	summary: SummaryRow | undefined;
 	maxUsd: number;
-	/** Exchange of each market that can confirm: aligned and without gaps in the period. */
+	/** Exchange of each market that can confirm: aligned and without gaps of over 5 min in total in the period. */
 	names: Map<number, string>;
-	/** Some aligned market has gaps: the volume is a partial sum. */
+	/** Some aligned market is incomplete: the volume is a partial sum. */
 	isPartial: boolean;
 };
 
@@ -18,7 +18,7 @@ export function SummaryCell({ price, step, summary, maxUsd, names, isPartial }: 
 	const confirmed = summary?.confirmedBy.flatMap((market) => names.get(market) ?? []) ?? [];
 	const hint = confirmed.length
 		? `Confirmed by ${confirmed.join(', ')}`
-		: 'No exchange without gaps has a large volume here';
+		: 'No complete exchange has a large volume here';
 	return (
 		<>
 			<b>{exactPrice(price, step)}</b>

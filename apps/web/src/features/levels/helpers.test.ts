@@ -26,13 +26,13 @@ it('keeps levels that reach into the range', () => {
 });
 
 const cell = (level: number) => ({ level, price: level * 10 }) as LevelRow;
-const column = (market: number, shift: number | null, levels: number[], gaps: LevelColumn['gaps'] = []) => ({
-	market,
-	shift,
-	offset: shift === null ? null : shift * 10,
-	rows: levels.map(cell),
-	gaps,
-});
+const column = (
+	market: number,
+	shift: number | null,
+	levels: number[],
+	gaps: LevelColumn['gaps'] = [],
+	isIncomplete = gaps.length > 0,
+) => ({ market, shift, offset: shift === null ? null : shift * 10, rows: levels.map(cell), gaps, isIncomplete });
 const gap = [{ fromTs: 1000, toTs: 6000 }];
 
 it('puts every column on the reference scale and joins their levels', () => {
@@ -61,8 +61,13 @@ it('shows the offset of a column or why it has none', () => {
 	expect(offsetText(undefined, false, 0.1)).toBe('');
 });
 
-it('counts only aligned columns without gaps as those that can confirm', () => {
-	const columns = [column(5, 0, [100]), column(7, 1, [100], gap), column(9, null, [100]), column(11, 0, [100])];
+it('counts only aligned columns without long gaps as those that can confirm', () => {
+	const columns = [
+		column(5, 0, [100]),
+		column(7, 1, [100], gap),
+		column(9, null, [100]),
+		column(11, 0, [100], gap, false),
+	];
 	const shown = [5, null, 7, 9, 11];
 	const exchanges = ['Binance', 'Spot', 'Bybit', 'OKX', 'Hyperliquid'];
 	expect(coverageOf(columns, shown, exchanges)).toEqual({
@@ -115,5 +120,8 @@ it('says in one line why the levels of a column are missing or partial', () => {
 	expect(columnNote(column(5, 0, []), true, true)).toBe('No trades in this period');
 	expect(columnNote(column(5, null, [100]), true, true)).toBe('Not aligned: own prices, not in the summary');
 	expect(columnNote(column(5, 0, [100], gap), true, undefined)).toBe('Gaps in this period: volume is partial');
+	expect(columnNote(column(5, 0, [100], gap, false), true, true)).toBe(
+		'Short gaps in this period, 5 min or less in total',
+	);
 	expect(columnNote(column(5, 0, [100]), true, true)).toBe(null);
 });

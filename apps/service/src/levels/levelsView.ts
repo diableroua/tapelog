@@ -1,5 +1,5 @@
 import type { Interval, LevelColumn, LevelRow, LevelsView, Market, SummaryRow } from '@tapelog/contracts';
-import { DEFAULTS, alignShift, confirmThreshold, type Alignment } from '@tapelog/core';
+import { DEFAULTS, alignShift, areShortHoles, confirmThreshold, type Alignment } from '@tapelog/core';
 import type { Segment, Storage } from '../storage/index.ts';
 import type { BarCache } from './BarCache.ts';
 import { levelRows } from './levelRows.ts';
@@ -19,11 +19,13 @@ export function levelColumn(
 	reference: number | undefined,
 	query: LevelQuery,
 ): LevelColumn {
+	const gaps = gapsOf(storage.segments.list(market.id), query.fromTs, query.toTs);
 	return {
 		market: market.id,
 		...(reference === undefined ? REFERENCE : align(storage, reference, market.id, query)),
 		rows: levelRows(storage, cache, market, query),
-		gaps: gapsOf(storage.segments.list(market.id), query.fromTs, query.toTs),
+		gaps,
+		isIncomplete: !areShortHoles(gaps),
 	};
 }
 
@@ -60,14 +62,15 @@ function align(storage: Reader, reference: number, market: number, { fromTs, toT
 }
 
 /**
- * Volume of the aligned columns by reference level, from the highest. A column with gaps in the period adds its
- * volume, but does not confirm: its levels lack volume, so its threshold and shares are not comparable.
+ * Volume of the aligned columns by reference level, from the highest. An incomplete column adds its volume, but
+ * does not confirm: its levels lack volume, so its threshold and shares are not comparable. Gaps of 5 min or less
+ * in total lack too little to matter.
  */
 function summarize(columns: LevelColumn[], step: number): SummaryRow[] {
 	const summary = new Map<number, SummaryRow>();
-	for (const { market, shift, rows, gaps } of columns) {
+	for (const { market, shift, rows, isIncomplete } of columns) {
 		if (shift === null) continue;
-		const threshold = gaps.length
+		const threshold = isIncomplete
 			? Infinity
 			: (confirmThreshold(rows.map(volumeOf), DEFAULTS.confirmPct) ?? Infinity);
 		for (const row of rows) {

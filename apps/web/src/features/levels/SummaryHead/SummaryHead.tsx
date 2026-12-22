@@ -1,11 +1,12 @@
 import { GridHead } from '../GridHead';
 
 const CONFIRM_HINT =
-	'Exchanges with a large volume at the level (80th percentile of their own levels) out of the aligned ones without gaps in the period';
-const INCOMPLETE_HINT = 'These exchanges have gaps in the period: the volume is a partial sum, and they do not confirm';
+	'Exchanges with a large volume at the level (80th percentile of their own levels) out of the aligned ones without gaps of over 5 min in total in the period';
+const INCOMPLETE_HINT =
+	'These exchanges have gaps of over 5 min in total in the period: the volume is a partial sum, and they do not confirm';
 
 type Props = {
-	/** Aligned exchanges with gaps in the period. */
+	/** Aligned exchanges with gaps of over 5 min in total in the period. */
 	incomplete: string[];
 	/** The last request for levels failed: the rows are from an earlier one. */
 	error: string | undefined;

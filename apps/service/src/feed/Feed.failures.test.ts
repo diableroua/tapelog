@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openStorage, type Storage } from '../storage/index.ts';
 import { market } from '../testing/market.ts';
 import { storeAll } from '../testing/storeAll.ts';
-import { makeTrades } from '../testing/trades.ts';
+import { afterShortPause, makeTrades } from '../testing/trades.ts';
 import { Feed } from './Feed.ts';
 
 /** Rare coincidences of errors, interruptions and steps of loading and ranking. */
@@ -70,8 +70,9 @@ const ranked = (storage: Storage, from: number, to: number) =>
 
 beforeEach(() => {
 	nowMs = 0;
-	const realNow = Date.now.bind(Date);
-	vi.spyOn(Date, 'now').mockImplementation(() => realNow() + nowMs);
+	// Time passes only when a test says so: results must not depend on how fast the machine is.
+	const startMs = Date.now();
+	vi.spyOn(Date, 'now').mockImplementation(() => startMs + nowMs);
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => vi.restoreAllMocks());
@@ -185,8 +186,9 @@ it('does not give up a hole without a connection', async () => {
 	expect(feed.status().error).toContain('offline');
 	expect(storage.ranks.lastRankedTs(0)).toBeNull();
 	feed.isConnected = true;
-	passHours(1);
 	await idle(feed);
+	expect(storage.ranks.lastRankedTs(0)).toBeNull(); // counting starts again with the connection
+	await keepTrying(feed);
 	expect(feed.status().error).toBeNull();
 	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
 });
@@ -309,4 +311,488 @@ it('does not give up a hole before 24 h after it are stored, but settles what it
 	expect(loaded.filter((row) => row.ret300 === null).length).toBeLessThan(5);
 	await keepTrying(feed);
 	expect(storage.ranks.lastRankedTs(0)).toBeNull();
+});
+
+/**
+ * A feed whose loader gives nothing for the holes before the given trades until `canFill` is set, or with
+ * `isPartial` gives a part of one and fails, or with `isJoinOnly` a trade of the second shared with the stored ones.
+ */
+function withShortHoles(storage: Storage, ...before: number[]) {
+	const state = {
+		asks: [] as { index: number; ms: number }[],
+		canFill: false,
+		isPartial: false,
+		isJoinOnly: false,
+		onAsk: () => {},
+	};
+	const feed = start(storage, async function* (instrument, hole) {
+		const index = before.find((i) => Number(hole.before.id) === all[i]!.id);
+		if (index === undefined) return yield* exchange.loadHole(instrument, hole);
+		state.asks.push({ index, ms: nowMs });
+		state.onAsk();
+		if (state.isPartial) {
+			const from = Number(hole.after!.id) - 999;
+			yield all.slice(from, from + 5);
+			yield all.slice(from + 5, from + 10);
+			throw new Error('cut off');
+		}
+		if (state.isJoinOnly) {
+			const ts = hole.before.ts - (hole.before.ts % 1000);
+			yield [{ ...all[index - 1]!, ts }];
+			throw new Error('has no trade after the hole');
+		}
+		if (!state.canFill) throw new Error('no trades');
+		yield* exchange.loadHole(instrument, hole);
+	});
+	const asked = (index = before[0]) => state.asks.filter((ask) => ask.index === index).map((ask) => ask.ms);
+	return { feed, state, asked };
+}
+const isRanked = (storage: Storage, fromTs: number, toTs: number) => {
+	const rows = storage.series.since(0, fromTs).filter((row) => row.knownTs < toTs);
+	expect(rows.length).toBeGreaterThan(0);
+	return rows.every((row) => row.sizeRank !== null);
+};
+/** Steps of 10 s until the hole has been asked for `count` times, checking that series wait meanwhile. */
+async function waitAttempts(storage: Storage, feed: Feed, asked: () => number[], count: number) {
+	while (asked().length < count) {
+		expect(storage.ranks.firstUnrankedTs(0)).not.toBeNull();
+		nowMs += 10_000;
+		await idle(feed);
+	}
+}
+
+it('waits for a short hole for attempts at 0, 30 and 90 s, then ranks across it and keeps trying it', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, end] = [8.2, 8.5, 8.7].map(at) as [number, number, number];
+	const c = afterShortPause(all, b);
+	const { feed, asked } = withShortHoles(storage, c);
+	push(feed, a, b);
+	push(feed, c, end);
+	await idle(feed);
+	expect(feed.status().error).toBeNull(); // a short hole is not an error
+	await waitAttempts(storage, feed, asked, 3);
+	expect(asked()).toEqual([0, 30_000, 90_000]);
+	// Right after the third: no new warm-up, the series right after the hole are ranked.
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+	expect(storage.segments.list(0)).toHaveLength(2);
+	expect(isRanked(storage, all[c]!.ts, all[c]!.ts + 3600_000)).toBe(true);
+	expectAlmostAll(storage, c, end);
+	expect(feed.status().error).toBeNull();
+	passHours(1);
+	await idle(feed);
+	expect(asked()).toHaveLength(4);
+});
+
+it('fills a short hole that failed once before ranking goes past it', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
+	const c = afterShortPause(all, b);
+	const { feed, state } = withShortHoles(storage, c);
+	push(feed, a, b);
+	push(feed, c, end);
+	await idle(feed);
+	state.canFill = true;
+	passHours(0.1);
+	await idle(feed);
+	expect(storage.segments.list(0)).toHaveLength(1);
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+	expectAlmostAll(storage, a, end);
+});
+
+it('gives up a long hole even when reconnections and new holes come between the attempts', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, c, d] = [8.2, 8.5, 8.6, 9.7].map(at) as [number, number, number, number];
+	const { feed, asked } = withShortHoles(storage, c); // this one is long
+	push(feed, a, b);
+	push(feed, c, d);
+	await idle(feed);
+	for (let i = 1; i <= 8 && storage.ranks.firstUnrankedTs(0) !== null; i++) {
+		feed.isConnected = false;
+		feed.isConnected = true;
+		const next = at(9.7 + i * 0.01);
+		push(feed, next, next + 100); // a new hole, filled at once
+		passHours(0.3);
+		await idle(feed);
+	}
+	expect(asked().length).toBeGreaterThanOrEqual(5);
+	expect(asked().at(-1)! - asked()[0]!).toBeGreaterThanOrEqual(3600_000);
+	expect(storage.segments.list(0)).toHaveLength(2);
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+	expect(feed.status().error).toBeNull();
+});
+
+it('counts an attempt once even when settling fails after loading', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, c, d] = [8.2, 8.5, 8.6, 9.7].map(at) as [number, number, number, number];
+	const { feed, asked } = withShortHoles(storage, c); // this one is long
+	vi.spyOn(storage.series, 'firstUnsettledTs').mockImplementation(() => {
+		throw new Error('database is locked');
+	});
+	push(feed, a, b);
+	push(feed, c, d);
+	await idle(feed);
+	for (let i = 0; i < 3; i++) {
+		passHours(0.6); // more than an hour in all
+		await idle(feed);
+	}
+	expect(asked()).toHaveLength(4);
+	expect(storage.ranks.firstUnrankedTs(0)).not.toBeNull(); // 4 failures, not 8
+	passHours(0.6);
+	await idle(feed);
+	expect(asked()).toHaveLength(5);
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+});
+
+for (const by of ['an interruption', 'a failed save']) {
+	it(`gives a short hole after ${by} its own attempts while an older one is waited for`, async () => {
+		const storage = openStorage(':memory:');
+		const [a, b, d, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
+		const c = afterShortPause(all, b);
+		const e = d + 3; // the trades from d to e are lost
+		expect(all[c]!.ts - all[b - 1]!.ts + all[e]!.ts - all[d - 1]!.ts).toBeLessThanOrEqual(300_000);
+		const { feed, asked } = withShortHoles(storage, c, e);
+		push(feed, a, b);
+		push(feed, c, d);
+		await waitAttempts(storage, feed, asked, 2);
+		if (by === 'an interruption') push(feed, e, end);
+		else {
+			for (let i = d; i < e; i++) feed.push(all[i]!, true);
+			vi.spyOn(storage, 'save').mockImplementationOnce(() => {
+				throw new Error('database is locked');
+			});
+			feed.flush();
+			for (let i = e; i < end; i++) feed.push(all[i]!, true);
+		}
+		await waitAttempts(storage, feed, () => asked(e), 3);
+		expect(asked().length).toBeGreaterThanOrEqual(5); // the older hole had 3 long before
+		expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+		expect(storage.segments.list(0)).toHaveLength(3);
+	});
+}
+
+it('tries again at 0, 30 and 90 s after a new short hole, even when attempts had slowed down to 30 min', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, c, d, end] = [8.2, 8.5, 8.6, 8.7, 8.8].map(at) as [number, number, number, number, number];
+	const e = d + 3;
+	const { feed, asked } = withShortHoles(storage, c, e); // the first one is long
+	push(feed, a, b);
+	push(feed, c, d);
+	for (let i = 0; i < 10; i++) {
+		passHours(0.5);
+		await idle(feed);
+	}
+	push(feed, e, end); // a new short hole from d to e
+	const start = nowMs;
+	await idle(feed);
+	await waitAttempts(storage, feed, () => asked(e), 3);
+	expect(asked(e).map((ms) => ms - start)).toEqual([0, 30_000, 90_000]);
+});
+
+it('gives up a long hole and passes a short one behind it after its own 3 attempts', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, c] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
+	const d = all.findIndex((t, i) => t.ts > all[c]!.ts + DAY - 60_000 && t.ts - all[i - 1]!.ts > 500);
+	const e = afterShortPause(all, d); // 24 h after the long hole, so it is short
+	const end = at(9.7);
+	const { feed, asked } = withShortHoles(storage, c, e);
+	push(feed, a, b);
+	push(feed, c, d);
+	for (let i = 0; i < 6; i++) {
+		passHours(0.3);
+		await idle(feed);
+	}
+	expect(asked(c)).toHaveLength(6); // enough to give it up, but 24 h after it are not stored yet
+	push(feed, e, end);
+	await waitAttempts(storage, feed, () => asked(e), 3);
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+	expect(storage.segments.list(0)).toHaveLength(3);
+});
+
+it('does not hold back a short hole for a new one that is filled at once', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, d, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
+	const c = afterShortPause(all, b);
+	const { feed, asked } = withShortHoles(storage, c);
+	push(feed, a, b);
+	push(feed, c, d);
+	await waitAttempts(storage, feed, asked, 2);
+	push(feed, d + 3, end); // a hole the exchange fills
+	await waitAttempts(storage, feed, asked, 3);
+	expect(storage.segments.list(0)).toHaveLength(2);
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+});
+
+it('does not count an attempt for a hole that a failed save makes meanwhile', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, d, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
+	const c = afterShortPause(all, b);
+	const e = d + 3;
+	expect(all[c]!.ts - all[b - 1]!.ts + all[e]!.ts - all[d - 1]!.ts).toBeLessThanOrEqual(300_000);
+	const { feed, state, asked } = withShortHoles(storage, c, e);
+	push(feed, a, b);
+	push(feed, c, d);
+	await waitAttempts(storage, feed, asked, 2);
+	let madeMs = 0;
+	state.onAsk = () => {
+		state.onAsk = () => {};
+		madeMs = nowMs;
+		for (let i = d; i < e; i++) feed.push(all[i]!, true);
+		vi.spyOn(storage, 'save').mockImplementationOnce(() => {
+			throw new Error('database is locked');
+		});
+		feed.flush();
+		for (let i = e; i < end; i++) feed.push(all[i]!, true);
+	};
+	await waitAttempts(storage, feed, asked, 3); // the hole from d to e is made during this attempt
+	expect(asked(e)[0]).toBe(madeMs); // tried as soon as the attempt ends
+	await waitAttempts(storage, feed, () => asked(e), 3);
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+});
+
+it('slows attempts down when ranking fails, without asking for holes every 30 s', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
+	const c = afterShortPause(all, b);
+	const { feed, asked } = withShortHoles(storage, c);
+	vi.spyOn(storage.series, 'firstUnsettledTs').mockImplementation(() => {
+		throw new Error('database is locked');
+	});
+	push(feed, a, b);
+	push(feed, c, end);
+	for (let i = 0; i < 240; i++) {
+		nowMs += 30_000;
+		await idle(feed);
+	}
+	expect(feed.status().error).toBe('Cannot rank history: database is locked');
+	expect(asked().length).toBeLessThanOrEqual(12); // 2 h
+});
+
+it('does not count a failure to store, nor one after some trades were stored', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
+	const c = afterShortPause(all, b);
+	const { feed, state, asked } = withShortHoles(storage, c);
+	push(feed, a, b);
+	push(feed, c, end);
+	state.isPartial = true; // stores 5 trades, then fails
+	await waitAttempts(storage, feed, asked, 3);
+	state.isPartial = false;
+	await waitAttempts(storage, feed, asked, 4);
+	const hole = storage.segments.list(0)[1]!.firstId;
+	const save = storage.save.bind(storage);
+	vi.spyOn(storage, 'save').mockImplementation((...args) => {
+		if (storage.segments.list(0)[1]?.firstId === hole && args[2] === storage.segments.list(0)[0]!.id) {
+			throw new Error('disk full');
+		}
+		return save(...args);
+	});
+	state.canFill = true;
+	await waitAttempts(storage, feed, asked, 6);
+	expect(feed.status().error).toContain('disk full');
+	vi.mocked(storage.save).mockRestore();
+	state.canFill = false;
+	// Series wait until the 8th attempt, the third failure counted: the 4th, 7th and 8th.
+	await waitAttempts(storage, feed, asked, 8);
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+});
+
+it('counts a failure when only trades of the second shared with the stored ones came: none were stored', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
+	const c = afterShortPause(all, b);
+	const { feed, state, asked } = withShortHoles(storage, c);
+	state.isJoinOnly = true;
+	push(feed, a, b);
+	push(feed, c, end);
+	await idle(feed);
+	await waitAttempts(storage, feed, asked, 3);
+	expect(asked()).toEqual([0, 30_000, 90_000]);
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+	expect(storage.segments.list(0)).toHaveLength(2); // nothing of the hole was stored
+	while (asked().length < 4) {
+		nowMs += 10_000;
+		await idle(feed);
+	}
+	expect(asked()[3]! - asked()[2]!).toBe(120_000); // 30 s doubled twice: the attempts back off
+});
+
+/** Steps of 10 s until `count` more attempts were asked for. Returns the time between them. */
+async function gapsOf(feed: Feed, asked: () => number[], count: number) {
+	const from = asked().length - 1;
+	while (asked().length <= from + count) {
+		nowMs += 10_000;
+		await idle(feed);
+	}
+	const tried = asked().slice(from);
+	return tried.slice(1).map((ms, i) => ms - tried[i]!);
+}
+
+it('slows down attempts while storing fails, and from the start after an attempt without such errors', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
+	const c = afterShortPause(all, b);
+	const { feed, state, asked } = withShortHoles(storage, c);
+	push(feed, a, b);
+	push(feed, c, end);
+	await idle(feed);
+	const [left] = storage.segments.list(0);
+	let isFull = true;
+	const save = storage.save.bind(storage);
+	vi.spyOn(storage, 'save').mockImplementation((...args) => {
+		if (isFull && args[2] === left!.id) throw new Error('disk full');
+		return save(...args);
+	});
+	state.canFill = true;
+	expect(await gapsOf(feed, asked, 4)).toEqual([30_000, 30_000, 60_000, 120_000]);
+	expect(feed.status().error).toContain('disk full');
+	isFull = state.canFill = false; // the exchange fails now
+	await gapsOf(feed, asked, 1);
+	isFull = state.canFill = true;
+	// 60 s for the two failures of the hole counted, then doubling from 30 s again: 30, 60, 120.
+	expect(await gapsOf(feed, asked, 4)).toEqual([60_000, 60_000, 60_000, 120_000]);
+});
+
+it('slows down attempts when one hole fails to be stored and another to be loaded', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, d, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
+	const c = afterShortPause(all, b);
+	const e = d + 3;
+	expect(all[c]!.ts - all[b - 1]!.ts + all[e]!.ts - all[d - 1]!.ts).toBeLessThanOrEqual(300_000);
+	const { feed, asked } = withShortHoles(storage, e); // the hole before c is given by the exchange
+	push(feed, a, b);
+	feed.flush();
+	const [left] = storage.segments.list(0);
+	const save = storage.save.bind(storage);
+	vi.spyOn(storage, 'save').mockImplementation((...args) => {
+		if (args[2] === left!.id && storage.segments.list(0).length > 1) throw new Error('disk full');
+		return save(...args);
+	});
+	push(feed, c, d);
+	push(feed, e, end);
+	await idle(feed);
+	expect(await gapsOf(feed, () => asked(e), 3)).toEqual([30_000, 60_000, 120_000]);
+	expect(storage.segments.list(0)).toHaveLength(3);
+});
+
+it('counts only attempts that the connection lasted through, and keeps the count over a reconnection', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
+	const c = afterShortPause(all, b);
+	const { feed, state, asked } = withShortHoles(storage, c);
+	const attempt = async () => {
+		passHours(0.1);
+		await idle(feed);
+	};
+	push(feed, a, b);
+	push(feed, c, end);
+	feed.isConnected = false;
+	for (let i = 0; i < 4; i++) await attempt();
+	feed.isConnected = true;
+	state.onAsk = () => {
+		feed.isConnected = false;
+		feed.isConnected = true;
+	};
+	await attempt(); // the connection broke during this one
+	state.onAsk = () => {};
+	await attempt();
+	await attempt();
+	expect(asked()).toHaveLength(7); // only the last two counted
+	expect(storage.ranks.firstUnrankedTs(0)).not.toBeNull();
+	feed.isConnected = false;
+	feed.isConnected = true;
+	await waitAttempts(storage, feed, asked, 8);
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull(); // the third counted one
+});
+
+it('gives a hole after a failed save its own attempts, without the delay of an old hole', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, d, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
+	const c = afterShortPause(all, b);
+	const e = d + 3; // the trades from d to e are lost
+	expect(all[c]!.ts - all[b - 1]!.ts + all[e]!.ts - all[d - 1]!.ts).toBeLessThanOrEqual(300_000);
+	const { feed, asked } = withShortHoles(storage, c, e);
+	push(feed, a, b);
+	push(feed, c, d);
+	await waitAttempts(storage, feed, asked, 3);
+	// The old hole is tried every 30 min now
+	for (let i = 0; i < 8; i++) {
+		passHours(1);
+		await idle(feed);
+	}
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+	for (let i = d; i < e; i++) feed.push(all[i]!, true);
+	vi.spyOn(storage, 'save').mockImplementationOnce(() => {
+		throw new Error('database is locked');
+	});
+	feed.flush();
+	for (let i = e; i < end; i++) feed.push(all[i]!, true);
+	await idle(feed);
+	expect(storage.segments.list(0)).toHaveLength(3);
+	const start = nowMs;
+	await waitAttempts(storage, feed, () => asked(e), 3);
+	expect(asked(e).map((ms) => ms - start)).toEqual([0, 30_000, 90_000]);
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+});
+
+/** Ranks of the series known from trade `from` on. */
+const ranksAfter = (storage: Storage, from: number) =>
+	storage.series
+		.since(0, all[from]!.ts)
+		.map((row) => [row.knownTs, row.side, row.sizeRank, row.efficiency, row.label].join());
+
+for (const isPartial of [false, true]) {
+	it(`ranks after a short hole ${isPartial ? 'partly ' : ''}filled late as it would after a restart`, async () => {
+		const [a, b, mid, end] = [8.2, 8.5, 8.6, 8.8].map(at) as [number, number, number, number];
+		const c = afterShortPause(all, b);
+		/** Ranks across the hole, then fills it. */
+		async function fillLate(storage: Storage) {
+			const { feed, state, asked } = withShortHoles(storage, c);
+			push(feed, a, b);
+			push(feed, c, mid);
+			await waitAttempts(storage, feed, asked, 3);
+			state.canFill = !isPartial;
+			state.isPartial = isPartial;
+			passHours(1);
+			await idle(feed);
+			state.isPartial = false;
+			expect(storage.segments.list(0)).toHaveLength(isPartial ? 2 : 1);
+			expect(countTrades(storage)).toBe(isPartial ? mid - (c - b - 10) : mid);
+			return feed;
+		}
+
+		const continued = openStorage(':memory:');
+		const feed = await fillLate(continued);
+		for (let i = mid; i < end; i++) feed.push(all[i]!, true);
+		await idle(feed);
+		const expected = ranksAfter(continued, mid);
+		continued.close();
+
+		const restarted = openStorage(':memory:');
+		(await fillLate(restarted)).close();
+		const after = withShortHoles(restarted, c).feed; // the rest of the hole still gives nothing
+		for (let i = mid; i < end; i++) after.push(all[i]!, true);
+		await idle(after);
+		expect(expected.length).toBeGreaterThan(100);
+		expect(ranksAfter(restarted, mid)).toEqual(expected);
+	});
+}
+
+it('gives up trying a short hole when 24 h after it are stored', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, mid, end] = [8.2, 8.5, 8.6, 9.6].map(at) as [number, number, number, number];
+	const c = afterShortPause(all, b);
+	const { feed, asked } = withShortHoles(storage, c);
+	push(feed, a, b);
+	push(feed, c, mid);
+	await keepTrying(feed);
+	expect(asked().length).toBeGreaterThan(3);
+	for (let i = mid; i < end; i++) feed.push(all[i]!, true);
+	passHours(1);
+	await idle(feed);
+	const tried = asked().length;
+	await keepTrying(feed);
+	expect(asked()).toHaveLength(tried);
+	expect(feed.status().error).toBeNull();
+	expect(storage.segments.list(0)).toHaveLength(2);
+	expect(isRanked(storage, all[c]!.ts, all[end - 1]!.ts)).toBe(true);
 });

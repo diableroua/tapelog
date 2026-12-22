@@ -18,3 +18,14 @@ export function makeTrades(days: number): Trade[] {
 	}
 	return result;
 }
+
+/**
+ * Index of the first trade of a burst at least 3 min after trades[index - 1], so that dropping the trades between
+ * leaves a short hole. Throws when that pause is longer than 5 min.
+ */
+export function afterShortPause(trades: Trade[], index: number): number {
+	const lastTs = trades[index - 1]!.ts;
+	const next = trades.findIndex((t, i) => t.ts > lastTs + 180_000 && t.ts - trades[i - 1]!.ts > 500);
+	if (trades[next]!.ts - lastTs > 300_000) throw new Error('The pause is longer than 5 min');
+	return next;
+}

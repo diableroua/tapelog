@@ -21,7 +21,7 @@ Shows service data and calculates nothing about the market itself. Preact, CSS m
 - One component per `.tsx` file, in a folder of its own with `index.ts` and, when needed, a CSS module with the same name.
 - Types, constants, helpers and hooks sit next to the components that share them. Helpers have tests.
 - Do not present labels or levels as signals. Show unknown values as unknown, not as zero. Labels are off until the user turns them on.
-- A column with gaps in the period makes the summary incomplete: its volume is a partial sum and the column does not confirm.
+- A column marked `isIncomplete` (gaps of over 5 min in total in the period) makes the summary incomplete: its volume is a partial sum and the column does not confirm. Shorter gaps are still shown.
 - `levelOf` is the only `core` function used here. A column's level minus its shift is the reference level; a column that is not aligned is shown at its own prices.
 
 ## Not visible from the code
