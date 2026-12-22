@@ -28,7 +28,6 @@ it('tries long holes before ranked series until 24 h after them are stored', () 
 	expect(findHole([later, last], fromLater)).toMatchObject({ right: last, isShort: false, isLate: false });
 	const ranked = { ...fromLater, rankedTs: 1_310_000 };
 	expect(findHole([later, last], ranked)).toMatchObject({ right: last, isShort: false, isLate: true });
-	expect(findHole([later, last], { ...ranked, isPendingOnly: true })).toBeUndefined();
 	expect(findHole([later, segment(5, 1_300_000, 1_300_000 + DAY)], ranked)).toBeUndefined();
 	// The last series before a hole becomes known 50 ms later, which can be after a very short hole.
 	const near = segment(6, 200_030, 250_000);
@@ -46,9 +45,7 @@ it('tries a short hole until 24 h after it are stored, but ranking need not wait
 		isShort: true,
 		isLate: true,
 	});
-	expect(findHole([second, short, long], { ...ranked, isPendingOnly: true })).toBeUndefined();
 	expect(findHole([second, short, long], { ...fromSecond, skipped: new Set([4]) })).toMatchObject({ isShort: false });
-	expect(findHole([second, short, long], { ...fromSecond, isPendingOnly: true })).toMatchObject({ isLate: false });
 	// 24 h after the short hole, 1 ms less and exactly
 	const rankedLater = { ...fromSecond, rankedTs: 1_250_000 };
 	const almost = segment(6, 1_200_000, 700_000 + DAY - 1);

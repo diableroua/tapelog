@@ -64,6 +64,8 @@ export class Feed {
 	#isSettled = false;
 	/** Each hole by the first trade after it: failures are counted only while connected through an attempt. */
 	#attempts = new Map<Segment['firstId'], Attempts>();
+	/** Holes cut by this feed, by the first trade after them: late at once, they hold ranking for 3 failures. */
+	#cutHoles = new Set<Segment['firstId']>();
 	#retryAt = 0;
 	/** Changes when a new hole appears, so that an attempt does not delay the try of a hole it did not know. */
 	#holesMade = 0;
@@ -145,6 +147,7 @@ export class Feed {
 		}
 		this.#cutBefore.set(before.id, before.ts);
 		this.#attempts.delete(before.id);
+		this.#cutHoles.add(before.id);
 		if (!live.ranker || isShortHole(segments, segments.length - 1)) return this.#newHole();
 		const stored = this.#save(() => {
 			live.commit(true);
@@ -251,7 +254,7 @@ export class Feed {
 				// After an interruption the hole is not known until something after it is saved. The next flush does that.
 				const last = this.#storage.segments.list(this.market.id).at(-1);
 				if (last?.id !== live.segmentId) return;
-				if (this.#loader.holes(startTs, { isPendingOnly: true }).some((hole) => !this.#canPass(hole))) {
+				if (this.#loader.holes(startTs).some((hole) => this.#isWaitedFor(hole) && !this.#canPass(hole))) {
 					await this.#settleHistory(); // later holes may be filled
 					return;
 				}
@@ -264,6 +267,7 @@ export class Feed {
 			this.#loadError = null; // what failed is filled or permanent now
 			this.#isReady = true;
 			this.#attempts.clear();
+			this.#cutHoles.clear();
 		} catch (error) {
 			if (this.#closing.signal.aborted) return;
 			this.#loadError = this.#report(step, error);
@@ -306,6 +310,7 @@ export class Feed {
 		const holes = this.#loader.holes(startTs);
 		const ids = new Set(holes.map((hole) => hole.right.firstId));
 		for (const id of this.#attempts.keys()) if (!ids.has(id)) this.#attempts.delete(id);
+		for (const id of this.#cutHoles) if (!ids.has(id)) this.#cutHoles.delete(id);
 		if (!failures.length) return;
 		for (const { hole, isCounted } of failures) {
 			const id = hole.right.firstId;
@@ -317,7 +322,7 @@ export class Feed {
 		const shown = failures.find((failure) => !failure.isQuiet);
 		const message = this.#report('Cannot load history', (shown ?? failures[0]!).error);
 		if (shown) this.#loadError = message;
-		const waiting = holes.filter((hole) => !hole.isLate && !this.#canPass(hole));
+		const waiting = holes.filter((hole) => this.#isWaitedFor(hole) && !this.#canPass(hole));
 		const counts = (waiting.length ? waiting : holes).map(
 			({ right }) => this.#attempts.get(right.firstId)?.failures,
 		);
@@ -326,14 +331,24 @@ export class Feed {
 	}
 
 	/**
-	 * Whether ranking may go on across a hole that series wait for: a short one after 3 counted failures, a long one
-	 * when given up. Ranking makes the holes before it permanent. One error is not enough for that, even when 24 h
-	 * after the hole are stored already, and errors without a connection say nothing about the hole.
+	 * Whether series wait for the hole: any hole that is not late yet, and one this feed cut while its first 3
+	 * attempts have not failed. A late hole that ranking passed already, or one known only after a restart, is not.
 	 */
-	#canPass({ right, isShort }: FoundHole): boolean {
+	#isWaitedFor({ right, isLate }: FoundHole): boolean {
+		if (!isLate) return true;
+		const failures = this.#attempts.get(right.firstId)?.failures ?? 0;
+		return this.#cutHoles.has(right.firstId) && failures < SHORT_HOLE_FAILURES;
+	}
+
+	/**
+	 * Whether ranking may go on across a hole that series wait for: a short or late one after 3 counted failures, a
+	 * long one when given up. Ranking makes a long hole before it permanent. One error is not enough for that, even
+	 * when 24 h after the hole are stored already, and errors without a connection say nothing about the hole.
+	 */
+	#canPass({ right, isShort, isLate }: FoundHole): boolean {
 		const attempts = this.#attempts.get(right.firstId);
 		if (!attempts || !this.isConnected) return false;
-		if (isShort) return attempts.failures >= SHORT_HOLE_FAILURES;
+		if (isShort || isLate) return attempts.failures >= SHORT_HOLE_FAILURES;
 		return (
 			attempts.failures >= GIVE_UP_FAILURES &&
 			Date.now() - attempts.sinceTs >= GIVE_UP_MS &&

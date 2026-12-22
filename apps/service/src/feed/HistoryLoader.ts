@@ -14,7 +14,8 @@ type Options = {
 	onWritten: () => void;
 };
 /**
- * `isQuiet`: a short hole failed with an error of the exchange. A failure to store is never quiet.
+ * `isQuiet`: a short or late hole failed with an error of the exchange: it shows as a gap. A failure to store is
+ * never quiet.
  * `isCounted`: nothing of the hole was stored. `isSaving`: storing failed, which is not the hole's fault.
  */
 export type HoleFailure = { hole: FoundHole; error: unknown; isQuiet: boolean; isCounted: boolean; isSaving: boolean };
@@ -58,10 +59,10 @@ export class HistoryLoader {
 	}
 
 	/** Holes still to fill since startTs, oldest first. */
-	holes(startTs: number, options: { isPendingOnly?: boolean } = {}): FoundHole[] {
+	holes(startTs: number): FoundHole[] {
 		const skipped = new Set<Segment['firstId']>();
 		const holes: FoundHole[] = [];
-		for (let hole; (hole = this.findHole(startTs, { ...options, skipped })); skipped.add(hole.right.firstId)) {
+		for (let hole; (hole = this.findHole(startTs, { skipped })); skipped.add(hole.right.firstId)) {
 			holes.push(hole);
 		}
 		return holes;
@@ -95,7 +96,13 @@ export class HistoryLoader {
 					isWaiting ||= !hole.isLate;
 					const isSaving = error instanceof SaveError;
 					const isCounted = !isSaving && !progress.hasSaved;
-					failures.push({ hole, error, isQuiet: hole.isShort && !isSaving, isCounted, isSaving });
+					failures.push({
+						hole,
+						error,
+						isQuiet: (hole.isShort || hole.isLate) && !isSaving,
+						isCounted,
+						isSaving,
+					});
 				}
 			}
 		} finally {
