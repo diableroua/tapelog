@@ -41,20 +41,22 @@ const timer = setInterval(() => {
 }, FLUSH_MS);
 
 let isStopping = false;
-/** Once only: a second signal while stopping does nothing. The database is unlocked whatever fails. */
-const stop = async () => {
+/**
+ * Once only: a second signal while stopping does nothing. The database is unlocked whatever fails.
+ * Synchronous and fast: Windows ends a closing console a few seconds after SIGHUP. Exiting ends the level workers.
+ */
+const stop = () => {
 	if (isStopping) return;
 	isStopping = true;
 	try {
 		clearInterval(timer);
 		recorder.close();
 		server.close();
-		await levels.close();
 	} finally {
 		unlock();
 		process.exit(0);
 	}
 };
-process.on('SIGINT', () => void stop());
-process.on('SIGTERM', () => void stop());
+// SIGBREAK is Ctrl+Break and SIGHUP a closed console window on Windows.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP'] as const) process.on(signal, stop);
 server.server.on('listening', () => console.log(`Tapelog: http://127.0.0.1:${PORT}`));

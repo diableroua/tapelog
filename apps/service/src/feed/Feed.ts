@@ -26,6 +26,8 @@ const GIVE_UP_MS = HOUR;
 const GIVE_UP_FAILURES = 5;
 /** Failed attempts after which ranking goes on across a short hole: at 0, 30 and 90 s, so about 1.5 min. */
 const SHORT_HOLE_FAILURES = 3;
+/** Errors logged in full, remembered up to this many: one repeated later is logged as one line. */
+const LOGGED_KEEP = 100;
 /** How long a cut is remembered by trade time: connectors report trades missed in the last 2 min. */
 const CUT_KEEP_MS = 2 * MINUTE;
 
@@ -38,6 +40,16 @@ type Options = { storage: Storage; market: Market; exchange: Exchange };
 export function statusGaps(segments: Segment[], offline: Interval[]) {
 	const now = Date.now();
 	return gapsOf(segments, 0, now, offline, now);
+}
+
+/** The code or message of an error's cause, when it says more than the error itself. */
+function reasonOf(error: unknown): string | undefined {
+	const cause: unknown = error instanceof Error ? error.cause : undefined;
+	if (typeof cause !== 'object' || cause === null) return cause === undefined ? undefined : String(cause);
+	const { code, message } = cause as { code?: unknown; message?: unknown };
+	const reason = code ?? message;
+	if (reason === undefined || (error instanceof Error && reason === error.message)) return undefined;
+	return String(reason);
 }
 
 /** A short or late hole that failed with an error of the exchange shows as a gap. A failure to store never does. */
@@ -108,6 +120,8 @@ export class Feed {
 	 * second cut would load the hole's trades again and double their volume.
 	 */
 	#cutBefore = new Map<Trade['id'], number>();
+	/** Messages of the errors logged in full, as a known one that an exchange gives at every attempt. */
+	#logged = new Set<string>();
 	/** Stored segments for the status: read again when they change other than by live trades extending the last. */
 	#segments: Segment[] = [];
 
@@ -497,8 +511,21 @@ export class Feed {
 		this.#prunedTs = now;
 	}
 
+	/**
+	 * Logs an error in full the first time, and as one line when the same one repeats. Its cause is part of it:
+	 * `fetch failed` hides whether the name was not found or the connection was reset.
+	 */
 	#report(what: string, error: unknown): string {
+		const message = `${what}: ${error instanceof Error ? error.message : String(error)}`;
+		const reason = reasonOf(error);
+		const line = reason === undefined ? message : `${message} (${reason})`;
+		if (this.#logged.has(line)) {
+			console.error(this.market.symbol, line);
+			return message;
+		}
+		if (this.#logged.size >= LOGGED_KEEP) this.#logged.clear();
+		this.#logged.add(line);
 		console.error(this.market.symbol, what, error);
-		return `${what}: ${error instanceof Error ? error.message : String(error)}`;
+		return message;
 	}
 }

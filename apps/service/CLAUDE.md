@@ -28,6 +28,7 @@ Takes trades, stores results in SQLite, answers the interface. Path of a trade: 
 - A ticker's id and base step never change: stored levels are counted in them.
 - In `feed/Feed.ts` nothing may wait between the last step of ranking and the switch to the new ranker: live series in between would stay without ranks.
 - After a failed save an `Ingest` has lost its unsaved trades: drop it, so that they become a hole. `Feed` does this in `#save`.
+- Holes are filled one at a time in time order (`HistoryLoader.fillHoles`): a hole's series are ranked against the 24 h before it, so a short hole behind a long load waits for it.
 - History is stored after the live trades that follow it, so the bar of the shared second is joined in a special way (`Join`).
 - Ranking passes a long hole only when it is given up, which needs 24 h stored after it, so it is never tried again, or after 3 failures when it is cut into ranked data. A late hole (before ranked series) is still filled until 24 h after it are stored (`feed/findHole.ts`), while the rank entries before it are kept (`RANK_KEEP_MS`): its own series are ranked against the 24 h before them, ranks after it stay, and the live ranker is rebuilt. Small series after it are not stored and old rank entries are deleted, so ranks after it are never redone. Ranking goes on across a short hole (`isShortHole`) after a few failed attempts.
 - `settle` must start from where it stopped, not from now: a quiet ticker can be silent for longer than its lookback.
