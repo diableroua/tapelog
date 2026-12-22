@@ -36,10 +36,6 @@ type Options = {
 	skipped?: Set<Segment['firstId']> | undefined;
 	/** Only holes before series that wait for ranks. */
 	isPendingOnly?: boolean;
-	/** Only holes that are not short. */
-	isLongOnly?: boolean;
-	/** Only short holes. */
-	isShortOnly?: boolean;
 };
 
 /**
@@ -48,7 +44,7 @@ type Options = {
  */
 export function findHole(
 	all: Segment[],
-	{ startTs, rankedTs, skipped = new Set(), isPendingOnly = false, isLongOnly = false, isShortOnly = false }: Options,
+	{ startTs, rankedTs, skipped = new Set(), isPendingOnly = false }: Options,
 ): FoundHole | undefined {
 	// The last series before a hole becomes known this much after its last trade, maybe already after the hole.
 	const finalTs = (rankedTs ?? -Infinity) - DEFAULTS.gapMs;
@@ -60,8 +56,8 @@ export function findHole(
 		if (!left && right.fromTs <= startTs + START_TOLERANCE_MS) continue;
 		const isShort = left !== undefined && isShortHole(all, i);
 		const isLate = right.fromTs < finalTs;
-		if (isShort ? isLongOnly || lastTs - right.fromTs >= SHORT_RETRY_MS : isLate) continue;
-		if ((isLate && isPendingOnly) || (isShortOnly && !isShort)) continue;
+		if (isShort ? lastTs - right.fromTs >= SHORT_RETRY_MS : isLate) continue;
+		if (isLate && isPendingOnly) continue;
 		return { left, right, isShort, isLate };
 	}
 	return undefined;

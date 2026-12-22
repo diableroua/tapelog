@@ -3,9 +3,9 @@ import type { Market, SeriesRow, Status } from '@tapelog/contracts';
 import { DAY, DEFAULTS, HOUR, MINUTE, SECOND, dayStart, type Trade } from '@tapelog/core';
 import type { Exchange, TradePoint } from '@tapelog/exchanges';
 import type { Segment, Storage } from '../storage/index.ts';
-import { HistoryLoader, type LoadFailure } from './HistoryLoader.ts';
+import { HistoryLoader, type HoleFailure } from './HistoryLoader.ts';
 import { Ingest } from './Ingest.ts';
-import { SHORT_RETRY_MS } from './findHole.ts';
+import { SHORT_RETRY_MS, type FoundHole } from './findHole.ts';
 import { RANK_WINDOW_MS, hasFullWindow, rankerAt } from './MarketRanker.ts';
 import { rankPending } from './rankPending.ts';
 import { SETTLE_LOOKBACK_MS, settle } from './settle.ts';
@@ -28,11 +28,13 @@ const GIVE_UP_FAILURES = 5;
 const SHORT_HOLE_FAILURES = 3;
 
 type Options = { storage: Storage; market: Market; exchange: Exchange };
+/** Counted failures of one hole, and when the first of them was. */
+type Attempts = { failures: number; sinceTs: number };
 
 /**
  * Data of one market. Live trades are saved at once, without ranks while the 24 h before them are incomplete.
  * Meanwhile the loader fills holes behind them, and then the waiting series get their ranks.
- * A hole that cannot be filled becomes permanent when 24 h after it are stored, see #canGiveUp and findHole.
+ * A hole that cannot be filled becomes permanent when 24 h after it are stored, see #canPass and findHole.
  * Ranking waits for a short hole only for a few attempts, but it is still tried again until then.
  */
 export class Feed {
@@ -54,14 +56,9 @@ export class Feed {
 	#isSettling = false;
 	/** Series of loaded history and of the joins are settled. */
 	#isSettled = false;
-	/** Failed attempts of the first hole that series wait for, counted only while connected. */
-	#failures = 0;
+	/** Each hole by the first trade after it: failures are counted only while connected through an attempt. */
+	#attempts = new Map<Segment['firstId'], Attempts>();
 	#retryAt = 0;
-	#failingSince: number | undefined;
-	/** That hole, by the first trade after it, or null when no series wait. */
-	#failingHole: Segment['firstId'] | null = null;
-	/** Failed attempts since the newest hole appeared: a short one gets its own attempts too. */
-	#newHoleFailures = 0;
 	/** What happened after series is known up to here. */
 	#settledTs: number | undefined;
 	#prunedTs = 0;
@@ -150,10 +147,7 @@ export class Feed {
 	/** Trades after a possible loss, or trades that continue the stored segment. */
 	#startLive(stored?: Segment) {
 		this.#isReady = false;
-		// A new hole is tried at once and, if short, gets its own attempts. Failures stay counted for the hole that
-		// series wait for, unless that changes.
-		this.#retryAt = 0;
-		this.#newHoleFailures = 0;
+		this.#retryAt = 0; // a new hole is tried at once
 		if (!stored) return new Ingest({ storage: this.#storage, market: this.market });
 		const fromTs = stored.fromTs - (stored.fromTs % SECOND);
 		const priceBefore = this.#storage.bars.lastClose(this.market.id, fromTs, stored.toTs);
@@ -178,34 +172,16 @@ export class Feed {
 		this.#loadError = null;
 		const wasConnected = this.isConnected;
 		const changes = this.#connectionChanges;
-		let hasFailed = false;
-		/** At most one failure per attempt, and only when the connection lasted through it. */
-		const fail = (error: unknown, isShown: boolean) => {
-			const isCounted = !hasFailed && wasConnected && this.isConnected && changes === this.#connectionChanges;
-			hasFailed = true;
-			this.#failLoading(error, isShown, isCounted);
-		};
 		try {
-			const failure = await this.#loader
-				.fillHoles(startTs)
-				.catch((error: unknown): LoadFailure => ({ error, isQuiet: false }));
+			const failures = await this.#loader.fillHoles(startTs);
 			if (this.#closing.signal.aborted) return;
-			const waitingFor = this.#loader.findHole(startTs, { isPendingOnly: true })?.right.firstId ?? null;
-			if (waitingFor !== this.#failingHole) {
-				this.#failures = 0; // the hole is filled or passed: the next one has its own attempts
-				this.#failingSince = undefined;
-				this.#failingHole = waitingFor;
-			}
-			// A short hole that is tried again is not an error: it shows as a gap.
-			if (failure) fail(failure.error, !failure.isQuiet);
+			this.#count(startTs, failures, wasConnected && this.isConnected && changes === this.#connectionChanges);
 			const live = this.#live;
 			if (!live.ranker) {
 				// After an interruption the hole is not known until something after it is saved. The next flush does that.
 				const last = this.#storage.segments.list(this.market.id).at(-1);
 				if (last?.id !== live.segmentId) return;
-				const isWaitingLong = this.#loader.findHole(startTs, { isPendingOnly: true, isLongOnly: true });
-				const isWaitingShort = this.#loader.findHole(startTs, { isPendingOnly: true, isShortOnly: true });
-				if ((isWaitingLong && !this.#canGiveUp()) || (isWaitingShort && !this.#canPassShort())) {
+				if (this.#loader.holes(startTs, { isPendingOnly: true }).some((hole) => !this.#canPass(hole))) {
 					await this.#settleHistory(); // later holes may be filled
 					return;
 				}
@@ -217,9 +193,12 @@ export class Feed {
 			if (live !== this.#live || this.#loader.findHole(startTs)) return; // a short hole is tried again later
 			this.#loadError = null; // what failed is filled or permanent now
 			this.#isReady = true;
-			this.#forgetFailures();
+			this.#attempts.clear();
 		} catch (error) {
-			fail(error, true);
+			if (this.#closing.signal.aborted) return;
+			// Not the fault of a hole: counted for none.
+			this.#loadError = this.#report('Cannot load history', error);
+			this.#retryAt = Date.now() + RETRY_MS;
 		} finally {
 			this.#isFilling = false;
 			this.#isRanking = false;
@@ -227,23 +206,43 @@ export class Feed {
 	}
 
 	/**
-	 * Ranking makes the holes before it permanent. One error is not enough for that, even when 24 h after the hole
-	 * are stored already, and errors without a connection say nothing about the hole.
+	 * Counts the failures of the holes tried, when the connection lasted through the attempt, and plans the next one.
+	 * Holes that series wait for are tried at 0, 30 and 90 s each, the others less and less often.
 	 */
-	#canGiveUp(): boolean {
-		return (
-			this.isConnected &&
-			this.#failures >= GIVE_UP_FAILURES &&
-			this.#failingSince !== undefined &&
-			Date.now() - this.#failingSince >= GIVE_UP_MS &&
-			hasFullWindow(this.#storage, this.market.id, this.#storage.segments.list(this.market.id))
+	#count(startTs: number, failures: HoleFailure[], isCounted: boolean) {
+		const holes = this.#loader.holes(startTs);
+		const ids = new Set(holes.map((hole) => hole.right.firstId));
+		for (const id of this.#attempts.keys()) if (!ids.has(id)) this.#attempts.delete(id);
+		if (!failures.length) return;
+		for (const { hole } of failures) {
+			const attempts = this.#attempts.get(hole.right.firstId) ?? { failures: 0, sinceTs: Date.now() };
+			if (isCounted) this.#attempts.set(hole.right.firstId, { ...attempts, failures: attempts.failures + 1 });
+		}
+		// A short hole that is tried again is not an error: it shows as a gap.
+		const shown = failures.find((failure) => !failure.isQuiet);
+		const message = this.#report('Cannot load history', (shown ?? failures[0]!).error);
+		if (shown) this.#loadError = message;
+		const waiting = holes.filter((hole) => !hole.isLate && !this.#canPass(hole));
+		const counts = (waiting.length ? waiting : holes).map(
+			({ right }) => this.#attempts.get(right.firstId)?.failures,
 		);
+		const doublings = Math.max(0, Math.min(...counts.map((count = 0) => count)) - 1);
+		this.#retryAt = Date.now() + Math.min(MAX_RETRY_MS, RETRY_MS * 2 ** doublings);
 	}
 
-	/** A short hole holds ranking back only for a few attempts, each new one too: it is still tried after that. */
-	#canPassShort(): boolean {
+	/**
+	 * Whether ranking may go on across a hole that series wait for: a short one after 3 counted failures, a long one
+	 * when given up. Ranking makes the holes before it permanent. One error is not enough for that, even when 24 h
+	 * after the hole are stored already, and errors without a connection say nothing about the hole.
+	 */
+	#canPass({ right, isShort }: FoundHole): boolean {
+		const attempts = this.#attempts.get(right.firstId);
+		if (!attempts || !this.isConnected) return false;
+		if (isShort) return attempts.failures >= SHORT_HOLE_FAILURES;
 		return (
-			this.isConnected && this.#failures >= SHORT_HOLE_FAILURES && this.#newHoleFailures >= SHORT_HOLE_FAILURES
+			attempts.failures >= GIVE_UP_FAILURES &&
+			Date.now() - attempts.sinceTs >= GIVE_UP_MS &&
+			hasFullWindow(this.#storage, this.market.id, this.#storage.segments.list(this.market.id))
 		);
 	}
 
@@ -301,26 +300,6 @@ export class Feed {
 		} finally {
 			this.#isSettling = false;
 		}
-	}
-
-	#forgetFailures() {
-		this.#failures = 0;
-		this.#retryAt = 0;
-		this.#failingSince = undefined;
-		this.#failingHole = null;
-		this.#newHoleFailures = 0;
-	}
-
-	/** An attempt that the connection did not last through is not counted, and is tried again soon. */
-	#failLoading(error: unknown, isShown = true, isCounted = true) {
-		if (this.#closing.signal.aborted) return;
-		const message = this.#report('Cannot load history', error);
-		if (isShown) this.#loadError = message;
-		this.#retryAt = Date.now() + Math.min(MAX_RETRY_MS, RETRY_MS * 2 ** this.#failures);
-		if (!isCounted) return;
-		this.#failingSince ??= Date.now();
-		this.#failures++;
-		this.#newHoleFailures++;
 	}
 
 	#prune(now: number) {

@@ -44,7 +44,7 @@ it('tries a short hole until 24 h after it are stored, but ranking need not wait
 		isLate: true,
 	});
 	expect(findHole([second, short, long], { ...ranked, isPendingOnly: true })).toBeUndefined();
-	expect(findHole([second, short, long], { ...fromSecond, isLongOnly: true })).toMatchObject({ left: short });
+	expect(findHole([second, short, long], { ...fromSecond, skipped: new Set([4]) })).toMatchObject({ isShort: false });
 	expect(findHole([second, short, long], { ...fromSecond, isPendingOnly: true })).toMatchObject({ isLate: false });
 	// 24 h after the short hole, 1 ms less and exactly
 	const rankedLater = { ...fromSecond, rankedTs: 1_250_000 };
@@ -53,7 +53,7 @@ it('tries a short hole until 24 h after it are stored, but ranking need not wait
 	const day = segment(6, 1_200_000, 700_000 + DAY);
 	expect(findHole([second, short, long, day], rankedLater)).toBeUndefined();
 	// A missing start of the history is never short.
-	expect(findHole([segment(7, 160_001, 200_000)], { ...options, isLongOnly: true })).toBeDefined();
+	expect(findHole([segment(7, 160_001, 200_000)], options)).toMatchObject({ isShort: false });
 });
 
 it('counts a hole as short only when the holes of the 24 h up to its end add up to 5 min at most', () => {

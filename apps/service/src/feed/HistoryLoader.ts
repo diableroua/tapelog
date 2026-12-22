@@ -13,8 +13,8 @@ type Options = {
 	/** Called at once after trades of a hole were stored, even when its loading failed later. Must not throw. */
 	onWritten: () => void;
 };
-/** `isQuiet`: only short holes failed, each with an error of the exchange. A failure to store is never quiet. */
-export type LoadFailure = { error: unknown; isQuiet: boolean };
+/** `isQuiet`: a short hole failed with an error of the exchange. A failure to store is never quiet. */
+export type HoleFailure = { hole: FoundHole; error: unknown; isQuiet: boolean };
 
 /** Stored data could not be saved: unlike a short hole the exchange cannot fill, this is an error. */
 class SaveError extends Error {
@@ -54,6 +54,16 @@ export class HistoryLoader {
 		return this.#loadingTs;
 	}
 
+	/** Holes still to fill since startTs, oldest first. */
+	holes(startTs: number, options: { isPendingOnly?: boolean } = {}): FoundHole[] {
+		const skipped = new Set<Segment['firstId']>();
+		const holes: FoundHole[] = [];
+		for (let hole; (hole = this.findHole(startTs, { ...options, skipped })); skipped.add(hole.right.firstId)) {
+			holes.push(hole);
+		}
+		return holes;
+	}
+
 	findHole(
 		startTs: number,
 		options: Omit<Parameters<typeof findHole>[1], 'startTs' | 'rankedTs'> = {},
@@ -63,12 +73,9 @@ export class HistoryLoader {
 		return findHole(this.#storage.segments.list(id), { startTs, rankedTs, ...options });
 	}
 
-	/**
-	 * A hole that cannot be filled does not stop the others. Returns the error to report, that of a long hole
-	 * first, or undefined when everything was filled.
-	 */
-	async fillHoles(startTs: number): Promise<LoadFailure | undefined> {
-		let failure: LoadFailure | undefined;
+	/** Tries every hole once. A hole that cannot be filled does not stop the others. Returns those that failed. */
+	async fillHoles(startTs: number): Promise<HoleFailure[]> {
+		const failures: HoleFailure[] = [];
 		const failed = new Set<Segment['firstId']>();
 		let isWaiting = false;
 		try {
@@ -82,14 +89,13 @@ export class HistoryLoader {
 					this.#signal.throwIfAborted();
 					failed.add(hole.right.firstId);
 					isWaiting ||= !hole.isLate;
-					const isQuiet = hole.isShort && !(error instanceof SaveError);
-					if (!failure || (failure.isQuiet && !isQuiet)) failure = { error, isQuiet };
+					failures.push({ hole, error, isQuiet: hole.isShort && !(error instanceof SaveError) });
 				}
 			}
 		} finally {
 			this.#loadingTs = null;
 		}
-		return failure;
+		return failures;
 	}
 
 	async #fill({ left, right, isShort }: FoundHole, fromTs: number, isRanking: boolean) {

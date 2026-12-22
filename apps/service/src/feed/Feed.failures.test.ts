@@ -459,6 +459,82 @@ for (const by of ['an interruption', 'a failed save']) {
 	});
 }
 
+it('tries a new short hole at 0, 30 and 90 s while an older one is tried every 30 min', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, c, d, end] = [8.2, 8.5, 8.6, 8.7, 8.8].map(at) as [number, number, number, number, number];
+	const e = d + 3;
+	const { feed, asked } = withShortHoles(storage, c, e); // the first one is long
+	push(feed, a, b);
+	push(feed, c, d);
+	for (let i = 0; i < 10; i++) {
+		passHours(0.5);
+		await idle(feed);
+	}
+	push(feed, e, end); // a new short hole from d to e
+	const start = nowMs;
+	await idle(feed);
+	await waitAttempts(storage, feed, () => asked(e), 3);
+	expect(asked(e).map((ms) => ms - start)).toEqual([0, 30_000, 90_000]);
+});
+
+it('gives up a long hole and passes a short one behind it after its own 3 attempts', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, c] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
+	const d = all.findIndex((t, i) => t.ts > all[c]!.ts + DAY - 60_000 && t.ts - all[i - 1]!.ts > 500);
+	const e = afterShortPause(all, d); // 24 h after the long hole, so it is short
+	const end = at(9.7);
+	const { feed, asked } = withShortHoles(storage, c, e);
+	push(feed, a, b);
+	push(feed, c, d);
+	for (let i = 0; i < 6; i++) {
+		passHours(0.3);
+		await idle(feed);
+	}
+	expect(asked(c)).toHaveLength(6); // enough to give it up, but 24 h after it are not stored yet
+	push(feed, e, end);
+	await waitAttempts(storage, feed, () => asked(e), 3);
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+	expect(storage.segments.list(0)).toHaveLength(3);
+});
+
+it('does not hold back a short hole for a new one that is filled at once', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, d, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
+	const c = afterShortPause(all, b);
+	const { feed, asked } = withShortHoles(storage, c);
+	push(feed, a, b);
+	push(feed, c, d);
+	await waitAttempts(storage, feed, asked, 2);
+	push(feed, d + 3, end); // a hole the exchange fills
+	await waitAttempts(storage, feed, asked, 3);
+	expect(storage.segments.list(0)).toHaveLength(2);
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+});
+
+it('does not count an attempt for a hole that a failed save makes meanwhile', async () => {
+	const storage = openStorage(':memory:');
+	const [a, b, d, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
+	const c = afterShortPause(all, b);
+	const e = d + 3;
+	expect(all[c]!.ts - all[b - 1]!.ts + all[e]!.ts - all[d - 1]!.ts).toBeLessThanOrEqual(300_000);
+	const { feed, state, asked } = withShortHoles(storage, c, e);
+	push(feed, a, b);
+	push(feed, c, d);
+	await waitAttempts(storage, feed, asked, 2);
+	state.onAsk = () => {
+		state.onAsk = () => {};
+		for (let i = d; i < e; i++) feed.push(all[i]!, true);
+		vi.spyOn(storage, 'save').mockImplementationOnce(() => {
+			throw new Error('database is locked');
+		});
+		feed.flush();
+		for (let i = e; i < end; i++) feed.push(all[i]!, true);
+	};
+	await waitAttempts(storage, feed, asked, 3); // the hole from d to e is made during this attempt
+	await waitAttempts(storage, feed, () => asked(e), 3);
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+});
+
 it('counts only attempts that the connection lasted through, and keeps the count over a reconnection', async () => {
 	const storage = openStorage(':memory:');
 	const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
