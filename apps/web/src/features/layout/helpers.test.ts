@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { leavesOf, removeWindow, type TileNode } from '../../components';
 import { moveWindow } from '../../components/Tiling/helpers';
-import { arrange, defaultLayout, repairLayout, tapeWindow } from './helpers';
+import { SAVE_MS } from './constants';
+import { arrange, createSaver, defaultLayout, repairLayout, tapeWindow } from './helpers';
 
 const [binance, bybit, okx] = ['Binance', 'Bybit', 'OKX'].map(tapeWindow) as [string, string, string];
 const fixed = ['filters', 'levels', 'status', 'detail', 'marks'];
@@ -77,6 +78,9 @@ describe('arrange', () => {
 		);
 		const first = arrange(root, [], presentWith(okx, binance, bybit));
 		expect(leavesOf(first)).toEqual(leavesOf(defaultLayout([okx, binance, bybit])));
+		// The last column has only a tape before it.
+		const last = arrange(root, [], presentWith(binance, bybit, okx));
+		expect(leavesOf(last)).toEqual(leavesOf(defaultLayout([binance, bybit, okx])));
 	});
 
 	it('puts a tape under the levels when it is the only one', () => {
@@ -138,5 +142,55 @@ describe('arrange', () => {
 			children: ['levels', binance],
 			sizes: [0.6, 0.4],
 		});
+	});
+});
+
+// docs/spec.md, Screen: the layout is "saved half a second after a change"; "until the service has answered, the
+// default is shown and cannot be changed, so a saved layout is never written over".
+describe('createSaver', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.setSystemTime(0);
+	});
+	afterEach(() => vi.useRealTimers());
+
+	const saverOf = () => {
+		const sent: [string, boolean][] = [];
+		const saver = createSaver<string>((value, keepalive) => sent.push([value, keepalive]), SAVE_MS);
+		return { saver, sent };
+	};
+
+	it('refuses a change before the service has answered and never sends it', () => {
+		const { saver, sent } = saverOf();
+		expect(saver.change('default moved', false)).toBe(false);
+		vi.advanceTimersByTime(10_000);
+		saver.flush(true);
+		expect(sent).toEqual([]);
+	});
+
+	it('sends only the last of quick changes, half a second after it', () => {
+		const { saver, sent } = saverOf();
+		expect(saver.change('first', true)).toBe(true);
+		vi.advanceTimersByTime(300);
+		saver.change('second', true);
+		vi.advanceTimersByTime(499);
+		expect(sent).toEqual([]);
+		vi.advanceTimersByTime(1);
+		expect(sent).toEqual([['second', false]]);
+		vi.advanceTimersByTime(10_000);
+		expect(sent).toHaveLength(1);
+	});
+
+	it('sends a waiting change at once when the page hides, and only once', () => {
+		const { saver, sent } = saverOf();
+		saver.flush(true);
+		expect(sent).toEqual([]); // nothing changed, nothing is written
+		saver.change('moved', true);
+		vi.advanceTimersByTime(100);
+		saver.flush(true);
+		expect(sent).toEqual([['moved', true]]);
+		vi.advanceTimersByTime(10_000);
+		saver.flush(true);
+		expect(sent).toHaveLength(1);
 	});
 });

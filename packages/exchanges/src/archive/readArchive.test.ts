@@ -16,6 +16,12 @@ afterEach(() => {
 	rmSync(dir, { recursive: true, force: true });
 });
 
+/**
+ * Resolves once every pending promise reaction has run: Node empties the microtask queue before it runs an immediate.
+ * Taking and handing over turns involves no timer or I/O, so a turn not handed over by then never is.
+ */
+const drainMicrotasks = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 async function* batches() {
 	yield [1];
 	yield [2];
@@ -36,9 +42,14 @@ it('downloads or reads at most two archives at once in the process', async () =>
 	const second = (await open('b'))![Symbol.asyncIterator]();
 	expect((await first.next()).value).toEqual([1]);
 	expect((await second.next()).value).toEqual([1]);
-	const third = open('c');
-	await new Promise((resolve) => setTimeout(resolve, 10));
+	let isThirdOpen = false;
+	const third = open('c').then((parts) => {
+		isThirdOpen = true;
+		return parts;
+	});
+	await drainMicrotasks();
 	expect(downloads).toEqual(['a', 'b']);
+	expect(isThirdOpen).toBe(false);
 	// Stopping a reading ends its turn as reading to the end does.
 	await first.return!(undefined);
 	const reader = (await third)![Symbol.asyncIterator]();

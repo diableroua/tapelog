@@ -1,81 +1,114 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
 import { lockDatabase } from './lockDatabase.ts';
 import { MIGRATIONS } from './migrations.ts';
 import { openStorage } from './Storage.ts';
 
-function withFile(test: (path: string) => void) {
+/**
+ * A database path in a new temp folder. Handles passed to `keep` are closed before the folder is removed, even
+ * when the test fails: an open database cannot be deleted on Windows, and that error would hide the failure.
+ */
+function tempDatabase() {
 	const dir = mkdtempSync(join(tmpdir(), 'tapelog-'));
-	try {
-		test(join(dir, 'test.db'));
-	} finally {
-		rmSync(dir, { recursive: true });
-	}
+	const closers: (() => unknown)[] = [];
+	onTestFinished(async () => {
+		for (const close of closers.reverse()) {
+			try {
+				await close();
+			} catch {
+				// closed by the test already
+			}
+		}
+		rmSync(dir, { recursive: true, force: true });
+	});
+	const keep = <T extends { close: () => unknown }>(handle: T) => {
+		closers.push(() => handle.close());
+		return handle;
+	};
+	return { path: join(dir, 'test.db'), keep };
 }
 
-it('upgrades a database made before versions were counted', () =>
-	withFile((path) => {
-		const old = new DatabaseSync(path);
-		old.exec(`CREATE TABLE segments (
+it('upgrades a database made before versions were counted', () => {
+	const { path, keep } = tempDatabase();
+	const old = keep(new DatabaseSync(path));
+	old.exec(`CREATE TABLE segments (
       market INTEGER, fromId INTEGER, toId INTEGER, fromTs INTEGER, toTs INTEGER, PRIMARY KEY (market, fromId)
     ) WITHOUT ROWID; INSERT INTO segments VALUES (0, 10, 20, 100, 200), (0, 30, 40, 300, 400)`);
-		old.close();
-		for (let i = 0; i < 2; i++) {
-			const storage = openStorage(path);
-			expect(storage.segments.list(0)).toEqual([
-				{ id: 1, firstId: 10, lastId: 20, fromTs: 100, toTs: 200 },
-				{ id: 2, firstId: 30, lastId: 40, fromTs: 300, toTs: 400 },
-			]);
-			storage.close();
-		}
-	}));
+	old.close();
+	for (let i = 0; i < 2; i++) {
+		const storage = keep(openStorage(path));
+		expect(storage.segments.list(0)).toEqual([
+			{ id: 1, firstId: 10, lastId: 20, fromTs: 100, toTs: 200 },
+			{ id: 2, firstId: 30, lastId: 40, fromTs: 300, toTs: 400 },
+		]);
+		storage.close();
+	}
+});
 
-it('opens a database read-only without changing its schema', () =>
-	withFile((path) => {
-		makeVersion3(path, `(2, 'Binance', 'coinm', 'BTCUSD_PERP', 100, 0.1, 10)`);
-		const reader = openStorage(path, { isReadOnly: true });
-		expect(reader.segments.list(0)).toEqual([]);
-		expect(() => reader.segments.add(0, { firstId: 1, lastId: 1, fromTs: 0, toTs: 0 })).toThrow(/readonly/);
-		reader.close();
-		const db = new DatabaseSync(path);
-		expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 3 });
-		db.close();
-	}));
+it('opens a database read-only without changing its schema', () => {
+	const { path, keep } = tempDatabase();
+	makeVersion3(path, `(2, 'Binance', 'coinm', 'BTCUSD_PERP', 100, 0.1, 10)`);
+	const reader = keep(openStorage(path, { isReadOnly: true }));
+	expect(reader.segments.list(0)).toEqual([]);
+	expect(() => reader.segments.add(0, { firstId: 1, lastId: 1, fromTs: 0, toTs: 0 })).toThrow(/readonly/);
+	reader.close();
+	expect(userVersion(keep(new DatabaseSync(path)))).toBe(3);
+});
 
 /** A database left by the version that recorded only Binance, holding the given extra tickers. */
 function makeVersion3(path: string, values: string) {
 	const old = new DatabaseSync(path);
-	for (const migration of MIGRATIONS.slice(0, 3)) old.exec(migration);
-	old.exec(`INSERT INTO markets (id, exchange, type, symbol, contractUsd, tickSize, baseStep) VALUES ${values};
+	try {
+		for (const migration of MIGRATIONS.slice(0, 3)) old.exec(migration);
+		old.exec(`INSERT INTO markets (id, exchange, type, symbol, contractUsd, tickSize, baseStep) VALUES ${values};
     PRAGMA user_version = 3`);
-	old.close();
+	} finally {
+		old.close();
+	}
 }
 
-it('gives the tickers of a version 3 database their coin and keeps contract sizes', () =>
-	withFile((path) => {
-		makeVersion3(path, `(2, 'Binance', 'coinm', 'BTCUSD_PERP', 100, 0.1, 10)`);
-		const storage = openStorage(path);
-		const fields = ['id', 'exchange', 'type', 'symbol', 'base', 'contractSize', 'tickSize', 'baseStep'] as const;
-		expect(storage.markets.list().map((market) => fields.map((field) => market[field]))).toEqual([
-			[0, 'Binance', 'usdm', 'BTCUSDT', 'BTC', null, 0.1, 10],
-			[1, 'Binance', 'usdm', 'ETHUSDT', 'ETH', null, 0.01, 0.5],
-			[2, 'Binance', 'coinm', 'BTCUSD_PERP', 'BTC', 100, 0.1, 10],
-		]);
-		storage.close();
-	}));
+const userVersion = (db: DatabaseSync) =>
+	(db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
 
-it('finds the coin behind every dollar quote of a version 3 database', () =>
-	withFile((path) => {
-		const symbols = ['BTCFDUSD', 'ETHUSDC', 'SOLUSD1', 'ETHUSD_270326', '1000PEPEUSDT', 'USDCUSDT'];
-		makeVersion3(path, symbols.map((symbol, i) => `(${i + 2}, 'Binance', 'spot', '${symbol}', null, 1, 1)`).join());
-		const storage = openStorage(path);
-		const bases = storage.markets.list().map((market) => market.base);
-		expect(bases).toEqual(['BTC', 'ETH', 'BTC', 'ETH', 'SOL', 'ETH', '1000PEPE', 'USDC']);
-		storage.close();
-	}));
+it('leaves a database at its old version when a step of an upgrade fails', () => {
+	const { path, keep } = tempDatabase();
+	makeVersion3(path, `(2, 'Binance', 'coinm', 'BTCUSD_PERP', 100, 0.1, 10)`);
+	const db = keep(new DatabaseSync(path));
+	// Step 4 renames contractUsd, then fails to add a column that is already there.
+	db.exec('ALTER TABLE markets ADD COLUMN base TEXT');
+	expect(() => keep(openStorage(path))).toThrow(/duplicate column name: base/);
+	expect(userVersion(db)).toBe(3);
+	const columns = (db.prepare('PRAGMA table_info(markets)').all() as { name: string }[]).map(({ name }) => name);
+	expect(columns).toContain('contractUsd');
+	expect(columns).not.toContain('contractSize');
+});
+
+it('gives the tickers of a version 3 database their coin and keeps contract sizes', () => {
+	const { path, keep } = tempDatabase();
+	makeVersion3(path, `(2, 'Binance', 'coinm', 'BTCUSD_PERP', 100, 0.1, 10)`);
+	const storage = keep(openStorage(path));
+	const fields = ['id', 'exchange', 'type', 'symbol', 'base', 'contractSize', 'tickSize', 'baseStep'] as const;
+	expect(storage.markets.list().map((market) => fields.map((field) => market[field]))).toEqual([
+		[0, 'Binance', 'usdm', 'BTCUSDT', 'BTC', null, 0.1, 10],
+		[1, 'Binance', 'usdm', 'ETHUSDT', 'ETH', null, 0.01, 0.5],
+		[2, 'Binance', 'coinm', 'BTCUSD_PERP', 'BTC', 100, 0.1, 10],
+	]);
+});
+
+it('finds the coin behind every dollar quote of a version 3 database', () => {
+	const { path, keep } = tempDatabase();
+	const symbols = ['BTCFDUSD', 'ETHUSDC', 'SOLUSD1', 'ETHUSD_270326', '1000PEPEUSDT', 'USDCUSDT'];
+	makeVersion3(path, symbols.map((symbol, i) => `(${i + 2}, 'Binance', 'spot', '${symbol}', null, 1, 1)`).join());
+	const storage = keep(openStorage(path));
+	const bases = storage.markets.list().map((market) => market.base);
+	expect(bases).toEqual(['BTC', 'ETH', 'BTC', 'ETH', 'SOL', 'ETH', '1000PEPE', 'USDC']);
+});
 
 it('updates the coin of a ticker added again', () => {
 	const { markets, close } = openStorage(':memory:');
@@ -86,13 +119,13 @@ it('updates the coin of a ticker added again', () => {
 	close();
 });
 
-it('refuses a database of a newer version', () =>
-	withFile((path) => {
-		const newer = new DatabaseSync(path);
-		newer.exec('PRAGMA user_version = 999');
-		newer.close();
-		expect(() => openStorage(path)).toThrow('newer version');
-	}));
+it('refuses a database of a newer version', () => {
+	const { path, keep } = tempDatabase();
+	const newer = keep(new DatabaseSync(path));
+	newer.exec('PRAGMA user_version = 999');
+	newer.close();
+	expect(() => keep(openStorage(path))).toThrow('newer version');
+});
 
 it('extends and joins segments with text ids', () => {
 	const { segments, close } = openStorage(':memory:');
@@ -116,6 +149,17 @@ it('splits a segment between two of its trades, the earlier part keeping the id'
 	close();
 });
 
+it('extends the segment it is given with a saved batch, and starts one when given none', () => {
+	const storage = openStorage(':memory:');
+	const empty = { bars: [], cells: [], series: [], ranks: [] };
+	const id = storage.save(0, { ...empty, trades: { firstId: 1, lastId: 5, fromTs: 100, toTs: 150 } }, undefined);
+	expect(storage.save(0, { ...empty, trades: { firstId: 6, lastId: 9, fromTs: 160, toTs: 200 } }, id)).toBe(id);
+	// Only series of saved trades closed: the segment stays as it is.
+	expect(storage.save(0, { ...empty, trades: undefined }, id)).toBe(id);
+	expect(storage.segments.list(0)).toEqual([{ id: 1, firstId: 1, lastId: 9, fromTs: 100, toTs: 200 }]);
+	storage.close();
+});
+
 it('saves a batch completely or not at all', () => {
 	const storage = openStorage(':memory:');
 	const bar = { ts: 0, open: 1, high: 1, low: 1, close: 1 };
@@ -127,13 +171,33 @@ it('saves a batch completely or not at all', () => {
 	storage.close();
 });
 
-it('lets only one process use a database', () =>
-	withFile((path) => {
-		const unlock = lockDatabase(path);
-		expect(() => lockDatabase(path)).toThrow('already using');
-		unlock();
-		lockDatabase(path)();
-	}));
+it('lets only one process use a database', () => {
+	const { path, keep } = tempDatabase();
+	const first = keep({ close: lockDatabase(path) });
+	expect(() => keep({ close: lockDatabase(path) })).toThrow('already using');
+	first.close();
+	keep({ close: lockDatabase(path) });
+});
+
+it('frees a database when the process that locked it is killed', async () => {
+	const { path, keep } = tempDatabase();
+	const module = pathToFileURL(join(import.meta.dirname, 'lockDatabase.ts')).href;
+	const code = `const { lockDatabase } = await import(${JSON.stringify(module)});
+lockDatabase(process.argv[1]);
+process.stdout.write('locked');
+setInterval(() => {}, 1 << 30);`;
+	const writer = spawn(process.execPath, ['--input-type=module', '-e', code, path], {
+		stdio: ['ignore', 'pipe', 'inherit'],
+	});
+	const exited = once(writer, 'exit');
+	keep({ close: () => (writer.kill(), exited) });
+	const [said] = (await once(writer.stdout, 'data')) as [Buffer];
+	expect(said.toString()).toBe('locked');
+	expect(() => keep({ close: lockDatabase(path) })).toThrow('already using');
+	writer.kill(); // no chance to unlock: the system drops the lock
+	await exited;
+	keep({ close: lockDatabase(path) });
+});
 
 it('finds series exactly on the edge of a level', () => {
 	const storage = openStorage(':memory:');
@@ -202,42 +266,52 @@ it('keeps the common seconds of a quiet market in a long period', () => {
 });
 
 it('keeps every common second of a quiet market next to a busy reference', () => {
-	const { bars } = openStorage(':memory:');
+	const { bars, transaction } = openStorage(':memory:');
 	const bar = (ts: number, close: number) => ({ ts, open: close, high: close, low: close, close });
-	bars.add(
-		0,
-		Array.from({ length: 100_001 }, (_, i) => bar(i * 1000, 100)),
-		[],
-	);
-	bars.add(
-		1,
-		[1000, 3000, 7000, 99_999_000].map((ts) => bar(ts, 101)),
-		[],
-	);
+	// The reference has more bars than the cap, but the step comes from the quiet market: all its seconds stay.
+	transaction(() => {
+		bars.add(
+			0,
+			Array.from({ length: 50_001 }, (_, i) => bar(i * 1000, 100)),
+			[],
+		);
+		bars.add(
+			1,
+			[1000, 3000, 7000, 49_999_000].map((ts) => bar(ts, 101)),
+			[],
+		);
+	});
 	expect(bars.closeDiffs(0, 1, 0, 200_000_000)).toEqual(Array(4).fill({ refClose: 100, diff: 1 }));
 	expect(bars.closeDiffs(1, 0, 0, 200_000_000)).toEqual(Array(4).fill({ refClose: 101, diff: -1 }));
 });
 
 it('samples at most 50 000 common seconds evenly by count', () => {
-	const { bars } = openStorage(':memory:');
+	const { bars, transaction } = openStorage(':memory:');
 	const bar = (ts: number, close: number) => ({ ts, open: close, high: close, low: close, close });
-	const count = 100_001; // every third common second is taken: 33 334 of them
-	bars.add(
-		0,
-		Array.from({ length: count }, (_, i) => bar(i * 1000, i)),
-		[],
-	);
-	bars.add(
-		1,
-		Array.from({ length: count }, (_, i) => bar(i * 1000, i + 1)),
-		[],
-	);
-	const diffs = bars.closeDiffs(0, 1, 0, count * 1000);
-	expect(diffs).toHaveLength(33_334);
-	expect(diffs.slice(0, 3)).toEqual([
-		{ refClose: 0, diff: 1 },
-		{ refClose: 3, diff: 1 },
-		{ refClose: 6, diff: 1 },
-	]);
-	expect(diffs.at(-1)!.refClose).toBe(99_999);
-});
+	// The fewest bars that cross the cap, added in one transaction: fast enough on a busy machine. Every fourth second
+	// has no bar, so taking every n-th second by time would differ from taking every n-th bar.
+	const count = 50_001;
+	const tsOf = (i: number) => (i + Math.floor(i / 3)) * 1000;
+	transaction(() => {
+		bars.add(
+			0,
+			Array.from({ length: count }, (_, i) => bar(tsOf(i), i)),
+			[],
+		);
+		bars.add(
+			1,
+			Array.from({ length: count }, (_, i) => bar(tsOf(i), i + 1)),
+			[],
+		);
+	});
+	// At the cap every common second is kept.
+	const atCap = bars.closeDiffs(0, 1, 0, tsOf(50_000));
+	expect(atCap).toHaveLength(50_000);
+	expect(atCap.map(({ refClose }) => refClose).join()).toBe(Array.from({ length: 50_000 }, (_, i) => i).join());
+	// One over it, every second bar from the first: 25 001 of them.
+	const diffs = bars.closeDiffs(0, 1, 0, tsOf(count));
+	expect(diffs).toHaveLength(25_001);
+	expect(diffs.map(({ refClose }) => refClose).join()).toBe(Array.from({ length: 25_001 }, (_, i) => 2 * i).join());
+	expect(diffs.every(({ diff }) => diff === 1)).toBe(true);
+	// It inserts 100 000 bars: about 1 s alone, but over 5 s once when several suites ran on this machine at once.
+}, 20_000);

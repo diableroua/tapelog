@@ -4,7 +4,7 @@ Command-line tests of hypotheses on archives. Method: "Testing on history" in `d
 
 ## Where to look
 
-- Reading archives day by day, fee: `src/replay.ts`
+- Reading archives day by day: `src/replay.ts`. Fee, costs and the hour-of-day baseline: `src/costs.ts`
 - Labels as predictors: `src/check-history.ts`
 - Level history as a predictor: `src/check-levels.ts`
 - Labels as a stream of events, with reversal: `src/labels/`. Counters by level: `src/levels/`

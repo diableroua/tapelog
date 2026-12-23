@@ -4,6 +4,7 @@ import {
 	alignedRows,
 	columnNote,
 	coverageOf,
+	incompleteNote,
 	inRange,
 	levelMarketsOf,
 	levelTitle,
@@ -12,6 +13,7 @@ import {
 	refreshMs,
 	reuseRows,
 	sameNumbers,
+	summaryVolume,
 	toParams,
 } from './helpers';
 import type { GridRow } from './types';
@@ -158,4 +160,18 @@ it('gives levels only to columns that offer the known step', () => {
 	expect(levelMarketsOf(markets, 10)).toEqual([1, null, null]);
 	expect(levelMarketsOf(markets, undefined)).toEqual([null, null, null]);
 	expect(levelMarketsOf([{ id: 1, steps: [] }], 0)).toEqual([null]);
+});
+
+// docs/spec.md, Summary: when an aligned column is incomplete, "every summary volume is shown as ≥ and the summary
+// names the incomplete exchanges".
+it('shows a partial summary volume as at least the sum, and a complete one as it is', () => {
+	expect(summaryVolume(43_000, true)).toBe('≥43K');
+	expect(summaryVolume(43_000, false)).toBe('43K');
+	expect(summaryVolume(950, true)).toBe('≥950');
+});
+
+it('names every incomplete exchange in the summary, and says nothing when there is none', () => {
+	expect(incompleteNote(['Bybit', 'OKX'])).toBe('incomplete: Bybit, OKX');
+	expect(incompleteNote(['Hyperliquid'])).toBe('incomplete: Hyperliquid');
+	expect(incompleteNote([])).toBe(null);
 });
