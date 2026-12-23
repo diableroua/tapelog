@@ -1,4 +1,5 @@
-import { request } from 'node:http';
+import { once } from 'node:events';
+import { request, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Layout, LevelRow, LevelsView, Status, Ticker, Venue } from '@tapelog/contracts';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
@@ -7,7 +8,6 @@ import { market } from '../testing/market.ts';
 import { createGuard } from './createGuard.ts';
 import { startServer } from './startServer.ts';
 
-const PORT = 18_377;
 const live: Status = { market: 0, connected: true, lastTs: 5000, price: 100, loadingTs: null, error: null, gaps: [] };
 const row = { level: 5000, price: 50_000 } as LevelRow;
 const view: LevelsView = {
@@ -32,19 +32,32 @@ const recorder = {
 	offline: (id: number) => (id === 0 ? [] : [{ fromTs: 0, toTs: 9 }]),
 };
 const layout = { read: vi.fn((): Layout | null => null), write: vi.fn() };
+const services = { levels, recorder, layout, webRoot: import.meta.dirname };
 let app: ReturnType<typeof startServer>;
+/** Picked by the system, so that test runs in other folders never meet. */
+let port: number;
+let own: { origin: string };
+
+/** A server on a free port, once it listens. */
+async function start() {
+	const started = startServer({ ...services, storage: openStorage(':memory:'), port: 0 });
+	await once(started.server, 'listening');
+	return { started, port: (started.server.address() as AddressInfo).port };
+}
 
 beforeAll(async () => {
-	const storage = openStorage(':memory:');
-	app = startServer({ storage, levels, recorder, layout, webRoot: import.meta.dirname, port: PORT });
-	await vi.waitFor(() => expect((app.server.address() as AddressInfo | null)?.port).toBe(PORT));
+	({ started: app, port } = await start());
+	own = { origin: `http://127.0.0.1:${port}` };
 });
 afterAll(() => app.close());
+
+/** Lets every pending promise callback run: they all run before the next turn of the event loop. */
+const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 /** Plain http: fetch does not allow changing Host and Origin. */
 const call = (method: string, path: string, headers: Record<string, string> = {}, sent?: string) =>
 	new Promise<{ code: number; body: string }>((resolve, reject) => {
-		request({ host: '127.0.0.1', port: PORT, method, path, headers }, async (res) => {
+		request({ host: '127.0.0.1', port, method, path, headers }, async (res) => {
 			let body = '';
 			for await (const chunk of res) body += chunk;
 			resolve({ code: res.statusCode!, body });
@@ -52,7 +65,6 @@ const call = (method: string, path: string, headers: Record<string, string> = {}
 			.on('error', reject)
 			.end(sent);
 	});
-const own = { origin: `http://127.0.0.1:${PORT}` };
 
 it('lets in only its own pages', () => {
 	const isAllowed = createGuard(1, ['http://dev']);
@@ -123,21 +135,28 @@ it('gives the levels of several markets with a step they all offer', async () =>
 
 /** Asks for a level and leaves before the answer; the query fails as `failure` says once it is abandoned. */
 async function leave(failure: (signal: AbortSignal) => unknown) {
-	let signal: AbortSignal | undefined;
+	const asked = Promise.withResolvers<AbortSignal>();
+	const failed = Promise.withResolvers<void>();
 	levels.detail.mockImplementationOnce((...args: unknown[]) => {
-		signal = args[3] as AbortSignal;
-		return new Promise((_, reject) => signal!.addEventListener('abort', () => reject(failure(signal!))));
+		const signal = args[3] as AbortSignal;
+		asked.resolve(signal);
+		return new Promise((_, reject) =>
+			signal.addEventListener('abort', () => {
+				reject(failure(signal));
+				failed.resolve();
+			}),
+		);
 	});
 	const req = request({
 		host: '127.0.0.1',
-		port: PORT,
+		port,
 		path: '/api/level?market=0&from=1&to=2&x=20&horizon=1&step=50&level=1',
 	});
 	req.on('error', () => {}).end();
-	await vi.waitFor(() => expect(signal?.aborted).toBe(false));
+	expect((await asked.promise).aborted).toBe(false);
 	req.destroy();
-	await vi.waitFor(() => expect(signal!.aborted).toBe(true));
-	await new Promise((resolve) => setTimeout(resolve, 10)); // the rejection is handled
+	await failed.promise;
+	await settle(); // the server has handled the rejection
 }
 
 it('tells the level reader when the client stops waiting, and still logs real errors', async () => {
@@ -172,13 +191,17 @@ it('adds and stops tickers of any connected exchange', async () => {
 	expect(recorder.stop).toHaveBeenCalledWith(1);
 });
 
-it('adds and deletes marks', async () => {
-	const added = JSON.parse((await call('POST', '/api/marks?market=0&direction=1', own)).body);
-	expect(added[0].ts).toBeGreaterThan(Date.now() - 5000); // not the last trade at 5000
-	expect(added).toMatchObject([
-		{ market: 0, ts: expect.any(Number), price: 100, direction: 1, moves: [null, null, null] },
-	]);
-	expect((await call('DELETE', `/api/marks?market=0&id=${added[0].id}`, own)).body).toBe('[]');
+it('adds a mark at the current time, not at the last trade, and deletes it', async () => {
+	const now = Date.UTC(2026, 11, 23, 12);
+	vi.useFakeTimers({ toFake: ['Date'], now });
+	try {
+		const added = JSON.parse((await call('POST', '/api/marks?market=0&direction=1', own)).body);
+		// The live price is 100 and the last trade at 5000.
+		expect(added).toMatchObject([{ market: 0, ts: now, price: 100, direction: 1, moves: [null, null, null] }]);
+		expect((await call('DELETE', `/api/marks?market=0&id=${added[0].id}`, own)).body).toBe('[]');
+	} finally {
+		vi.useRealTimers();
+	}
 });
 
 it('hides internal errors and files outside the interface', async () => {
@@ -216,19 +239,59 @@ it('keeps the layout of the windows', async () => {
 it('says nothing about a layout whose sender went away', async () => {
 	layout.write.mockClear();
 	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+	const arrived = once(app.server, 'request') as Promise<[IncomingMessage]>;
 	const req = request({
 		host: '127.0.0.1',
-		port: PORT,
+		port,
 		method: 'PUT',
 		path: '/api/layout',
 		headers: { ...own, 'content-length': '1000' },
 	});
 	req.on('error', () => {});
 	req.write('{"version":1,');
-	await new Promise((resolve) => setTimeout(resolve, 50));
+	const [received] = await arrived;
 	req.destroy();
-	await new Promise((resolve) => setTimeout(resolve, 50));
+	await new Promise((resolve) => received.once('close', resolve)); // not once(): it fails on the abort error
+	await settle(); // the server has given up reading the body
 	expect(log).not.toHaveBeenCalled();
 	expect(layout.write).not.toHaveBeenCalled();
 	log.mockRestore();
+});
+
+it('listens only on 127.0.0.1', () => {
+	// Rule: apps/service/CLAUDE.md and docs/spec.md, "listens only on 127.0.0.1".
+	expect(app.server.address()).toMatchObject({ address: '127.0.0.1', family: 'IPv4' });
+});
+
+it('checks Host and Origin against the port it really listens on', async () => {
+	const other = port ^ 1; // a neighbouring port: a page served there is not ours
+	const status = async (headers: Record<string, string>) => (await call('GET', '/api/status', headers)).code;
+	expect(await status({ host: `127.0.0.1:${port}` })).toBe(200);
+	expect(await status({ host: `localhost:${port}`, origin: `http://localhost:${port}` })).toBe(200);
+	expect(await status({ host: `127.0.0.1:${other}` })).toBe(403);
+	expect(await status({ host: '127.0.0.1' })).toBe(403);
+	expect(await status({ host: `127.0.0.1:${port}`, origin: `http://127.0.0.1:${other}` })).toBe(403);
+});
+
+it('sends every live update to every open page, and ends the pages when closed', async () => {
+	const { started } = await start();
+	const { port: streamPort } = started.server.address() as AddressInfo;
+	const open = () =>
+		new Promise<IncomingMessage>((resolve, reject) =>
+			request({ host: '127.0.0.1', port: streamPort, path: '/api/stream' }, resolve).on('error', reject).end(),
+		);
+	// The answer has begun, so the server has added the page.
+	const pages = [await open(), await open()];
+	const bodies = pages.map(async (page) => {
+		let body = '';
+		for await (const chunk of page) body += chunk;
+		return { type: page.headers['content-type'], body };
+	});
+	started.send({ status: [live], series: [] });
+	started.close();
+	const sent = `: open\n\ndata: {"status":[${JSON.stringify(live)}],"series":[]}\n\n`;
+	expect(await Promise.all(bodies)).toEqual([
+		{ type: 'text/event-stream', body: sent },
+		{ type: 'text/event-stream', body: sent },
+	]);
 });
