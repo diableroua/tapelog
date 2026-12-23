@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DAY } from '@tapelog/core';
 import type { Exchange } from '@tapelog/exchanges';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { openStorage, type Storage } from '../storage/index.ts';
 import { clock, freezeClock, idle } from '../testing/clock.ts';
 import { market } from '../testing/market.ts';
@@ -64,12 +64,14 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-let stored: Storage | undefined;
+let stored: Storage;
 /**
- * All trades stored in one pass, built once: the tests only read it. Series known before the end of a shorter
- * recording are the same in it, as nothing is calculated from later trades.
+ * All trades stored in one pass: the tests only read it. Series known before the end of a shorter recording are the
+ * same in it, as nothing is calculated from later trades. Built before the tests, as it takes seconds, so that it
+ * does not count against the limit of whichever test needs it first; nothing in it reads the clock.
  */
-const onePass = () => (stored ??= storeAll(all));
+beforeAll(() => void (stored = storeAll(all)), 60_000);
+const onePass = () => stored;
 
 /** The first series after a join is not recorded, which can shift a percentile a little. */
 function expectAlmostAll(storage: Storage, from: number, to: number) {

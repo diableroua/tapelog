@@ -32,11 +32,14 @@ function serve(files: Record<string, string | number>) {
 	return fetch;
 }
 
-/** Moves fake time on until the check passes, letting real file operations finish in between. */
+/**
+ * Moves fake time on until the check passes, letting real file operations finish in between. Checks look only at the
+ * end, so 2 s steps are enough; four stalls and the waits between them take 54 s, which would be 108 smaller steps.
+ */
 const until = (check: () => void) =>
 	vi.waitFor(
 		async () => {
-			await vi.advanceTimersByTimeAsync(500);
+			await vi.advanceTimersByTimeAsync(2000);
 			check();
 		},
 		{ timeout: 4000, interval: 5 },
@@ -178,7 +181,7 @@ it('waits for a slow download as long as data keeps coming', async () => {
 	// Ten minutes in all, far beyond any fixed timeout, but never a minute without data.
 	for (let i = 1; i <= 20; i++) {
 		send('x');
-		await vi.waitFor(() => expect(readFileSync(`${path}.part`, 'utf8')).toHaveLength(i));
+		await vi.waitFor(() => expect(readFileSync(`${path}.part`, 'utf8')).toHaveLength(i), { interval: 5 });
 		await vi.advanceTimersByTimeAsync(30_000);
 	}
 	end();

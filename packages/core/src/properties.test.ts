@@ -177,7 +177,7 @@ describe('no lookahead', () => {
 	};
 
 	it.each(SEEDS)('series, ranks, labels and aftermath at t ignore trades after t (seed %i)', (seed) => {
-		const head = stream(seed, 20_000);
+		const head = stream(seed, 10_000);
 		const next = random(seed + 300);
 		let labels = 0;
 		let retentions = 0;

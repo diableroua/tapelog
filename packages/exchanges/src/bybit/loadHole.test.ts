@@ -187,7 +187,9 @@ it('loads the history of a ticker from its launch', async () => {
 	);
 });
 
-it('reads a large day in parts that end where a millisecond does', async () => {
+// Parts hold at least 20 000 trades (PART in ArchiveDays.ts), so three parts need 60 000 trades, read three times:
+// about 1 s alone, but over the 5 s default while other suites use every core.
+it('reads a large day in parts that end where a millisecond does', { timeout: 20_000 }, async () => {
 	vi.setSystemTime(NEXT_TS + 30_000);
 	// 60 000 trades, three in every ms, so the parts given to the cursor have to be cut where a ms ends.
 	const ids = Array.from({ length: 60_000 }, (_, i) => `t${i}`);
