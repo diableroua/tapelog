@@ -1,6 +1,6 @@
 import { levelOf } from '@tapelog/core';
 import type { LevelColumn, LevelsView, Market } from '../../api';
-import { PERIODS, bounds, exactPrice, signedPrice, type Period } from '../../lib';
+import { PERIODS, bounds, exactPrice, signedPrice, usd, type Period } from '../../lib';
 import type { GridRow, LevelQuery } from './types';
 
 /** How often the levels of a period are asked for. Longer periods take longer to count and change less. */
@@ -103,6 +103,13 @@ export function coverageOf(columns: LevelColumn[], shown: (number | null)[], exc
 	}
 	return { confirming, incomplete };
 }
+
+/** A volume of the summary: at least this much, when some aligned column is incomplete and the sum is partial. */
+export const summaryVolume = (total: number, isPartial: boolean) => (isPartial ? `≥${usd(total)}` : usd(total));
+
+/** The note of the summary that names the incomplete exchanges, null when there are none. */
+export const incompleteNote = (incomplete: string[]) =>
+	incomplete.length > 0 ? `incomplete: ${incomplete.join(', ')}` : null;
 
 /** Why the levels of a column are missing or partial, in one line. null when there is nothing to say. */
 export function columnNote(column: LevelColumn | undefined, hasLevels: boolean, isConnected: boolean | undefined) {

@@ -5,7 +5,8 @@ import { DAY, isoDay, type Side } from '@tapelog/core';
 import { Labeler, type Label, type LabelEvent } from './labels/Labeler.ts';
 import { OutcomeTracker, type Outcome } from './outcomes/OutcomeTracker.ts';
 import { dropOverlaps } from './outcomes/dropOverlaps.ts';
-import { FEE_BPS, fixed as f, groupBy, replay } from './replay.ts';
+import { hourlyDrift, roundTripBps } from './costs.ts';
+import { fixed as f, groupBy, replay } from './replay.ts';
 import { blockBootstrap, mean, median } from './stats/stats.ts';
 
 const HORIZONS = [5, 15, 60].map((min) => min * 60_000);
@@ -25,7 +26,7 @@ const { values: args, positionals } = parseArgs({
 	},
 });
 const symbol = positionals[0] ?? 'BTCUSDT';
-const costBps = 2 * (FEE_BPS + Number(args.slippage));
+const costBps = roundTripBps(Number(args.slippage));
 const fromTs = Date.parse(args.from);
 const splitTs = Date.parse(args.split);
 // Without --holdout the holdout period is not even loaded.
@@ -46,23 +47,6 @@ const { trades, missing } = await replay(symbol, fromTs, endTs, (trade) => {
 	}
 });
 
-/** Mean move over the horizon by hour of day: the baseline for a buy. */
-function hourlyDrift(start: number, end: number, horizonMs: number): number[] {
-	const sums = new Array<number>(24).fill(0);
-	const counts = new Array<number>(24).fill(0);
-	const shift = horizonMs / 1000;
-	const last = (end - fromTs) / 1000 - shift;
-	for (let s = (start - fromTs) / 1000; s < last; s++) {
-		const a = seconds[s]!;
-		const b = seconds[s + shift]!;
-		if (a === 0 || b === 0) continue;
-		const hour = Math.floor(s / 3600) % 24;
-		sums[hour]! += (b / a - 1) * 10_000;
-		counts[hour]!++;
-	}
-	return sums.map((sum, hour) => sum / counts[hour]!);
-}
-
 function report(name: string, start: number, end: number) {
 	console.log(`\n${symbol}, ${name}: ${isoDay(start)} … ${isoDay(end - DAY)}, costs ${costBps} bps`);
 	const rows = [];
@@ -73,7 +57,7 @@ function report(name: string, start: number, end: number) {
 			);
 			const used = dropOverlaps(all);
 			if (!used.length) continue;
-			const drift = hourlyDrift(start, end, horizonMs);
+			const drift = hourlyDrift(seconds, fromTs, start, end, horizonMs);
 			const gross = used.map((o) => o.retBps);
 			const base = mean(used.map((o) => o.event.side * drift[new Date(o.entryTs).getUTCHours()]!));
 			const [low, high] = blockBootstrap(
