@@ -22,6 +22,20 @@ export function mergeRows(rows: SeriesRow[], updates: SeriesRow[], canAdd: boole
 	return [...added, ...merged].slice(0, limit);
 }
 
+/**
+ * What the tape shows: while paused (`held` is not null), the held rows with their latest values, and how many
+ * rows newer than the newest held one are waiting.
+ */
+export function pausedView(rows: SeriesRow[], held: SeriesRow[] | null) {
+	if (!held) return { rows, isPaused: false, waiting: 0 };
+	const latest = new Map(rows.map((row) => [rowKey(row), row]));
+	return {
+		rows: held.map((row) => latest.get(rowKey(row)) ?? row),
+		isPaused: true,
+		waiting: rows.filter((row) => row.knownTs > held[0]!.knownTs).length,
+	};
+}
+
 /** Whether a series ended at a level of the reference scale. `shift` takes the market's own level to that scale. */
 export const isAtLevel = (price: number, step: number, shift: number, level: number) =>
 	levelOf(price, step) - shift === level;
