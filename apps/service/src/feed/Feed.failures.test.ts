@@ -615,6 +615,27 @@ async function gapsOf(feed: Feed, asked: () => number[], count: number) {
 	return tried.slice(1).map((ms, i) => ms - tried[i]!);
 }
 
+it('tries a hole that keeps failing 30 s after its first failure, doubling up to 30 min and no longer', async () => {
+	// Spec, Loading: attempts follow the waited-for hole with the fewest failures, 30 s after its first failure,
+	// doubling up to 30 min. The hole is long and less than 24 h after it are stored, so it is never given up.
+	const storage = openStorage(':memory:');
+	const [a, b, c, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
+	const { feed, asked } = withShortHoles(storage, c);
+	push(feed, a, b);
+	push(feed, c, end);
+	await idle(feed);
+	expect(asked()).toEqual([0]);
+	// Every delay is a multiple of 30 s, so steps of 30 s meet each attempt on time.
+	while (asked().length < 9) {
+		clock.passedMs += 30_000;
+		await idle(feed);
+	}
+	const seconds = asked()
+		.slice(1)
+		.map((ms, i) => (ms - asked()[i]!) / 1000);
+	expect(seconds).toEqual([30, 60, 120, 240, 480, 960, 1800, 1800]);
+});
+
 it('slows down attempts while storing fails, and from the start after an attempt without such errors', async () => {
 	const storage = openStorage(':memory:');
 	const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
