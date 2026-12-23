@@ -81,3 +81,12 @@ it('tries a busy answer again, holding requests back like a 429 only when the ra
 	// Only the delay before the next attempt.
 	expect(second! - first!).toBe(2000);
 });
+
+it('makes 5 attempts by default, 2, 4, 8 and 16 s apart, then gives up', async () => {
+	const { times } = serve(() => new Response(null, { status: 503 }));
+	const request = fetchJson(URL, undefined, { name: 'Test', limiter: new RateLimiter(100) });
+	await expect(settle(request)).rejects.toThrow('Test 503');
+	// The default of fetchJson (docs/tests.md, gap 20): the delays double from 2 s, as retry.ts says.
+	// Delays 2 + 4 + 8 + 16 s, counted from each failed attempt: 0, 2, 6, 14, 30 s.
+	expect(times).toEqual([0, 2000, 6000, 14_000, 30_000]);
+});
