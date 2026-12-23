@@ -77,6 +77,9 @@ describe('arrange', () => {
 		);
 		const first = arrange(root, [], presentWith(okx, binance, bybit));
 		expect(leavesOf(first)).toEqual(leavesOf(defaultLayout([okx, binance, bybit])));
+		// The last column has only a tape before it.
+		const last = arrange(root, [], presentWith(binance, bybit, okx));
+		expect(leavesOf(last)).toEqual(leavesOf(defaultLayout([binance, bybit, okx])));
 	});
 
 	it('puts a tape under the levels when it is the only one', () => {
