@@ -4,7 +4,7 @@ Takes trades, stores results in SQLite, answers the interface. Path of a trade: 
 
 ## Where to look
 
-- Creating and connecting everything: `src/main.ts`, the only file that names an exchange
+- Creating and connecting everything: `src/main.ts`, the only file that names an exchange; stopping on a signal: `src/handleStop.ts`
 - Starting and stopping tickers: `feed/Recorder.ts`
 - Live trades, retries, the order of loading and ranking: `feed/Feed.ts`
 - Finding and filling holes: `feed/findHole.ts`, `feed/HistoryLoader.ts`, `feed/HoleWriter.ts`
