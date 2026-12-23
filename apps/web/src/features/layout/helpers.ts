@@ -74,3 +74,27 @@ export function arrange(root: TileNode | null, closed: string[], present: string
 	}
 	return arranged;
 }
+
+/**
+ * Sends the last of quick changes `delayMs` after it, or at once on `flush`. A change made before the service has
+ * answered is refused, so the saved value is never written over. `change` returns whether it took the change.
+ */
+export function createSaver<T>(send: (value: T, keepalive: boolean) => void, delayMs: number) {
+	let pending: T | null = null;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const flush = (keepalive: boolean) => {
+		clearTimeout(timer);
+		if (pending === null) return;
+		const value = pending;
+		pending = null;
+		send(value, keepalive);
+	};
+	const change = (value: T, hasAnswered: boolean) => {
+		if (!hasAnswered) return false;
+		pending = value;
+		clearTimeout(timer);
+		timer = setTimeout(() => flush(false), delayMs);
+		return true;
+	};
+	return { change, flush };
+}

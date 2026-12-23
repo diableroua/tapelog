@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { LAYOUT_VERSION, request, type Layout } from '../../api';
 import { leavesOf, removeWindow, type TileNode } from '../../components';
 import { RETRY_MS, SAVE_MS } from './constants';
-import { arrange, defaultLayout, isTape, repairLayout } from './helpers';
+import { arrange, createSaver, defaultLayout, isTape, repairLayout } from './helpers';
 
 type Saved = Pick<Layout, 'root' | 'closed'>;
 
@@ -19,7 +19,18 @@ export function useLayout(present: string[]) {
 	const [saved, setSaved] = useState<Saved | null | undefined>(undefined);
 	const [isFailed, setFailed] = useState(false);
 	const [saveError, setSaveError] = useState<string | null>(null);
-	const pending = useRef<Saved | null>(null);
+	const saver = useMemo(
+		() =>
+			createSaver<Saved>(
+				(next, keepalive) =>
+					put(next, keepalive).then(
+						() => setSaveError(null),
+						(error: Error) => setSaveError(error.message),
+					),
+				SAVE_MS,
+			),
+		[],
+	);
 
 	useEffect(() => {
 		let timer: ReturnType<typeof setTimeout>;
@@ -37,25 +48,12 @@ export function useLayout(present: string[]) {
 		return () => clearTimeout(timer);
 	}, []);
 
-	/** Sends the change waiting to be saved, if any. */
-	const flush = (keepalive: boolean) => {
-		if (!pending.current) return;
-		put(pending.current, keepalive).then(
-			() => setSaveError(null),
-			(error: Error) => setSaveError(error.message),
-		);
-		pending.current = null;
-	};
 	useEffect(() => {
-		const timer = setTimeout(() => flush(false), SAVE_MS);
-		return () => clearTimeout(timer);
-	}, [saved]);
-	useEffect(() => {
-		const onHide = () => flush(true);
+		const onHide = () => saver.flush(true);
 		addEventListener('pagehide', onHide);
 		return () => {
 			removeEventListener('pagehide', onHide);
-			flush(true);
+			saver.flush(true);
 		};
 	}, []);
 
@@ -67,9 +65,7 @@ export function useLayout(present: string[]) {
 	);
 	const isReady = saved !== undefined;
 	const save = (next: Saved) => {
-		if (!isReady) return;
-		pending.current = next;
-		setSaved(next);
+		if (saver.change(next, isReady)) setSaved(next);
 	};
 	const shown = leavesOf(root).filter((id) => present.includes(id));
 	return {
