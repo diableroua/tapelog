@@ -1,4 +1,4 @@
-import { usd } from '../../../lib';
+import { summaryVolume } from '../helpers';
 import styles from './VolumeBar.module.css';
 
 /** The longest bar leaves room for its number. */
@@ -19,7 +19,7 @@ export function VolumeBar({ buyUsd, sellUsd, maxUsd, isPartial = false }: Props)
 			>
 				<div class={styles.buys} style={{ width: `${(100 * buyUsd) / total}%` }} />
 			</div>
-			{isPartial ? `≥${usd(total)}` : usd(total)}
+			{summaryVolume(total, isPartial)}
 		</div>
 	);
 }
