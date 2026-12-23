@@ -266,42 +266,52 @@ it('keeps the common seconds of a quiet market in a long period', () => {
 });
 
 it('keeps every common second of a quiet market next to a busy reference', () => {
-	const { bars } = openStorage(':memory:');
+	const { bars, transaction } = openStorage(':memory:');
 	const bar = (ts: number, close: number) => ({ ts, open: close, high: close, low: close, close });
-	bars.add(
-		0,
-		Array.from({ length: 100_001 }, (_, i) => bar(i * 1000, 100)),
-		[],
-	);
-	bars.add(
-		1,
-		[1000, 3000, 7000, 99_999_000].map((ts) => bar(ts, 101)),
-		[],
-	);
+	// The reference has more bars than the cap, but the step comes from the quiet market: all its seconds stay.
+	transaction(() => {
+		bars.add(
+			0,
+			Array.from({ length: 50_001 }, (_, i) => bar(i * 1000, 100)),
+			[],
+		);
+		bars.add(
+			1,
+			[1000, 3000, 7000, 49_999_000].map((ts) => bar(ts, 101)),
+			[],
+		);
+	});
 	expect(bars.closeDiffs(0, 1, 0, 200_000_000)).toEqual(Array(4).fill({ refClose: 100, diff: 1 }));
 	expect(bars.closeDiffs(1, 0, 0, 200_000_000)).toEqual(Array(4).fill({ refClose: 101, diff: -1 }));
 });
 
 it('samples at most 50 000 common seconds evenly by count', () => {
-	const { bars } = openStorage(':memory:');
+	const { bars, transaction } = openStorage(':memory:');
 	const bar = (ts: number, close: number) => ({ ts, open: close, high: close, low: close, close });
-	const count = 100_001; // every third common second is taken: 33 334 of them
-	bars.add(
-		0,
-		Array.from({ length: count }, (_, i) => bar(i * 1000, i)),
-		[],
-	);
-	bars.add(
-		1,
-		Array.from({ length: count }, (_, i) => bar(i * 1000, i + 1)),
-		[],
-	);
-	const diffs = bars.closeDiffs(0, 1, 0, count * 1000);
-	expect(diffs).toHaveLength(33_334);
-	expect(diffs.slice(0, 3)).toEqual([
-		{ refClose: 0, diff: 1 },
-		{ refClose: 3, diff: 1 },
-		{ refClose: 6, diff: 1 },
-	]);
-	expect(diffs.at(-1)!.refClose).toBe(99_999);
-});
+	// The fewest bars that cross the cap, added in one transaction: fast enough on a busy machine. Every fourth second
+	// has no bar, so taking every n-th second by time would differ from taking every n-th bar.
+	const count = 50_001;
+	const tsOf = (i: number) => (i + Math.floor(i / 3)) * 1000;
+	transaction(() => {
+		bars.add(
+			0,
+			Array.from({ length: count }, (_, i) => bar(tsOf(i), i)),
+			[],
+		);
+		bars.add(
+			1,
+			Array.from({ length: count }, (_, i) => bar(tsOf(i), i + 1)),
+			[],
+		);
+	});
+	// At the cap every common second is kept.
+	const atCap = bars.closeDiffs(0, 1, 0, tsOf(50_000));
+	expect(atCap).toHaveLength(50_000);
+	expect(atCap.map(({ refClose }) => refClose).join()).toBe(Array.from({ length: 50_000 }, (_, i) => i).join());
+	// One over it, every second bar from the first: 25 001 of them.
+	const diffs = bars.closeDiffs(0, 1, 0, tsOf(count));
+	expect(diffs).toHaveLength(25_001);
+	expect(diffs.map(({ refClose }) => refClose).join()).toBe(Array.from({ length: 25_001 }, (_, i) => 2 * i).join());
+	expect(diffs.every(({ diff }) => diff === 1)).toBe(true);
+	// It inserts 100 000 bars: about 1 s alone, but over 5 s once when several suites ran on this machine at once.
+}, 20_000);
