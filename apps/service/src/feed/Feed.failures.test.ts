@@ -615,6 +615,27 @@ async function gapsOf(feed: Feed, asked: () => number[], count: number) {
 	return tried.slice(1).map((ms, i) => ms - tried[i]!);
 }
 
+it('tries a hole that keeps failing 30 s after its first failure, doubling up to 30 min and no longer', async () => {
+	// Spec, Loading: attempts follow the waited-for hole with the fewest failures, 30 s after its first failure,
+	// doubling up to 30 min. The hole is long and less than 24 h after it are stored, so it is never given up.
+	const storage = openStorage(':memory:');
+	const [a, b, c, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
+	const { feed, asked } = withShortHoles(storage, c);
+	push(feed, a, b);
+	push(feed, c, end);
+	await idle(feed);
+	expect(asked()).toEqual([0]);
+	// Every delay is a multiple of 30 s, so steps of 30 s meet each attempt on time.
+	while (asked().length < 9) {
+		clock.passedMs += 30_000;
+		await idle(feed);
+	}
+	const seconds = asked()
+		.slice(1)
+		.map((ms, i) => (ms - asked()[i]!) / 1000);
+	expect(seconds).toEqual([30, 60, 120, 240, 480, 960, 1800, 1800]);
+});
+
 it('slows down attempts while storing fails, and from the start after an attempt without such errors', async () => {
 	const storage = openStorage(':memory:');
 	const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
@@ -764,6 +785,38 @@ for (const isPartial of [false, true]) {
 		expect(ranksAfter(restarted, mid)).toEqual(expected);
 	});
 }
+
+it('ranks the series of a short hole filled late, after hours of live ranking, against the 24 h before them', async () => {
+	// Spec, Short holes: filled late, its own series are ranked against the 24 h before them. Guide (service): the
+	// rank entries before a late hole are kept for that (RANK_KEEP_MS). One pass has every trade and prunes nothing,
+	// so its ranks of these series are the ones the rule asks for.
+	const storage = openStorage(':memory:');
+	const [a, b, mid] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
+	const c = afterShortPause(all, b);
+	const { feed, state, asked } = withShortHoles(storage, c);
+	push(feed, a, b);
+	push(feed, c, mid); // 2.4 h of trades after the hole, ranked live once ranking goes across it
+	await waitAttempts(storage, feed, asked, 3);
+	expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+	state.canFill = true;
+	passHours(1);
+	await idle(feed);
+	expect(storage.segments.list(0)).toHaveLength(1);
+
+	const ofHole = (source: Storage) => source.series.since(0, all[b]!.ts).filter((row) => row.knownTs < all[c]!.ts);
+	// The series cut at the join of history and live trades at `a` is one of thousands in the window: it moves a
+	// percentile by less than 0.001.
+	const expected = ofHole(onePass()).map(({ knownTs, side, sizeRank, efficiency, label }) => ({
+		knownTs,
+		side,
+		sizeRank: expect.closeTo(sizeRank!, 2),
+		efficiency: expect.closeTo(efficiency!, 2),
+		label,
+	}));
+	expect(expected.length).toBeGreaterThan(2);
+	expect(ofHole(storage)).toMatchObject(expected);
+	expect(ofHole(storage)).toHaveLength(expected.length);
+});
 
 it('gives up trying a short hole when 24 h after it are stored', async () => {
 	const storage = openStorage(':memory:');
