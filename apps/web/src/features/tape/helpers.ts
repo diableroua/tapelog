@@ -24,15 +24,16 @@ export function mergeRows(rows: SeriesRow[], updates: SeriesRow[], canAdd: boole
 
 /**
  * What the tape shows: while paused (`held` is not null), the held rows with their latest values, and how many
- * rows newer than the newest held one are waiting.
+ * rows not held and at least as new as the newest held one are waiting.
  */
 export function pausedView(rows: SeriesRow[], held: SeriesRow[] | null) {
 	if (!held) return { rows, isPaused: false, waiting: 0 };
 	const latest = new Map(rows.map((row) => [rowKey(row), row]));
+	const heldKeys = new Set(held.map(rowKey));
 	return {
 		rows: held.map((row) => latest.get(rowKey(row)) ?? row),
 		isPaused: true,
-		waiting: rows.filter((row) => row.knownTs > held[0]!.knownTs).length,
+		waiting: rows.filter((row) => row.knownTs >= held[0]!.knownTs && !heldKeys.has(rowKey(row))).length,
 	};
 }
 

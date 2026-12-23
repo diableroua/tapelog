@@ -58,9 +58,8 @@ describe('pausedView', () => {
 		expect(view.waiting).toBe(1);
 	});
 
-	// Bug: waiting counts only rows known after the newest held row, so a series of the other side known in the same
-	// millisecond is neither shown nor counted while the tape is paused.
-	it.fails('counts a new series known in the same millisecond as the newest held row', () => {
+	// A series of the other side known in the same millisecond as the newest held row is new: mergeRows adds it on top.
+	it('counts a new series known in the same millisecond as the newest held row', () => {
 		const held = [row(30)];
 		const other = { knownTs: 30, side: -1, usd: 1 } as SeriesRow;
 		expect(pausedView([other, row(30)], held).waiting).toBe(1);
