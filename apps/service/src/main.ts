@@ -1,4 +1,5 @@
 import { mkdirSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { BinanceExchange, BybitExchange, HyperliquidExchange, OkxExchange } from '@tapelog/exchanges';
 import { Recorder } from './feed/index.ts';
@@ -51,4 +52,6 @@ handleStop({
 	exit: (code) => process.exit(code),
 	on: (signal, stop) => process.on(signal, stop),
 });
-server.server.on('listening', () => console.log(`Tapelog: http://127.0.0.1:${PORT}`));
+server.server.on('listening', () =>
+	console.log(`Tapelog: http://127.0.0.1:${(server.server.address() as AddressInfo).port}`),
+);
