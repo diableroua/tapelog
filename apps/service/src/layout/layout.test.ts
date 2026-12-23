@@ -1,8 +1,8 @@
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { Layout } from '@tapelog/contracts';
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
 import { LayoutFile } from './LayoutFile.ts';
 import { parseLayout } from './parseLayout.ts';
 
@@ -44,7 +44,9 @@ it('accepts only layouts of the known shape', () => {
 });
 
 it('keeps the layout in a file and reads a missing or broken one as none', () => {
-	const path = join(mkdtempSync(join(tmpdir(), 'tapelog-layout-')), 'layout.json');
+	const dir = mkdtempSync(join(tmpdir(), 'tapelog-layout-'));
+	onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+	const path = join(dir, 'layout.json');
 	const file = new LayoutFile(path);
 	expect(file.read()).toBeNull();
 	file.write(layout);
