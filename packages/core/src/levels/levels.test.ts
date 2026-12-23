@@ -103,6 +103,24 @@ describe('ReactionTracker', () => {
 		);
 	});
 
+	// docs/spec.md, Levels: X against the approach is held, X along it is broken. Prices exact in binary make the
+	// move exact: 1024 → 1022 is −2/1024 = −19.53125 bps and 1024 → 1026 is +19.53125 bps.
+	it('ends a reaction at a move of exactly X, not at a move just under it', () => {
+		const exact = (approach: Side, prices: number[]) => {
+			const tracker = new ReactionTracker(19.53125, 60_000);
+			tracker.add(visit(0, approach));
+			return [1024, ...prices].flatMap((price, i) => tracker.push(trade(i * 1000, price)));
+		};
+		// Approached from below: a fall is against the approach.
+		expect(exact(1, [1022.01])).toEqual([]);
+		expect(exact(1, [1022.01, 1022])).toMatchObject([{ result: 'held', exitPrice: 1022, fadeBps: 19.53125 }]);
+		expect(exact(1, [1025.99])).toEqual([]);
+		expect(exact(1, [1025.99, 1026])).toMatchObject([{ result: 'broken', exitPrice: 1026, fadeBps: -19.53125 }]);
+		// Approached from above: the same moves swap meaning.
+		expect(exact(-1, [1026])).toMatchObject([{ result: 'held', exitPrice: 1026 }]);
+		expect(exact(-1, [1022])).toMatchObject([{ result: 'broken', exitPrice: 1022 }]);
+	});
+
 	it('drops a case with a hole in the data', () => {
 		expect(
 			react(1, [
