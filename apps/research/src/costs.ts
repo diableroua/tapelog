@@ -23,7 +23,7 @@ export function hourlyDrift(
 		const a = seconds[s]!;
 		const b = seconds[s + shift]!;
 		if (a === 0 || b === 0) continue;
-		const hour = Math.floor(s / 3600) % 24;
+		const hour = Math.floor((fromTs + s * 1000) / 3_600_000) % 24; // UTC hour of day of the move's start
 		sums[hour]! += (b / a - 1) * 10_000;
 		counts[hour]!++;
 	}

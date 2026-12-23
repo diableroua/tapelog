@@ -45,9 +45,8 @@ describe('hourlyDrift', () => {
 		expect(drift[1]).toBeCloseTo(-100, 6);
 	});
 
-	// Latent bug: hours are counted from fromTs, while the report looks them up by UTC hour of the entry. The scripts
-	// take dates, so fromTs is a UTC midnight; a --from with a time of day would shift every hour of the baseline.
-	it.fails('groups moves by the UTC hour also when the data does not start at midnight', () => {
+	// The report looks the baseline up by the UTC hour of the entry, so a --from with a time of day must not shift it.
+	it('groups moves by the UTC hour also when the data does not start at midnight', () => {
 		const at5 = new Float64Array(10);
 		at5[0] = 100;
 		at5[2] = 101;
