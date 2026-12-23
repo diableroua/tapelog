@@ -146,7 +146,8 @@ describe('batch equals trade by trade', () => {
 	});
 });
 
-describe('no lookahead', () => {
+// Twelve ranked passes of up to 11 500 trades for each seed: under 1 s alone, 2 s beside the Feed suites.
+describe('no lookahead', { timeout: 15_000 }, () => {
 	type Known = Series & { ranks: ReturnType<SeriesRanker['rank']>; label: string | undefined };
 
 	/** Series known before `now`, with ranks and labels, as the feed computes them. */
