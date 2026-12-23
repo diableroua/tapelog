@@ -6,7 +6,8 @@ import { Labeler } from './labels/Labeler.ts';
 import { LevelCounter } from './levels/LevelCounter.ts';
 import { LevelVolume } from './levels/LevelVolume.ts';
 import { dropOverlaps } from './outcomes/dropOverlaps.ts';
-import { FEE_BPS, fixed, groupBy, replay } from './replay.ts';
+import { FEE_BPS } from './costs.ts';
+import { fixed, groupBy, replay } from './replay.ts';
 import { blockBootstrap, mean } from './stats/stats.ts';
 
 const STEPS: Record<string, number> = { BTCUSDT: 50, ETHUSDT: 2 };
