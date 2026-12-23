@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { Aggregator, MINUTE, type Trade } from '@tapelog/core';
 
 /**
- * For tests: a minute recorded from an exchange, as JSON lines. The first line says where and when it was recorded
- * and holds the exchange's 1-minute candle; every other line is one raw row of the exchange's own format.
+ * For tests: a minute recorded from an exchange, as JSON lines. The first line says where it was recorded and when
+ * the recording session started (`sessionStart`, before the minute when a stream was open ahead of it), and holds the
+ * exchange's 1-minute candle; every other line is one raw row of the exchange's own format.
  */
 export function readMinute<Head, Row>(url: URL): { head: Head; rows: Row[] } {
 	const [head, ...rows] = readFileSync(url, 'utf8').trim().split('\n');

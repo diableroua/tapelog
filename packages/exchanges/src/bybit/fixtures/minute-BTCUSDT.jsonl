@@ -1,4 +1,4 @@
-{"recorded":"2026-12-23T10:23:57.374Z","source":"GET api.bybit.com/v5/market/recent-trade polled every 3 s, and /v5/market/kline interval=1","minute":1798021500000,"polls":19,"candle":["1798021500000","47251.5","47251.5","47227.6","47243","15.686","741028.5156"]}
+{"sessionStart":"2026-12-23T10:23:57.374Z","source":"GET api.bybit.com/v5/market/recent-trade polled every 3 s, and /v5/market/kline interval=1","minute":1798021500000,"polls":19,"candle":["1798021500000","47251.5","47251.5","47227.6","47243","15.686","741028.5156"]}
 {"execId":"6545ed98-f421-5dd1-bad2-767bfb400fe1","price":"47243.00","size":"0.026","side":"Sell","time":"1798021559811","isBlockTrade":false,"isRPITrade":false}
 {"execId":"018b68a1-4f3e-5999-bba4-cad736fdaaa6","price":"47243.10","size":"0.001","side":"Sell","time":"1798021558798","isBlockTrade":false,"isRPITrade":false}
 {"execId":"95b1f3b0-8d4e-5671-906f-9c679de53c3d","price":"47243.30","size":"0.001","side":"Sell","time":"1798021558798","isBlockTrade":false,"isRPITrade":false}

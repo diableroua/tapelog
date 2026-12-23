@@ -1,4 +1,4 @@
-{"recorded":"2026-12-23T10:23:57.374Z","source":"GET www.okx.com/api/v5/market/history-trades and /market/history-candles bar=1m","minute":1798019760000,"ctVal":"0.01","candle":["1798019760000","47155.1","47175.7","47155","47163.9","1015.07","10.1507","478778.38842","1"],"before":{"tradeId":"3340954796","px":"47155.1","sz":"0.04","side":"buy","ts":"1798019759943","source":"0"}}
+{"sessionStart":"2026-12-23T10:23:57.374Z","source":"GET www.okx.com/api/v5/market/history-trades and /market/history-candles bar=1m","minute":1798019760000,"ctVal":"0.01","candle":["1798019760000","47155.1","47175.7","47155","47163.9","1015.07","10.1507","478778.38842","1"],"before":{"tradeId":"3340954796","px":"47155.1","sz":"0.04","side":"buy","ts":"1798019759943","source":"0"}}
 {"tradeId":"3340955831","px":"47163.9","sz":"3.8","side":"sell","ts":"1798019819540","source":"0"}
 {"tradeId":"3340955830","px":"47163.9","sz":"0.02","side":"sell","ts":"1798019819540","source":"0"}
 {"tradeId":"3340955829","px":"47163.9","sz":"0.01","side":"sell","ts":"1798019819540","source":"0"}
