@@ -172,6 +172,21 @@ describe('ReactionTracker', () => {
 		}
 	});
 
+	// 10 bps of 100 000 is a step of 100, and of 100 a step of 0.1. In floating point 100 100 / 100 000 − 1 and its
+	// likes come out just under 0.001, so X must allow for rounding also when it is the chosen size.
+	it.each([
+		{ step: 100, entry: 100_000, below: 99_900, above: 100_100 },
+		{ step: 0.1, entry: 100, below: 99.9, above: 100.1 },
+	])('counts a move of exactly X when X equals the step ($step at $entry)', ({ step, entry, below, above }) => {
+		const result = (approach: Side, price: number) => {
+			const tracker = new ReactionTracker(step, 10, 60_000);
+			tracker.add(visit(0, approach));
+			return [entry, price].flatMap((p, i) => tracker.push(trade(i * 1000, p)))[0]?.result;
+		};
+		expect([result(1, above), result(-1, above)]).toEqual(['broken', 'held']);
+		expect([result(1, below), result(-1, below)]).toEqual(['held', 'broken']);
+	});
+
 	it('drops a case with a hole in the data', () => {
 		expect(
 			react(1, [

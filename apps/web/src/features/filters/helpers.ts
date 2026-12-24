@@ -44,17 +44,25 @@ export const stepOf = (steps: number[], saved: MarketFilters | undefined) =>
 
 /**
  * The smallest reaction size of at least one step at this price, Infinity when every size is smaller.
- * `previous` is the last answer for the same step: a smaller size than that returns only with a margin.
+ * `previous` is the last answer for the same step: a smaller size than that returns only with a margin, and it stays
+ * while the price is unknown. null when no price was known yet: no size has been refused, so none needs the margin.
  */
-export const smallestReaction = (step: number, price: number, previous = 0) =>
-	REACTIONS_BPS.find((xBps) => {
-		const margin = xBps < previous ? 1 + REACTION_RETURN_SHARE : 1;
+export function smallestReaction(step: number, price: number | null, previous: number | null = null): number | null {
+	if (price === null) return previous;
+	const fits = (xBps: number) => {
+		const margin = xBps < (previous ?? 0) ? 1 + REACTION_RETURN_SHARE : 1;
 		return xBps * price >= step * 10_000 * margin;
-	}) ?? Infinity;
+	};
+	return REACTIONS_BPS.find(fits) ?? Infinity;
+}
 
-/** Sizes to choose from. Until the smallest one is known, only the remembered size. */
-export function reactionOptions(smallest: number | undefined, saved: number): number[] {
+/**
+ * Sizes to choose from. Without any price (null) only one step is known to be allowed. Before the service has
+ * reported (undefined) only the remembered size is listed.
+ */
+export function reactionOptions(smallest: number | null | undefined, saved: number): number[] {
 	if (smallest === undefined) return [saved];
+	if (smallest === null) return [ONE_STEP_BPS];
 	const fitting = REACTIONS_BPS.filter((xBps) => xBps >= smallest);
 	return fitting.length ? fitting : [ONE_STEP_BPS];
 }

@@ -28,10 +28,10 @@ const quietRange = (price: number, xBps: number) => ({
 });
 
 /**
- * One step at the entry price, in bps. Shortened by a billionth of itself: a move of exactly one step must reach it
- * despite the rounding in toBps, which is many orders of magnitude smaller.
+ * X at the entry price: the chosen size, but at least one step. Shortened by a billionth of itself: a move of exactly
+ * X must reach it despite the rounding in toBps, which is many orders of magnitude smaller.
  */
-const stepBps = (step: number, price: number) => (step / price) * 10_000 * (1 - 1e-9);
+const reactionBps = (step: number, xBps: number, price: number) => Math.max(xBps, (step / price) * 10_000) * (1 - 1e-9);
 
 /**
  * Which comes first from the entry price: X against the approach, X along it, or the horizon.
@@ -96,7 +96,7 @@ export class ReactionTracker<T extends Visit> {
 		while (this.#waiting.length && this.#waiting[0]!.ts + this.#delayMs <= trade.ts) {
 			const visit = this.#waiting.shift()!;
 			if (trade.ts - visit.ts - this.#delayMs > this.#maxLagMs) continue;
-			const xBps = Math.max(this.#xBps, stepBps(this.#step, trade.price));
+			const xBps = reactionBps(this.#step, this.#xBps, trade.price);
 			const active = { visit, ts: trade.ts, price: trade.price, xBps };
 			this.#active.push(active);
 			this.#narrowQuiet(active);

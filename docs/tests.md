@@ -42,8 +42,8 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Level bucket, edge price goes up | `levels/levels.test.ts:26` | proven (C17) |
 | New visit only after a move of one step away | `levels/levels.test.ts:15` | proven (C18) |
 | Held/broken: which X comes first, a move of exactly X counts; none at the horizon | `levels/levels.test.ts:38,50,74,108` | proven (C19, C20) |
-| X never less than one step at the entry price, both directions; exactly one step counts | `levels/levels.test.ts:126,145,165`, `levels/levelHistory.test.ts:38` | proven (C30–C35) |
-| Unknown result after a data gap (parts never joined) | `levels/levelHistory.test.ts:49`, `levels/levels.test.ts:175` | proven |
+| X never less than one step at the entry price, both directions; exactly one step counts whatever the rounding, also when X equals the step | `levels/levels.test.ts:126,145,165,177`, `levels/levelHistory.test.ts:38,50` | proven (C30–C37) |
+| Unknown result after a data gap (parts never joined) | `levels/levelHistory.test.ts:56`, `levels/levels.test.ts:190` | proven |
 | Order of high and low inside a 1 s bar (rising: open, low, high, close) | `levels/levelHistory.test.ts:23` | proven (C21) |
 | Base step ≈ 0.02 % of price, 1/2/5 × 10ⁿ, tick allows | `levels/steps.test.ts:4,13` | proven (C25 equivalent, see below) |
 | Alignment: median offset, shift rounded, no −0, > 2 % not aligned | `levels/align.test.ts:26-41` | proven (C22) |
@@ -132,7 +132,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Market search: recorded first, at most 50 | `features/markets/helpers.test.ts:74` | proven (W9) |
 | Stores notify only on a new value | `hooks/createStore.test.ts:4` | proven (W10) |
 | Steps offered: shared by all shown columns | `features/filters/helpers.test.ts:66` | proven (W8) |
-| Reaction sizes offered: at least one step, else "1 step"; the remembered size returns; no switching around the limit | `features/filters/helpers.test.ts:85,95,104` | proven (W17–W23) |
+| Reaction sizes offered: at least one step, else "1 step"; the remembered size returns; no switching around the limit; an unknown price refuses no size | `features/filters/helpers.test.ts:85,95,104,116` | proven (W17–W26) |
 | Tape: new rows on top, limit, fixed period not extended | `features/tape/helpers.test.ts:8,20` | proven (W5) |
 | Marks mean after fees | `features/marks/helpers.test.ts:4` | proven (W6) |
 | Tiling: split, swap, remove, resize, hidden kept | `components/Tiling/helpers.test.ts` | proven (W7) |
@@ -246,11 +246,13 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | C28 | `Aggregator`: buy volume from sells | KILLED: "cells keep every trade and its volume, by aggressor side" |
 | C29 | `SeriesBuilder`: trade count not increased | KILLED: "series keep every trade after the first and its volume" |
 | C30 | `ReactionTracker`: X not limited by the step | KILLED: "never reacts to less than one step at the entry price", levelHistory |
-| C31 | `ReactionTracker`: one step without the rounding allowance | KILLED: "counts a move of exactly one step whatever the rounding" |
+| C31 | `ReactionTracker`: X without the rounding allowance | KILLED: "counts a move of exactly one step whatever the rounding" |
 | C32 | `ReactionTracker`: always one step, X ignored | KILLED: "never reacts to less than one step…" (X = 200 bps) and five others |
 | C33 | `ReactionTracker`: one step at the price of the visit | KILLED: "takes the step at the price of the entry, not of the visit…" |
 | C34 | `levelHistory`: step not passed on | KILLED: "does not count a move inside the level as a reaction" |
 | C35 | `ReactionTracker`: quiet range of twice X | KILLED: "never reacts to less than one step…" and others |
+| C36 | `ReactionTracker`: rounding allowance on the step only, not on a chosen X equal to it (the code of b74bbae) | KILLED: "counts a move of exactly X when X equals the step", levelHistory "ends a reaction at exactly one step…" |
+| C37 | `ReactionTracker`: quiet range wider than X by 3 millionths of it | KILLED: "counts a move of exactly X when X equals the step" and others |
 | LA1 | `aftermath`: retention before its time | KILLED: "series, ranks, labels and aftermath at t ignore trades after t" |
 | LA2 | `aftermath`: reversal window not cut at now | KILLED: same |
 | LA3 | `aftermath`: bar of the second still open used | KILLED: same |
@@ -353,7 +355,10 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | W20 | `smallestReaction`: margin always | KILLED: "offers only the reaction sizes of at least one step" |
 | W21 | `reactionOptions`: 80 bps instead of "1 step" | KILLED: same |
 | W22 | `reactionOf`: always the smallest size | KILLED: "uses the smallest size offered while the remembered one is too small…" |
-| W23 | `reactionOptions`: every size offered before the price is known | KILLED: same |
+| W23 | `reactionOptions`: every size offered before the first status | KILLED: same |
+| W24 | `smallestReaction`: an unknown price kept as "every size too small" (the behaviour of b74bbae) | KILLED: "offers one step while no price is known, and then every size that fits without a margin" |
+| W25 | `smallestReaction`: an unknown price forgets the last limit | KILLED: same |
+| W26 | `reactionOptions`: the remembered size while no price is known | KILLED: same |
 | R1 | `Labeler`: no warm-up | KILLED: both label tests |
 | R2 | `Labeler`: reversal at 70 % lost | KILLED: "labels pushed, then reverted" |
 | R3 | `OutcomeTracker`: lag limit × 100 | KILLED: "skips a case with a hole in the data" |

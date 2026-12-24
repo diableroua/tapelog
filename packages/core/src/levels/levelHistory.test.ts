@@ -46,6 +46,13 @@ it('levelHistory does not count a move inside the level as a reaction', () => {
 	expect(resultAfter(1010.1, 1021)).toBe('broken');
 });
 
+// X = 10 bps of 100 000 is exactly the step of 100: 100 100 is reached first, so what follows does not matter.
+it('levelHistory ends a reaction at exactly one step when X equals the step', () => {
+	const bars = [99_950, 100_000, 100_100, 99_890].map((price, i) => flat(i * 1000, price));
+	const { visits, reactions } = levelHistory([bars], 100, 10, 60_000);
+	expect(reactions.get(visits[0]!)).toMatchObject({ result: 'broken', entryPrice: 100_000, exitPrice: 100_100 });
+});
+
 it('levelHistory carries nothing over a hole', () => {
 	const before = [flat(0, 1005), flat(1000, 1011)];
 	const after = [flat(1_800_000, 1000), flat(1_801_000, 1011)];
