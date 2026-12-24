@@ -1,20 +1,32 @@
 .box {
-	position: relative;
+	/* Each list belongs to its own field. */
+	anchor-scope: --search-select;
 }
 .input {
+	anchor-name: --search-select;
 	width: 130px;
 }
+/* In the top layer, so windows do not clip it. Under the field or above it, where there is more room. */
 .list {
-	position: absolute;
-	z-index: 10;
-	top: 100%;
-	left: 0;
+	position-anchor: --search-select;
+	position-area: block-end span-inline-end;
+	position-try-fallbacks:
+		flip-block,
+		flip-inline,
+		flip-block flip-inline;
+	position-try-order: most-height;
+	/* Hidden while the field is scrolled out of its window. */
+	position-visibility: anchors-visible;
+	inset: auto;
+	/* Turns to the other side rather than get narrower. */
+	width: max-content;
 	min-width: 220px;
-	max-height: 60vh;
-	margin: 2px 0 0;
+	max-height: min(60vh, 100% - 4px);
+	margin: 2px 0;
 	padding: 0;
 	overflow: auto;
 	list-style: none;
+	color: var(--text);
 	background: var(--panel);
 	border: 1px solid var(--dim);
 	border-radius: 3px;

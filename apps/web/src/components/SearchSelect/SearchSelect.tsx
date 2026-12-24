@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import styles from './SearchSelect.module.css';
 
 type Option = { value: string; note: string };
@@ -26,6 +26,7 @@ export function SearchSelect({ label, value, placeholder, search, empty, onChoos
 	const isOpen = text !== null;
 	const options = isOpen ? search(text) : [];
 
+	useLayoutEffect(() => list.current?.showPopover(), [isOpen]);
 	useEffect(() => list.current?.children[active]?.scrollIntoView({ block: 'nearest' }), [active]);
 
 	const open = (next: string) => {
@@ -63,8 +64,15 @@ export function SearchSelect({ label, value, placeholder, search, empty, onChoos
 				onKeyDown={onKeyDown}
 			/>
 			{isOpen && (
-				// Keeps the focus in the field, so that a click is not lost with the list.
-				<ul ref={list} class={styles.list} role="listbox" onPointerDown={(event) => event.preventDefault()}>
+				// Open while the field has the focus, so a manual popover. A press on it keeps the focus in the field,
+				// so that a click is not lost with the list.
+				<ul
+					ref={list}
+					popover="manual"
+					class={styles.list}
+					role="listbox"
+					onPointerDown={(event) => event.preventDefault()}
+				>
 					{options.map((option, i) => (
 						<li
 							key={option.value}

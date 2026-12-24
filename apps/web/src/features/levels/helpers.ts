@@ -154,3 +154,25 @@ export function lineOf({ market, level, aligned }: LevelChoice, view: Pick<Level
 	const column = view?.columns.find((item) => item.market === market);
 	return column ? level - shiftOf(column) : aligned;
 }
+
+/** `waiting`: the levels are there, but not yet the line of the price. `go`: scroll to it now. */
+export type ScrollState = { rangePct: number; phase: 'loading' | 'waiting' | 'go' | 'done' };
+
+type ScrollEvent =
+	| { type: 'rows'; rangePct: number; isLoaded: boolean; hasPrice: boolean }
+	/** The user scrolls, clicks or presses a key in the grid. */
+	| { type: 'user' };
+
+/**
+ * When the grid scrolls to the price by itself: once after the levels have loaded and once for another range. The
+ * price arrives with the live stream, the rows with the poll, so the line can come later than the levels, unless the
+ * user has started to use the grid. New levels are always loading first: a change that asks for them is first drawn
+ * with the old ones, and a scroll made then does not count.
+ */
+export function nextScroll(state: ScrollState, event: ScrollEvent): ScrollState {
+	if (event.type === 'user') return state.phase === 'waiting' ? { ...state, phase: 'done' } : state;
+	const { rangePct, isLoaded, hasPrice } = event;
+	if (!isLoaded) return { rangePct, phase: 'loading' };
+	const isDue = state.phase === 'loading' || state.phase === 'waiting' || state.rangePct !== rangePct;
+	return { rangePct, phase: !isDue ? 'done' : hasPrice ? 'go' : 'waiting' };
+}
