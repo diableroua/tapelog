@@ -1,5 +1,5 @@
 import { levelOf } from '@tapelog/core';
-import { useMemo } from 'preact/hooks';
+import { useLayoutEffect, useMemo } from 'preact/hooks';
 import { statusOf, type LevelsView, type LiveState } from '../../../api';
 import { useLive } from '../../../hooks';
 import type { Period } from '../../../lib';
@@ -34,8 +34,7 @@ type Props = {
 	/** Reference level of the chosen level. */
 	selected: number | null;
 	onHover: (level: number | null) => void;
-	/** null forgets the chosen level. */
-	onSelect: (choice: LevelChoice | null) => void;
+	onSelect: (choice: LevelChoice) => void;
 };
 
 /** Levels of every column on the reference scale with their summary: one grid, one scroll. */
@@ -61,8 +60,9 @@ export function LevelsGrid(props: Props) {
 		JSON.stringify([columns, step, rangePct, props.period]),
 		rows.some((row) => row.level === current),
 	);
-	const { active, move, focusIn } = useGridFocus(rows, columns.length, current);
+	const focus = useGridFocus(grid, rows, columns.length, current);
 	const highlight = useHighlight(props.onHover);
+	useLayoutEffect(() => highlight.focus(focus.byKeys), [focus.byKeys]);
 	/** An empty cell opens nothing. A summary cell opens the level of the reference market. */
 	const choose = (cell: GridCell | null) => {
 		if (!cell) return;
@@ -71,13 +71,7 @@ export function LevelsGrid(props: Props) {
 		const market = columns[index];
 		if (!hasData || market === null || market === undefined) return;
 		const shift = shiftOf(view?.columns.find((column) => column.market === market));
-		props.onSelect({ market, level: cell.level + shift, aligned: cell.level });
-	};
-
-	const onKeyDown = (event: KeyboardEvent) => {
-		if (event.key === 'Enter') choose(cellOf(event.target));
-		else if (event.key === 'Escape') props.onSelect(null);
-		else move(event);
+		props.onSelect({ market, level: cell.level + shift, aligned: cell.level, reference, step });
 	};
 
 	const note = !view
@@ -90,20 +84,21 @@ export function LevelsGrid(props: Props) {
 			ref={grid}
 			role="grid"
 			aria-label="Levels"
-			class={[styles.grid, columns.length === 1 && styles.full, error && view && styles.stale]
+			class={[
+				styles.grid,
+				columns.length === 1 && styles.full,
+				error && view && styles.stale,
+				focus.byKeys !== null && styles.byKeys,
+			]
 				.filter(Boolean)
 				.join(' ')}
 			onPointerOver={(event) => highlight.point(cellOf(event.target)?.level ?? null)}
 			onPointerLeave={() => highlight.point(null)}
-			onFocusIn={(event) => {
-				const cell = cellOf(event.target);
-				if (cell) focusIn(cell);
-				// A click leaves the focus behind it: only the focus moved with the keys points at a level.
-				highlight.focus((event.target as Element).matches(':focus-visible') ? (cell?.level ?? null) : null);
-			}}
-			onFocusOut={(event) => !grid.current?.contains(event.relatedTarget as Node) && highlight.focus(null)}
+			onPointerDown={focus.pointerDown}
+			onFocusIn={focus.focusIn}
+			onFocusOut={focus.focusOut}
 			onClick={(event) => choose(cellOf(event.target))}
-			onKeyDown={onKeyDown}
+			onKeyDown={(event) => (event.key === 'Enter' ? choose(cellOf(event.target)) : focus.move(event))}
 		>
 			<div role="row" class={styles.headRow}>
 				<SummaryHead incomplete={coverage.incomplete} error={error} onGoToPrice={goToPrice} />
@@ -131,7 +126,7 @@ export function LevelsGrid(props: Props) {
 					labels={labels}
 					isCurrent={row.level === current}
 					isSelected={row.level === selected}
-					focusColumn={row.level === active?.level ? active.column : null}
+					focusColumn={row.level === focus.active?.level ? focus.active.column : null}
 				/>
 			))}
 			{note && <p class={`${styles.note} dim`}>{note}</p>}

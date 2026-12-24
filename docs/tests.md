@@ -15,7 +15,7 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 | packages/core | 26 | 0 | 0 | 0 |
 | packages/exchanges | 24 | 0 | 0 | 0 |
 | apps/service | 35 | 0 | 0 | 1 |
-| apps/web | 19 | 0 | 0 | 1 |
+| apps/web | 21 | 0 | 0 | 1 |
 | apps/research | 7 | 0 | 0 | 0 |
 | Root rules | 3 | 0 | 0 | 0 |
 
@@ -145,7 +145,9 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Tooltip: open while its element is entered, text follows, dismissed by a click or a key (`nextTip`) | `components/Tooltip/helpers.test.ts` | proven (W27–W30) |
 | Choosing the same level of the same market again forgets it (`chosenAfter`) | `features/levels/helpers.test.ts` | proven (W31, W32) |
 | Tape names the marked level at the market's own prices and why it is marked (`markedNote`) | `features/tape/helpers.test.ts` | proven (W33, W34) |
-| `useLayout`, `usePause` and `useReaction` call the helpers above | none: needs the DOM, and the web has no component tests by project rule | missing |
+| A chosen level is gone with another step, reference or without its market, and stays while levels load (`standingChoice`) | `features/levels/helpers.test.ts` | proven (W35–W37) |
+| The line of the chosen level follows the shift of its market (`lineOf`) | `features/levels/helpers.test.ts` | proven (W38, W39) |
+| `useLayout`, `usePause` and `useReaction` call the helpers above; `Terminal` drops a choice that no longer stands; the listeners of `Tooltip` (pointer, focus, keys, changed text); the focus of the levels grid (`useGridFocus`: outline and level pointed at only for focus moved by keys) and `useHighlight`; Escape (`useEscape`, taken by a drag in `Tiling`) | none: needs the DOM, and the web has no component tests by project rule | missing |
 
 ## apps/research
 
@@ -397,6 +399,11 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | W32 | `chosenAfter`: never forgets | KILLED: same |
 | W33 | `markedNote`: no shift | KILLED: "names the marked level at the prices of the market…" |
 | W34 | `markedNote`: chosen and pointed at swapped | KILLED: same |
+| W35 | `standingChoice`: step not compared | KILLED: "is gone with another step: level 952 of 50 is 47600–47650" |
+| W36 | `standingChoice`: reference not compared | KILLED: "is gone with another reference, also at the same step" |
+| W37 | `standingChoice`: market not looked for | KILLED: "is gone when its market is not shown or has no levels" |
+| W38 | `lineOf`: always the line at the time of the choice | KILLED: "moves to another line when the shift of its market changes…" |
+| W39 | `lineOf`: the market's own level while the levels load | KILLED: same |
 | R1 | `Labeler`: no warm-up | KILLED: both label tests |
 | R2 | `Labeler`: reversal at 70 % lost | KILLED: "labels pushed, then reverted" |
 | R3 | `OutcomeTracker`: lag limit × 100 | KILLED: "skips a case with a hole in the data" |

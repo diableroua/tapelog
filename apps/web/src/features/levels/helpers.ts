@@ -132,5 +132,25 @@ export function offsetText(column: LevelColumn | undefined, isReference: boolean
 }
 
 /** The chosen level after a choice: choosing the same level of the same market again forgets it. */
-export const chosenAfter = (before: LevelChoice | null, choice: LevelChoice | null) =>
-	before && choice && before.market === choice.market && before.level === choice.level ? null : choice;
+export const chosenAfter = (before: LevelChoice | null, choice: LevelChoice) =>
+	before?.market === choice.market && before.level === choice.level ? null : choice;
+
+/**
+ * The choice while it still names the prices it was made at: with the same step and reference market, and its market
+ * among those with levels. Levels and prices that are loading do not matter.
+ */
+export const standingChoice = (
+	choice: LevelChoice | null,
+	reference: number | undefined,
+	step: number | undefined,
+	levelMarkets: (number | null)[],
+) =>
+	choice?.reference === reference && choice?.step === step && levelMarkets.includes(choice?.market ?? null)
+		? choice
+		: null;
+
+/** The line of the chosen level: its market's shift can change with new data. While that is loading, as when chosen. */
+export function lineOf({ market, level, aligned }: LevelChoice, view: Pick<LevelsView, 'columns'> | undefined) {
+	const column = view?.columns.find((item) => item.market === market);
+	return column ? level - shiftOf(column) : aligned;
+}

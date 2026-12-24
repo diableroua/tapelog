@@ -1,4 +1,5 @@
-import { useState } from 'preact/hooks';
+import type { RefObject } from 'preact';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { GridRow } from './types';
 
 /** A cell of the grid: the reference level of its line and its column, SUMMARY_COLUMN for the summary. */
@@ -26,9 +27,23 @@ export function cellOf(target: EventTarget | null): GridCell | null {
 /**
  * One tab stop for the whole grid (roving tabindex): the last focused cell, else the cell of `home` in the summary,
  * else the first line. Arrow keys move the focus between cells.
+ * `byKeys` is the level of the focused cell when the keys brought the focus there. It is recorded as the focus moves:
+ * the browser turns `:focus-visible` on for a clicked cell too at the next key press.
  */
-export function useGridFocus(rows: GridRow[], columnCount: number, home: number | null) {
+export function useGridFocus(
+	grid: RefObject<HTMLElement | null>,
+	rows: GridRow[],
+	columnCount: number,
+	home: number | null,
+) {
 	const [focused, setFocused] = useState<GridCell | null>(null);
+	const [isByKeys, setIsByKeys] = useState(false);
+	/** The cell focused when the window lost the focus: it gets it back as it was. */
+	const left = useRef<EventTarget | null>(null);
+	// A focused line that leaves the grid takes the focus along without an event.
+	useLayoutEffect(() => {
+		if (isByKeys && !grid.current?.contains(document.activeElement)) setIsByKeys(false);
+	});
 	const has = (level: number | null | undefined) => rows.some((row) => row.level === level);
 	const level = has(focused?.level) ? focused!.level : has(home) ? home : (rows[0]?.level ?? null);
 	const active: GridCell | null = level === null ? null : { level, column: focused?.column ?? SUMMARY_COLUMN };
@@ -37,14 +52,34 @@ export function useGridFocus(rows: GridRow[], columnCount: number, home: number 
 		const delta = MOVES[event.key];
 		if (!delta || !active || !cellOf(event.target)) return;
 		event.preventDefault();
+		setIsByKeys(true); // also at the edge, where the focus stays
 		const index = rows.findIndex((row) => row.level === active.level);
 		const next = {
 			level: rows[clamp(index + delta.rows, 0, rows.length - 1)]!.level,
 			column: clamp(active.column + delta.columns, SUMMARY_COLUMN, columnCount - 1),
 		};
-		const grid = event.currentTarget as HTMLElement;
 		// Focusing the cell reports it back through `focusIn`.
-		grid.querySelector<HTMLElement>(`[data-level="${next.level}"] > [data-column="${next.column}"]`)?.focus();
+		grid.current
+			?.querySelector<HTMLElement>(`[data-level="${next.level}"] > [data-column="${next.column}"]`)
+			?.focus();
 	};
-	return { active, move, focusIn: (cell: GridCell) => setFocused(cell) };
+	const focusIn = (event: FocusEvent) => {
+		const cell = cellOf(event.target);
+		if (cell) setFocused(cell);
+		if (event.target !== left.current)
+			setIsByKeys(cell !== null && (event.target as Element).matches(':focus-visible'));
+		left.current = null;
+	};
+	const focusOut = (event: FocusEvent) => {
+		if (document.activeElement === event.target) left.current = event.target;
+		else setIsByKeys(false);
+	};
+	return {
+		active,
+		byKeys: isByKeys && focused ? focused.level : null,
+		move,
+		focusIn,
+		focusOut,
+		pointerDown: () => setIsByKeys(false),
+	};
 }

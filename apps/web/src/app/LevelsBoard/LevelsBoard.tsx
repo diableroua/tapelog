@@ -2,7 +2,7 @@ import type { Market, Venue } from '../../api';
 import { useStore, type Store } from '../../hooks';
 import { TYPE_NAMES } from '../../lib';
 import type { Filters } from '../../features/filters';
-import { LevelsGrid, type LevelChoice, type LevelQuery } from '../../features/levels';
+import { LevelsGrid, lineOf, type LevelChoice, type LevelQuery } from '../../features/levels';
 import type { Coin } from '../../features/markets';
 import { Ticker } from '../../features/status';
 import { ColumnHead } from '../ColumnHead';
@@ -23,8 +23,10 @@ type Props = {
 	query: LevelQuery | undefined;
 	/** Market with levels of each column, null for a column without the shared step. */
 	levelMarkets: (number | null)[];
+	/** The first of them. */
+	reference: number | undefined;
 	selected: LevelChoice | null;
-	onSelect: (choice: LevelChoice | null) => void;
+	onSelect: (choice: LevelChoice) => void;
 	onHover: (level: number | null) => void;
 	levels: Store<LevelsState>;
 	onChoose: (market: Market) => void;
@@ -41,6 +43,7 @@ export function LevelsBoard({
 	filters,
 	query,
 	levelMarkets,
+	reference,
 	selected,
 	onSelect,
 	onHover,
@@ -48,7 +51,6 @@ export function LevelsBoard({
 	...handlers
 }: Props) {
 	const { data: view, error } = useStore(levels, (value) => value);
-	const reference = levelMarkets.find((id) => id !== null) ?? undefined;
 	const primary = columns.find(({ market }) => market)?.market;
 	const columnOf = (market: Market) => view?.columns.find((column) => column.market === market.id);
 	const nothing = columns.length
@@ -81,6 +83,8 @@ export function LevelsBoard({
 				<p class={styles.nothing}>{nothing}</p>
 			) : (
 				<LevelsGrid
+					// Levels of another step or reference are other prices: focus and highlight start over.
+					key={`${reference}:${query.step}`}
 					view={view}
 					error={error}
 					columns={levelMarkets}
@@ -90,7 +94,7 @@ export function LevelsBoard({
 					rangePct={filters.rangePct}
 					period={filters.period}
 					labels={filters.labels}
-					selected={selected?.aligned ?? null}
+					selected={selected && lineOf(selected, view)}
 					onHover={onHover}
 					onSelect={onSelect}
 				/>

@@ -1,7 +1,7 @@
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useState } from 'preact/hooks';
 import type { Market, Venue } from '../../api';
 import { Tiling, WindowMenu, type TileWindow } from '../../components';
-import { createStore } from '../../hooks';
+import { createStore, useEscape } from '../../hooks';
 import {
 	ColumnToggles,
 	FilterBar,
@@ -14,8 +14,8 @@ import {
 	type Filters,
 } from '../../features/filters';
 import { tapeWindow, useLayout } from '../../features/layout';
-import { chosenAfter, LevelDetail, levelMarketsOf, type LevelChoice } from '../../features/levels';
-import { CoinPicker, exchangesOf, marketOf, type Coin } from '../../features/markets';
+import { chosenAfter, LevelDetail, levelMarketsOf, standingChoice, type LevelChoice } from '../../features/levels';
+import { CoinPicker, exchangesOf, marketOf } from '../../features/markets';
 import { MarksPanel } from '../../features/marks';
 import { StatusPanel } from '../../features/status';
 import { LevelsBoard, type Column } from '../LevelsBoard';
@@ -36,7 +36,7 @@ const note = (text: string) => <p class={`${styles.note} dim`}>{text}</p>;
 /** Puts independent features together in windows. Features do not know about each other. */
 export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 	const { filters, update, updateView, updateMarket } = useFilters(markets);
-	const [selected, setSelected] = useState<LevelChoice | null>(null);
+	const [choice, setChoice] = useState<LevelChoice | null>(null);
 	/**
 	 * The level under the pointer or the focus in the levels window, and the last levels answer: read by the levels
 	 * window and the tapes themselves, so that hovering and new levels redraw nothing else.
@@ -64,13 +64,20 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 	);
 	const { xBps } = reaction;
 	const query = step === undefined ? undefined : { period, step, xBps, horizonMin };
-	const opened = selected && shown.find((market) => market.id === selected.market);
 
 	/** Markets with levels: a market without the shared step keeps its column without them. */
 	const levelMarkets = levelMarketsOf(
 		columns.map(({ market }) => market),
 		query?.step,
 	);
+	const reference = levelMarkets.find((id) => id !== null) ?? undefined;
+	const selected = standingChoice(choice, reference, step, levelMarkets);
+	const opened = selected && shown.find((market) => market.id === selected.market);
+	// Forgotten for good: it does not come back with the old step or reference.
+	useLayoutEffect(() => {
+		if (selected !== choice) setChoice(null);
+	}, [selected, choice]);
+	useEscape(() => setChoice(null));
 
 	const present = [
 		'filters',
@@ -83,28 +90,21 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 	const layout = useLayout(present);
 
 	const change = (patch: Partial<Filters>) => {
-		if ('period' in patch) setSelected(null);
+		if ('period' in patch) setChoice(null);
 		update(patch);
 	};
-	const changeCoin = (coin: Coin) => {
-		setSelected(null);
-		updateView(coin);
-	};
-	const changeStep = (next: number) => {
-		setSelected(null);
-		if (primary) updateMarket(primary.id, { step: next });
-	};
+	const changeStep = (next: number) => primary && updateMarket(primary.id, { step: next });
 	// Built on the latest view: two quick choices in different columns both stay.
 	const choose = (market: Market) =>
 		updateView((latest) => ({ chosen: { ...latest.chosen, [chosenKey(market)]: market.id } }));
-	const select = (choice: LevelChoice | null) => {
-		const next = chosenAfter(selected, choice);
-		setSelected(next);
+	const select = (clicked: LevelChoice) => {
+		const next = chosenAfter(selected, clicked);
+		setChoice(next);
 		if (next && !layout.isOpen('detail')) layout.open('detail');
 	};
 	/** Closing the level detail also forgets the chosen level. */
 	const close = (id: string) => {
-		if (id === 'detail') setSelected(null);
+		if (id === 'detail') setChoice(null);
 		layout.close(id);
 	};
 	const setMinUsd = (market: number, minUsd: number) => updateMarket(market, { minUsd });
@@ -122,7 +122,7 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 						onChange={change}
 						onStep={changeStep}
 					>
-						<CoinPicker venues={venues} markets={markets} coin={view} onChange={changeCoin} />
+						<CoinPicker venues={venues} markets={markets} coin={view} onChange={updateView} />
 						<ColumnToggles
 							exchanges={exchanges}
 							hidden={view.hidden}
@@ -143,7 +143,8 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 					filters={filters}
 					query={query}
 					levelMarkets={levelMarkets}
-					selected={opened ? selected : null}
+					reference={reference}
+					selected={selected}
 					onSelect={select}
 					onHover={hovered.set}
 					levels={levels}
@@ -190,7 +191,7 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 					period={period}
 					labels={filters.labels}
 					step={query?.step}
-					selected={opened ? selected.aligned : null}
+					selected={selected}
 					hovered={hovered}
 					levels={levels}
 				/>

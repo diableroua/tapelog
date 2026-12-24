@@ -16,8 +16,9 @@
 .cell.empty {
 	cursor: default;
 }
+/* Drawn by the grid. */
 .cell:focus-visible {
-	outline-offset: -2px;
+	outline: none;
 }
 .cell > :first-child {
 	text-align: left;
