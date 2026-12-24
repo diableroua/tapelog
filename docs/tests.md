@@ -72,7 +72,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Late trade or snapshot trade never received: reported once via `onMissed` | `RecentIds.test.ts:71,170-271`, `bybit/...:178` | proven (E7) |
 | `HoleCursor`: ends by id, cut oldest ms, refuses foreign sources | `HoleCursor.test.ts:37-130` | proven (E8, E9) |
 | Silence 15 s reconnects; pings; restart on handler error | `openSocket.test.ts:51-194` | proven (E16) |
-| An outage is logged at its start with the reason and at its end with its length; retries and a close on purpose are not | `openSocket.test.ts:220-301` | proven (OS1–OS10) |
+| An outage is logged at its start with the reason and at its end with its length since the last message, sleep of the PC included; retries and a close on purpose are not | `openSocket.test.ts:220-328` | proven (OS1–OS12) |
 | Retry codes (OKX 500xx, Bybit 10006/10429), 429 holds the limiter; 5 attempts 2/4/8/16 s apart | `fetchJson.test.ts:32,44,51,63,85`, `okx/rest.test.ts:75`, `bybit/tickers.test.ts:70` | proven (E17, DL5) |
 | OKX REST paging by id and by time | `okx/rest.test.ts:31-54` | proven (E20) |
 | Archives: two at once, 9 days kept, broken file deleted | `archive/readArchive.test.ts:30-127` (promise reactions drained, no real waits) | proven (E18, E19) |
@@ -110,7 +110,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Batch saved whole or not at all; save extends the given segment | `storage/Storage.test.ts:152,163` | proven |
 | `close()` saves the rest, nothing after | `feed/Feed.test.ts:151,218` | proven (S9, FD1) |
 | Stop on a signal: final save, database closed, then unlock; once, on every signal, whatever step fails, workers not awaited | `handleStop.test.ts:36-78` | proven (S29, S30, ST1–ST5) |
-| Closing the writer empties the WAL file while readers are open | `storage/Storage.test.ts:319` | proven (DB1, DB2) |
+| Closing the writer empties the WAL file while readers are open, waiting at most 1 s for them | `storage/Storage.test.ts:319,332` | proven (DB1–DB4; the limit as set on the connection, the wait itself is SQLite's) |
 | Every printed line starts with the UTC time | `stampLines.test.ts:13,29` | proven (LT1–LT3); its use in `main.ts` checked by hand |
 | A restarted stream starts after the last stored trade | `feed/Recorder.test.ts:136` | proven (S26) |
 | Bar cache equals a fresh read | `levels/BarCache.test.ts:31-181` | proven (sampled) |
@@ -280,6 +280,8 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | OS8 | `openSocket`: a close on purpose logged | KILLED: "logs nothing when it is closed on purpose" |
 | OS9 | `openSocket`: close code left out | KILLED: "logs an outage once…" |
 | OS10 | `openSocket`: silence reported as a close | KILLED: "logs a connection lost by silence" |
+| OS11 | `openSocket`: length counted from noticing the loss | KILLED: "counts an outage from the last message…", "counts the hours the PC slept…" |
+| OS12 | `openSocket`: length counted from the first message of the connection | KILLED: "counts an outage from the last message…" |
 | E17 | `fetchJson`: 4 attempts | KILLED: "makes 5 attempts by default, 2, 4, 8 and 16 s apart…" |
 | E18 | `readArchive`: 3 archives at once | KILLED: "downloads or reads at most two archives at once" |
 | E19 | `readArchive`: 8 days kept | KILLED: "deletes archives of days before the 9 days…" |
@@ -326,7 +328,7 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | S26 | `Recorder`: stream without `after` | KILLED: "starts a stream after the last stored trade of its market" |
 | S27 | `startServer`: listen on every address | KILLED: "listens only on 127.0.0.1" |
 | S28 | `EventStream`: drop over 16 MB | KILLED: "drops a page that stopped reading once it holds more than 8 MB…" |
-| S29 | `handleStop`: recorder not closed | KILLED: "saves the last trades before unlocking the database, then exits" |
+| S29 | `handleStop`: recorder not closed | KILLED: "saves the last trades, stops the readers, closes the database, unlocks it and exits" |
 | S30 | `handleStop`: second signal stops again | KILLED: "does nothing on a second signal while stopping" |
 | ST1 | `handleStop`: database not closed | KILLED: "saves the last trades, stops the readers, closes the database, unlocks it and exits" |
 | ST2 | `handleStop`: database closed before the final save | KILLED: same |
@@ -335,6 +337,8 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | ST5 | `handleStop`: a failing step not logged | KILLED: same |
 | DB1 | `Database.close`: no checkpoint | KILLED: "empties the WAL file when the writer closes…" |
 | DB2 | `Database.close`: checkpoint without truncating | KILLED: same |
+| DB3 | `Database.close`: `busy_timeout` left at 5 s | KILLED: "waits at most 1 s for readers when it empties the WAL file…" |
+| DB4 | `Database.close`: `busy_timeout` set after the checkpoint | KILLED: same |
 | LT1 | `stampLines`: only the first line of a write | KILLED: "starts every line with the UTC time…" |
 | LT2 | `stampLines`: every write, also inside a line | KILLED: "puts one time on a line written in parts, bytes too" |
 | LT3 | `stampLines`: local time | KILLED: both |

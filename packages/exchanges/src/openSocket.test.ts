@@ -247,6 +247,33 @@ it('logs a connection lost by silence', async () => {
 	expect(logged()).toEqual(['Test BTC: connection lost, nothing received for 15 s']);
 });
 
+it('counts an outage from the last message, not from when the silence was noticed', async () => {
+	vi.spyOn(Math, 'random').mockReturnValue(0.5);
+	open();
+	answer();
+	await vi.advanceTimersByTimeAsync(5000);
+	latest().onmessage!({ data: 'trade' });
+	await vi.advanceTimersByTimeAsync(15_000 + 500); // noticed after 15 s, the next attempt starts 0.5 s later
+	await vi.advanceTimersByTimeAsync(1500);
+	answer();
+	expect(logged().at(-1)).toBe('Test BTC: connected after 17 s without a connection');
+});
+
+it('counts the hours the PC slept, when timers stand still and the clock jumps', async () => {
+	vi.spyOn(Math, 'random').mockReturnValue(0.5);
+	open();
+	answer();
+	vi.setSystemTime(Date.now() + 3 * 3600_000);
+	latest().onclose!({ code: 1006, reason: '' });
+	await vi.advanceTimersByTimeAsync(500);
+	await vi.advanceTimersByTimeAsync(1500);
+	answer();
+	expect(logged()).toEqual([
+		'Test BTC: connection lost, closed with code 1006',
+		'Test BTC: connected after 10802 s without a connection',
+	]);
+});
+
 it('logs that the first connection fails, once, and when it succeeds', async () => {
 	vi.spyOn(Math, 'random').mockReturnValue(0.5);
 	open();

@@ -40,13 +40,16 @@ export function openSocket(url: string, options: Options): () => void {
 	const connect = () => {
 		const current = new WebSocket(url);
 		let isConfirmed = false;
+		/** When the last message came. A loss is noticed later: after 15 s of silence, or when the PC wakes up. */
+		let aliveTs: number | undefined;
 		const logFailure = (reason: string, error?: unknown) => {
 			const text = error === undefined ? undefined : String(error);
 			if (outage && (text === undefined || text === outage.error)) return;
 			const line = `${name}: ${isConfirmed ? 'connection lost' : 'not connected'}, ${reason}`;
 			if (text === undefined) console.error(line);
 			else console.error(line, error);
-			outage = { sinceTs: outage?.sinceTs ?? Date.now(), error: text };
+			const sinceTs = (isConfirmed ? aliveTs : outage?.sinceTs) ?? Date.now();
+			outage = { sinceTs, error: text };
 		};
 		const reconnect = (reason: string, error?: unknown) => {
 			if (socket !== current) return;
@@ -92,6 +95,7 @@ export function openSocket(url: string, options: Options): () => void {
 		// Any message, a pong too, shows that the connection is alive.
 		current.onmessage = ({ data }) => {
 			if (socket !== current) return;
+			aliveTs = Date.now();
 			expectMessage();
 			safely('reading a message', () => {
 				const text = String(data);
