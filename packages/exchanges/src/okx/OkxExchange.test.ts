@@ -17,7 +17,7 @@ class FakeSocket {
 	sent: string[] = [];
 	onopen: (() => void) | undefined;
 	onmessage: ((event: { data: string }) => void) | undefined;
-	onclose: (() => void) | undefined;
+	onclose: ((event: { code: number; reason: string }) => void) | undefined;
 	url: string;
 
 	constructor(url: string) {
@@ -125,7 +125,7 @@ it('continues the ids on a new connection', async () => {
 	vi.useFakeTimers();
 	const { got, close, socket } = openStream();
 	socket.onmessage!({ data: trade(10) });
-	socket.onclose!();
+	socket.onclose!({ code: 1006, reason: '' });
 	// The first reconnection waits up to 1 s.
 	await vi.advanceTimersByTimeAsync(1000);
 	const next = FakeSocket.all[1]!;

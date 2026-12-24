@@ -2,7 +2,9 @@ const SILENCE_MS = 15_000;
 const MAX_DELAY_MS = 30_000;
 const PING_MS = 5000;
 
-type Handlers = {
+type Options = {
+	/** Names the connection in the log, for example the exchange and the ticker. */
+	name: string;
 	/** Throw to restart the socket: the new connection then shows whether anything was lost. */
 	onMessage: (data: string) => void;
 	onState: (isConnected: boolean) => void;
@@ -24,18 +26,31 @@ type Handlers = {
 /**
  * Keeps a WebSocket alive: reconnects with a growing random delay when it drops, goes silent or a handler throws.
  * A throw inside a WebSocket event handler would crash the service, so it is logged instead.
+ * An outage is logged when it starts and when it ends. Attempts in between are not, unless one throws a new error.
  */
-export function openSocket(url: string, { onMessage, onState, onOpen, isSubscribed, ping }: Handlers): () => void {
+export function openSocket(url: string, options: Options): () => void {
+	const { name, onMessage, onState, onOpen, isSubscribed, ping } = options;
 	let socket: WebSocket | undefined;
 	let timer: NodeJS.Timeout | undefined;
 	let pinger: NodeJS.Timeout | undefined;
 	let failures = 0;
+	/** The outage that is logged and not over, with the last error logged for it. */
+	let outage: { sinceTs: number; error: string | undefined } | undefined;
 
 	const connect = () => {
 		const current = new WebSocket(url);
 		let isConfirmed = false;
-		const restart = () => {
+		const logFailure = (reason: string, error?: unknown) => {
+			const text = error === undefined ? undefined : String(error);
+			if (outage && (text === undefined || text === outage.error)) return;
+			const line = `${name}: ${isConfirmed ? 'connection lost' : 'not connected'}, ${reason}`;
+			if (text === undefined) console.error(line);
+			else console.error(line, error);
+			outage = { sinceTs: outage?.sinceTs ?? Date.now(), error: text };
+		};
+		const reconnect = (reason: string, error?: unknown) => {
 			if (socket !== current) return;
+			logFailure(reason, error);
 			socket = undefined;
 			current.close();
 			onState(false);
@@ -48,18 +63,22 @@ export function openSocket(url: string, { onMessage, onState, onOpen, isSubscrib
 			try {
 				run();
 			} catch (error) {
-				console.error(`${url}: ${what} failed`, error);
-				restart();
+				reconnect(`${what} failed`, error);
 			}
 		};
 		const expectMessage = () => {
 			clearTimeout(timer);
-			timer = setTimeout(restart, SILENCE_MS);
+			timer = setTimeout(reconnect, SILENCE_MS, `nothing received for ${SILENCE_MS / 1000} s`);
 		};
 		const confirm = (data: string) => {
 			if (isConfirmed || !(isSubscribed?.(data) ?? true)) return;
 			isConfirmed = true;
 			failures = 0;
+			if (outage) {
+				const seconds = Math.round((Date.now() - outage.sinceTs) / 1000);
+				console.error(`${name}: connected after ${seconds} s without a connection`);
+				outage = undefined;
+			}
 			onState(true);
 		};
 		socket = current;
@@ -68,7 +87,7 @@ export function openSocket(url: string, { onMessage, onState, onOpen, isSubscrib
 			if (socket !== current) return;
 			const send = (message: string) => current.send(message);
 			if (ping !== undefined) pinger = setInterval(send, PING_MS, ping);
-			safely('subscribing', () => onOpen?.(send, restart));
+			safely('subscribing', () => onOpen?.(send, () => reconnect('restarted by the connector')));
 		};
 		// Any message, a pong too, shows that the connection is alive.
 		current.onmessage = ({ data }) => {
@@ -80,8 +99,8 @@ export function openSocket(url: string, { onMessage, onState, onOpen, isSubscrib
 				onMessage(text);
 			});
 		};
-		current.onerror = restart;
-		current.onclose = restart;
+		// An error is always followed by a close, which has the code; the error itself says nothing in Node.
+		current.onclose = ({ code, reason }) => reconnect(`closed with code ${code}${reason ? ` (${reason})` : ''}`);
 	};
 
 	connect();

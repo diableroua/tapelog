@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -315,3 +315,16 @@ it('samples at most 50 000 common seconds evenly by count', () => {
 	expect(diffs.every(({ diff }) => diff === 1)).toBe(true);
 	// It inserts 100 000 bars: about 1 s alone, but over 5 s once when several suites ran on this machine at once.
 }, 20_000);
+
+it('empties the WAL file when the writer closes, though level workers still have the database open', () => {
+	const { path, keep } = tempDatabase();
+	const writer = keep(openStorage(path));
+	const reader = keep(openStorage(path, { isReadOnly: true }));
+	const trades = { firstId: 1, lastId: 5, fromTs: 100, toTs: 150 };
+	writer.save(0, { bars: [], cells: [], series: [], ranks: [], trades }, undefined);
+	expect(reader.segments.list(0)).toHaveLength(1);
+	expect(statSync(`${path}-wal`).size).toBeGreaterThan(0);
+	writer.close();
+	expect(statSync(`${path}-wal`).size).toBe(0);
+	expect(reader.segments.list(0)).toHaveLength(1);
+});

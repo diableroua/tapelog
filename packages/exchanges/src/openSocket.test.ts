@@ -8,8 +8,7 @@ class FakeSocket {
 	isClosed = false;
 	onopen: (() => void) | undefined;
 	onmessage: ((event: { data: string }) => void) | undefined;
-	onerror: (() => void) | undefined;
-	onclose: (() => void) | undefined;
+	onclose: ((event: { code: number; reason: string }) => void) | undefined;
 
 	constructor() {
 		FakeSocket.all.push(this);
@@ -26,6 +25,7 @@ beforeEach(() => {
 	FakeSocket.all = [];
 	vi.useFakeTimers();
 	vi.stubGlobal('WebSocket', FakeSocket);
+	vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => {
 	vi.useRealTimers();
@@ -37,6 +37,7 @@ function open() {
 	const messages: string[] = [];
 	const states: boolean[] = [];
 	const close = openSocket('wss://test', {
+		name: 'Test BTC',
 		onMessage: (data) => messages.push(data),
 		onState: (isConnected) => states.push(isConnected),
 		onOpen: (send) => send('subscribe'),
@@ -45,6 +46,7 @@ function open() {
 	return { messages, states, close };
 }
 const latest = () => FakeSocket.all.at(-1)!;
+const logged = () => vi.mocked(console.error).mock.calls.map(([line]) => String(line));
 
 it('subscribes on every connection and pings every 5 s while open', async () => {
 	const { states, close } = open();
@@ -58,7 +60,7 @@ it('subscribes on every connection and pings every 5 s while open', async () => 
 	}
 	expect(first.sent).toEqual(['subscribe', 'ping', 'ping', 'ping', 'ping']);
 
-	first.onclose!();
+	first.onclose!({ code: 1006, reason: '' });
 	expect(states.at(-1)).toBe(false);
 	await vi.advanceTimersByTimeAsync(1000); // the first delay is below 1 s
 	expect(FakeSocket.all).toHaveLength(2);
@@ -97,7 +99,7 @@ it('counts pongs as traffic and reconnects after 15 s of silence', async () => {
 });
 
 it('sends nothing without onOpen and ping', async () => {
-	openSocket('wss://test', { onMessage: () => {}, onState: () => {} });
+	openSocket('wss://test', { name: 'Test BTC', onMessage: () => {}, onState: () => {} });
 	latest().onopen!();
 	await vi.advanceTimersByTimeAsync(10_000);
 	latest().onmessage!({ data: 'trade' });
@@ -109,6 +111,7 @@ it('logs an error of a handler and restarts the socket, so that the new one show
 	const messages: string[] = [];
 	const states: boolean[] = [];
 	openSocket('wss://test', {
+		name: 'Test BTC',
 		onMessage: (data) => {
 			if (data === 'bad') throw new Error('cannot parse');
 			messages.push(data);
@@ -126,12 +129,16 @@ it('logs an error of a handler and restarts the socket, so that the new one show
 	expect(FakeSocket.all).toHaveLength(2);
 	latest().onmessage!({ data: 'next' });
 	expect(messages).toEqual(['good', 'next']);
-	expect(log.mock.calls.map(([, error]) => String(error))).toEqual(['Error: cannot parse']);
+	expect(log.mock.calls.map((args) => args.map(String))).toEqual([
+		['Test BTC: connection lost, reading a message failed', 'Error: cannot parse'],
+		[expect.stringMatching(/^Test BTC: connected after [01] s without a connection$/)],
+	]);
 });
 
 it('restarts the socket when subscribing throws', async () => {
 	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
 	openSocket('wss://test', {
+		name: 'Test BTC',
 		onMessage: () => {},
 		onState: () => {},
 		onOpen: () => {
@@ -146,6 +153,7 @@ it('restarts the socket when subscribing throws', async () => {
 it('is connected only from the message that confirms the subscription', async () => {
 	const states: boolean[] = [];
 	openSocket('wss://test', {
+		name: 'Test BTC',
 		onMessage: () => {},
 		onState: (isConnected) => states.push(isConnected),
 		onOpen: (send) => send('subscribe'),
@@ -165,6 +173,7 @@ it('waits longer before each new connection while subscriptions fail, even when 
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	vi.spyOn(Math, 'random').mockReturnValue(0.99);
 	openSocket('wss://test', {
+		name: 'Test BTC',
 		onMessage: (data) => {
 			if (data === 'refused') throw new Error('subscribe failed');
 		},
@@ -185,6 +194,7 @@ it('waits longer before each new connection while subscriptions fail, even when 
 it('gives onOpen a restart that replaces only its own connection', async () => {
 	let restart = () => {};
 	openSocket('wss://test', {
+		name: 'Test BTC',
 		onMessage: () => {},
 		onState: () => {},
 		onOpen: (_, restartThis) => void (restart = restartThis),
@@ -199,4 +209,100 @@ it('gives onOpen a restart that replaces only its own connection', async () => {
 	latest().onopen!();
 	restartFirst();
 	expect(latest().isClosed).toBe(false);
+});
+
+/** Opens the latest socket and gives it a message, which confirms the connection. */
+function answer() {
+	latest().onopen!();
+	latest().onmessage!({ data: 'pong' });
+}
+
+it('logs an outage once when it starts and once when it ends, however many attempts fail in between', async () => {
+	vi.spyOn(Math, 'random').mockReturnValue(0.5);
+	open();
+	answer();
+	expect(logged()).toEqual([]);
+
+	latest().onclose!({ code: 1006, reason: '' });
+	// Attempts start 0.5 s, then 1, 2 and 4 s after the failure before them: 7.5 s in all.
+	for (const delay of [500, 1000, 2000]) {
+		await vi.advanceTimersByTimeAsync(delay);
+		latest().onclose!({ code: 1006, reason: '' });
+	}
+	await vi.advanceTimersByTimeAsync(4000);
+	expect(FakeSocket.all).toHaveLength(5);
+	expect(logged()).toEqual(['Test BTC: connection lost, closed with code 1006']);
+	answer();
+	expect(logged().slice(1)).toEqual(['Test BTC: connected after 8 s without a connection']);
+
+	// The next outage is a new one.
+	latest().onclose!({ code: 1001, reason: 'going away' });
+	expect(logged().slice(2)).toEqual(['Test BTC: connection lost, closed with code 1001 (going away)']);
+});
+
+it('logs a connection lost by silence', async () => {
+	open();
+	answer();
+	await vi.advanceTimersByTimeAsync(15_000);
+	expect(logged()).toEqual(['Test BTC: connection lost, nothing received for 15 s']);
+});
+
+it('logs that the first connection fails, once, and when it succeeds', async () => {
+	vi.spyOn(Math, 'random').mockReturnValue(0.5);
+	open();
+	latest().onclose!({ code: 1006, reason: '' });
+	await vi.advanceTimersByTimeAsync(500);
+	await vi.advanceTimersByTimeAsync(15_000); // the second attempt gets no answer at all
+	expect(logged()).toEqual(['Test BTC: not connected, closed with code 1006']);
+	await vi.advanceTimersByTimeAsync(1000);
+	answer();
+	expect(logged().slice(1)).toEqual(['Test BTC: connected after 17 s without a connection']);
+});
+
+it('logs a refused subscription again only when its error changes', async () => {
+	let error = 'busy';
+	openSocket('wss://test', {
+		name: 'Test BTC',
+		onMessage: (data) => {
+			if (data === 'refused') throw new Error(error);
+		},
+		onState: () => {},
+		isSubscribed: (data) => data === 'ack',
+	});
+	for (const next of ['busy', 'unknown ticker', 'unknown ticker']) {
+		latest().onmessage!({ data: 'refused' });
+		await vi.advanceTimersByTimeAsync(8000);
+		error = next;
+	}
+	latest().onmessage!({ data: 'refused' });
+	expect(vi.mocked(console.error).mock.calls.map(([line, cause]) => [line, String(cause)])).toEqual([
+		['Test BTC: not connected, reading a message failed', 'Error: busy'],
+		['Test BTC: not connected, reading a message failed', 'Error: unknown ticker'],
+	]);
+	// Four refusals 8 s apart, and 8 s more: the time counts from the first one.
+	await vi.advanceTimersByTimeAsync(8000);
+	latest().onmessage!({ data: 'ack' });
+	expect(logged().at(-1)).toBe('Test BTC: connected after 32 s without a connection');
+});
+
+it('says that the connector restarted a working connection', () => {
+	let restart = () => {};
+	openSocket('wss://test', {
+		name: 'Test BTC',
+		onMessage: () => {},
+		onState: () => {},
+		onOpen: (_, restartThis) => void (restart = restartThis),
+	});
+	answer();
+	restart();
+	expect(logged()).toEqual(['Test BTC: connection lost, restarted by the connector']);
+});
+
+it('logs nothing when it is closed on purpose', async () => {
+	const { close } = open();
+	answer();
+	close();
+	latest().onclose!({ code: 1000, reason: '' });
+	await vi.advanceTimersByTimeAsync(60_000);
+	expect(logged()).toEqual([]);
 });

@@ -34,6 +34,7 @@ export class BinanceExchange implements Exchange {
 		const trades = `${symbol.toLowerCase()}@aggTrade`;
 		const pass = passNew(onTrade, after);
 		return openSocket(`${stream}?streams=${encodeURIComponent(trades)}/${heartbeat}`, {
+			name: `Binance ${this.type} ${symbol}`,
 			onState,
 			onMessage: (text) => {
 				const message = JSON.parse(text) as { stream: string; data: RawTrade };
