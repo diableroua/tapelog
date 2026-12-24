@@ -1,7 +1,18 @@
 import { expect, it } from 'vitest';
 import type { Market } from '../../api';
 import { DEFAULT_FILTERS } from './constants';
-import { chosenKey, minUsdOf, parseFilters, parseMinSize, stepOf, stepOptions, toLocalInput } from './helpers';
+import {
+	chosenKey,
+	minUsdOf,
+	parseFilters,
+	parseMinSize,
+	reactionOf,
+	reactionOptions,
+	smallestReaction,
+	stepOf,
+	stepOptions,
+	toLocalInput,
+} from './helpers';
 
 const market = (id: number, exchange: string, base: string, steps: number[]) =>
 	({ id, exchange, type: 'usdm', base, steps }) as Market;
@@ -68,6 +79,53 @@ it('keeps the remembered step and size when they are valid', () => {
 	expect(
 		[{ minUsd: 5 }, { minUsd: -1 }, { minUsd: '5' }, undefined].map((saved) => minUsdOf(saved as never)),
 	).toEqual([5, 0, 0, 0]);
+});
+
+// docs/spec.md, Levels: X is at least one step. At $50 000, 10 bps is $50, 20 is $100, 40 is $200 and 80 is $400.
+it('offers only the reaction sizes of at least one step', () => {
+	const offered = (step: number) => reactionOptions(smallestReaction(step, 50_000), 20);
+	expect(offered(10)).toEqual([10, 20, 40, 80]);
+	expect(offered(50)).toEqual([10, 20, 40, 80]); // exactly one step
+	expect(offered(51)).toEqual([20, 40, 80]);
+	expect(offered(200)).toEqual([40, 80]);
+	expect(offered(400)).toEqual([80]);
+	expect(offered(401)).toEqual([0]); // shown as "1 step"
+});
+
+it('uses the smallest size offered while the remembered one is too small, and the remembered one again after', () => {
+	const used = (step: number, saved: number) =>
+		reactionOf(reactionOptions(smallestReaction(step, 50_000), saved), saved);
+	expect([10, 200, 500, 10].map((step) => used(step, 10))).toEqual([10, 40, 0, 10]);
+	expect([10, 200, 500, 10].map((step) => used(step, 80))).toEqual([80, 80, 0, 80]);
+	expect(reactionOptions(undefined, 20)).toEqual([20]); // nothing else to choose before the price is known
+});
+
+// A step of $50 is 10 bps at $50 000. The size of 10 bps goes at once below that price and returns 1% above it.
+it('does not switch the size back and forth while the price moves around the limit', () => {
+	let last: number | null = null;
+	const seen = [50_000, 49_999, 50_001, 50_499, 50_501, 50_001, 49_999].map(
+		(price) => (last = smallestReaction(50, price, last)),
+	);
+	expect(seen).toEqual([10, 20, 20, 20, 10, 10, 20]);
+	// The same above every size: $400 is 80 bps at $50 000
+	expect(smallestReaction(400, 50_001, Infinity)).toBe(Infinity);
+	expect(smallestReaction(400, 50_501, Infinity)).toBe(80);
+});
+
+// 20 bps of $100 500 is $201, over the step of $200, but by less than the margin of 1%.
+it('offers one step while no price is known, and then every size that fits without a margin', () => {
+	const follow = (step: number, prices: (number | null)[]) => {
+		let last: number | null = null;
+		return prices.map((price) => {
+			last = smallestReaction(step, price, last);
+			return reactionOf(reactionOptions(last, 20), 20);
+		});
+	};
+	expect(follow(200, [null, 100_500])).toEqual([0, 20]);
+	// A price lost later keeps the last limit, and the margin of a size that became too small.
+	expect(follow(200, [99_900, null, 100_500, 101_001])).toEqual([40, 40, 40, 20]);
+	// 80 bps is under the step of $900 at $100 000 ("1 step") and returns with the margin, from $113 625.
+	expect(follow(900, [100_000, null, 113_000, 113_700])).toEqual([0, 0, 0, 80]);
 });
 
 it('reads the minimum size', () => {

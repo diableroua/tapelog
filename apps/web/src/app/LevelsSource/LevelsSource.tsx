@@ -23,5 +23,6 @@ export function LevelsSource({ levelMarkets, query, levels }: Props) {
 		query,
 	);
 	useEffect(() => levels.set({ data, error }), [data, error]);
+	useEffect(() => () => levels.set({ data: undefined, error: undefined }), []);
 	return null;
 }

@@ -12,10 +12,10 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 
 | Module | Proven | Weak | Flaky risk | Missing |
 |---|---|---|---|---|
-| packages/core | 25 | 0 | 0 | 0 |
+| packages/core | 26 | 0 | 0 | 0 |
 | packages/exchanges | 24 | 0 | 0 | 0 |
 | apps/service | 35 | 0 | 0 | 1 |
-| apps/web | 15 | 0 | 0 | 1 |
+| apps/web | 16 | 0 | 0 | 1 |
 | apps/research | 7 | 0 | 0 | 0 |
 | Root rules | 3 | 0 | 0 | 0 |
 
@@ -42,7 +42,8 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Level bucket, edge price goes up | `levels/levels.test.ts:26` | proven (C17) |
 | New visit only after a move of one step away | `levels/levels.test.ts:15` | proven (C18) |
 | Held/broken: which X comes first, a move of exactly X counts; none at the horizon | `levels/levels.test.ts:38,50,74,108` | proven (C19, C20) |
-| Unknown result after a data gap (parts never joined) | `levels/levelHistory.test.ts:36`, `levels/levels.test.ts:124` | proven |
+| X never less than one step at the entry price, both directions; exactly one step counts whatever the rounding, also when X equals the step | `levels/levels.test.ts:126,145,165,177`, `levels/levelHistory.test.ts:38,50` | proven (C30–C37) |
+| Unknown result after a data gap (parts never joined) | `levels/levelHistory.test.ts:56`, `levels/levels.test.ts:190` | proven |
 | Order of high and low inside a 1 s bar (rising: open, low, high, close) | `levels/levelHistory.test.ts:23` | proven (C21) |
 | Base step ≈ 0.02 % of price, 1/2/5 × 10ⁿ, tick allows | `levels/steps.test.ts:4,13` | proven (C25 equivalent, see below) |
 | Alignment: median offset, shift rounded, no −0, > 2 % not aligned | `levels/align.test.ts:26-41` | proven (C22) |
@@ -126,21 +127,22 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Rule | Tests | Verdict |
 |---|---|---|
 | Unknown shown as unknown, not zero | `lib/format.test.ts:30` | proven (W3) |
-| Labels off by default | `features/filters/helpers.test.ts:13` | proven (W4) |
+| Labels off by default | `features/filters/helpers.test.ts:24` | proven (W4) |
 | Gaps of the service cut to the period, short ones kept | `features/status/helpers.test.ts:9` | proven (W1) |
 | Incomplete columns do not confirm; m counts complete aligned columns | `features/levels/helpers.test.ts:69` | proven (W2) |
 | Summary shown as "≥" when partial, incomplete exchanges named | `features/levels/helpers.test.ts:167,173` | proven (W16) |
 | Columns on the reference scale; not aligned at own prices | `features/levels/helpers.test.ts:43,61` | proven |
 | Market search: recorded first, at most 50 | `features/markets/helpers.test.ts:74` | proven (W9) |
 | Stores notify only on a new value | `hooks/createStore.test.ts:4` | proven (W10) |
-| Steps offered: shared by all shown columns | `features/filters/helpers.test.ts:55` | proven (W8) |
+| Steps offered: shared by all shown columns | `features/filters/helpers.test.ts:66` | proven (W8) |
+| Reaction sizes offered: at least one step, else "1 step"; the remembered size returns; no switching around the limit; an unknown price refuses no size | `features/filters/helpers.test.ts:85,95,104,116` | proven (W17–W26) |
 | Tape: new rows on top, limit, fixed period not extended | `features/tape/helpers.test.ts:8,20` | proven (W5) |
 | Marks mean after fees | `features/marks/helpers.test.ts:4` | proven (W6) |
 | Tiling: split, swap, remove, resize, hidden kept | `components/Tiling/helpers.test.ts` | proven (W7) |
 | Default layout, hidden tape back in place, reopened levels above tapes | `features/layout/helpers.test.ts:11-137` | proven (W11, W12, W13) |
 | Layout not saved before the service answered; saved 0.5 s after a change, at once on hide (`createSaver`) | `features/layout/helpers.test.ts:163,171,184` | proven (W14) |
 | Paused tape: held rows still, newer ones counted as waiting (`pausedView`) | `features/tape/helpers.test.ts:36-62` | proven (W15) |
-| `useLayout` and `usePause` call the helpers above | none: needs the DOM, and the web has no component tests by project rule | missing |
+| `useLayout`, `usePause` and `useReaction` call the helpers above | none: needs the DOM, and the web has no component tests by project rule | missing |
 
 ## apps/research
 
@@ -194,7 +196,7 @@ All closed except the parts named in "Open items".
 - **Sides of non-Binance candles:** OKX, Bybit and Hyperliquid candles have no volume bought, so the minute tests check volume, prices and (Hyperliquid) the count, not the aggressor side; sides are proven by the parser tests (E10, E13) only.
 - **`LEAD_MS` in `settle.ts`** (11 s of bars before the first series): S32 (1 s) survives every service test.
 - **`RANK_KEEP_MS` margins:** removing the 24 h window or the short-hole retry time fails `Feed.failures.test.ts:791` (S31, S31c), removing the extra hour does not (S31b): it is a safety margin with no boundary a test can reach without a fixture longer than the 9.8 days used.
-- **Spec and code disagree (unchanged):** the spec says the reaction size X is at least one step, the interface offers 10–80 bps for every step. Not encoded until decided.
+- **`useReaction` wiring** (first known price, no levels asked before the first status, no redraw on a price tick) needs the DOM: looked at in headless Chrome only.
 - **Feed reference tests** compare with one pass of the same core code: right for "batch equals trade by trade", blind to a wrong rule shared by both (FD3 survives them; the rules have their own tests now).
 
 ## Equivalent mutants
@@ -246,6 +248,14 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | C27 | `Aggregator.drain` keeps old cells | KILLED: same |
 | C28 | `Aggregator`: buy volume from sells | KILLED: "cells keep every trade and its volume, by aggressor side" |
 | C29 | `SeriesBuilder`: trade count not increased | KILLED: "series keep every trade after the first and its volume" |
+| C30 | `ReactionTracker`: X not limited by the step | KILLED: "never reacts to less than one step at the entry price", levelHistory |
+| C31 | `ReactionTracker`: X without the rounding allowance | KILLED: "counts a move of exactly one step whatever the rounding" |
+| C32 | `ReactionTracker`: always one step, X ignored | KILLED: "never reacts to less than one step…" (X = 200 bps) and five others |
+| C33 | `ReactionTracker`: one step at the price of the visit | KILLED: "takes the step at the price of the entry, not of the visit…" |
+| C34 | `levelHistory`: step not passed on | KILLED: "does not count a move inside the level as a reaction" |
+| C35 | `ReactionTracker`: quiet range of twice X | KILLED: "never reacts to less than one step…" and others |
+| C36 | `ReactionTracker`: rounding allowance on the step only, not on a chosen X equal to it (the code of b74bbae) | KILLED: "counts a move of exactly X when X equals the step", levelHistory "ends a reaction at exactly one step…" |
+| C37 | `ReactionTracker`: quiet range wider than X by 3 millionths of it | KILLED: "counts a move of exactly X when X equals the step" and others |
 | LA1 | `aftermath`: retention before its time | KILLED: "series, ranks, labels and aftermath at t ignore trades after t" |
 | LA2 | `aftermath`: reversal window not cut at now | KILLED: same |
 | LA3 | `aftermath`: bar of the second still open used | KILLED: same |
@@ -366,6 +376,16 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | W14 | `createSaver`: changes accepted before the service answered | KILLED: "refuses a change before the service has answered and never sends it" |
 | W15 | `pausedView`: same-ms rows not counted | KILLED: "counts a new series known in the same millisecond as the newest held row" |
 | W16 | `summaryVolume`: no "≥" | KILLED: "shows a partial summary volume as at least the sum…" |
+| W17 | `reactionOptions`: every size offered | KILLED: "offers only the reaction sizes of at least one step" |
+| W18 | `smallestReaction`: a size equal to the step refused | KILLED: same |
+| W19 | `smallestReaction`: no margin for returning | KILLED: "does not switch the size back and forth…" |
+| W20 | `smallestReaction`: margin always | KILLED: "offers only the reaction sizes of at least one step" |
+| W21 | `reactionOptions`: 80 bps instead of "1 step" | KILLED: same |
+| W22 | `reactionOf`: always the smallest size | KILLED: "uses the smallest size offered while the remembered one is too small…" |
+| W23 | `reactionOptions`: every size offered before the first status | KILLED: same |
+| W24 | `smallestReaction`: an unknown price kept as "every size too small" (the behaviour of b74bbae) | KILLED: "offers one step while no price is known, and then every size that fits without a margin" |
+| W25 | `smallestReaction`: an unknown price forgets the last limit | KILLED: same |
+| W26 | `reactionOptions`: the remembered size while no price is known | KILLED: same |
 | R1 | `Labeler`: no warm-up | KILLED: both label tests |
 | R2 | `Labeler`: reversal at 70 % lost | KILLED: "labels pushed, then reverted" |
 | R3 | `OutcomeTracker`: lag limit × 100 | KILLED: "skips a case with a hole in the data" |
