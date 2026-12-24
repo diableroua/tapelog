@@ -14,4 +14,5 @@ export {
 	type TileNode,
 	type TileWindow,
 } from './Tiling';
+export { tip, Tooltip } from './Tooltip';
 export { WindowMenu } from './WindowMenu';

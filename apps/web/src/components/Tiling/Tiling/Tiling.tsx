@@ -41,12 +41,15 @@ const px = ({ left, top, width, height }: Box) => ({
  */
 function follow(element: EventTarget, move: (event: PointerEvent) => void, end: (isDone: boolean) => void) {
 	const stop = (event: Event) => {
-		if (event instanceof KeyboardEvent && event.key !== 'Escape') return;
+		if (event instanceof KeyboardEvent) {
+			if (event.key !== 'Escape') return;
+			event.preventDefault(); // tells other listeners that the drag took the key
+		}
 		element.removeEventListener('pointermove', move as EventListener);
 		element.removeEventListener('pointerup', stop);
 		element.removeEventListener('pointercancel', stop);
 		element.removeEventListener('lostpointercapture', stop);
-		removeEventListener('keydown', stop);
+		removeEventListener('keydown', stop, true);
 		end(event.type === 'pointerup');
 	};
 	element.addEventListener('pointermove', move as EventListener);
@@ -54,7 +57,7 @@ function follow(element: EventTarget, move: (event: PointerEvent) => void, end: 
 	element.addEventListener('pointercancel', stop);
 	// The window itself captures nothing, and others' captures must not cancel a window drag.
 	if (element !== window) element.addEventListener('lostpointercapture', stop);
-	addEventListener('keydown', stop);
+	addEventListener('keydown', stop, true);
 }
 
 /**

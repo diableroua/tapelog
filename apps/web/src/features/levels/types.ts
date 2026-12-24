@@ -23,6 +23,9 @@ export type LevelChoice = {
 	market: number;
 	/** The market's own level. */
 	level: number;
-	/** The same level on the reference scale. */
+	/** The same level on the reference scale when it was chosen. */
 	aligned: number;
+	/** What levels are counted in: they mean other prices with another step or reference market. */
+	reference: number;
+	step: number;
 };

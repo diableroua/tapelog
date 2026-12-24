@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks';
+import { useLayoutEffect } from 'preact/hooks';
 import type { LevelsView } from '../../api';
 import type { Store } from '../../hooks';
 import { useLevelsView, type LevelQuery } from '../../features/levels';
@@ -22,6 +22,8 @@ export function LevelsSource({ levelMarkets, query, levels }: Props) {
 		levelMarkets.filter((id) => id !== null),
 		query,
 	);
-	useEffect(() => levels.set({ data, error }), [data, error]);
+	// Before the screen is drawn: old levels never appear at the prices of a new step.
+	useLayoutEffect(() => levels.set({ data, error }), [data, error]);
+	useLayoutEffect(() => () => levels.set({ data: undefined, error: undefined }), []);
 	return null;
 }

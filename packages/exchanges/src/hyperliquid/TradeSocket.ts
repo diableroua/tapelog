@@ -79,6 +79,7 @@ export class TradeSocket {
 
 	#open() {
 		return openSocket(STREAM, {
+			name: 'Hyperliquid, all coins',
 			ping: PING,
 			isSubscribed: isSubscriptionAnswer,
 			onState: (isConnected) => {

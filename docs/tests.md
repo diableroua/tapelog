@@ -12,10 +12,10 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 
 | Module | Proven | Weak | Flaky risk | Missing |
 |---|---|---|---|---|
-| packages/core | 25 | 0 | 0 | 0 |
-| packages/exchanges | 23 | 0 | 0 | 0 |
-| apps/service | 33 | 0 | 0 | 1 |
-| apps/web | 15 | 0 | 0 | 1 |
+| packages/core | 26 | 0 | 0 | 0 |
+| packages/exchanges | 24 | 0 | 0 | 0 |
+| apps/service | 35 | 0 | 0 | 1 |
+| apps/web | 21 | 0 | 0 | 1 |
 | apps/research | 7 | 0 | 0 | 0 |
 | Root rules | 3 | 0 | 0 | 0 |
 
@@ -42,7 +42,8 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Level bucket, edge price goes up | `levels/levels.test.ts:26` | proven (C17) |
 | New visit only after a move of one step away | `levels/levels.test.ts:15` | proven (C18) |
 | Held/broken: which X comes first, a move of exactly X counts; none at the horizon | `levels/levels.test.ts:38,50,74,108` | proven (C19, C20) |
-| Unknown result after a data gap (parts never joined) | `levels/levelHistory.test.ts:36`, `levels/levels.test.ts:124` | proven |
+| X never less than one step at the entry price, both directions; exactly one step counts whatever the rounding, also when X equals the step | `levels/levels.test.ts:126,145,165,177`, `levels/levelHistory.test.ts:38,50` | proven (C30–C37) |
+| Unknown result after a data gap (parts never joined) | `levels/levelHistory.test.ts:56`, `levels/levels.test.ts:190` | proven |
 | Order of high and low inside a 1 s bar (rising: open, low, high, close) | `levels/levelHistory.test.ts:23` | proven (C21) |
 | Base step ≈ 0.02 % of price, 1/2/5 × 10ⁿ, tick allows | `levels/steps.test.ts:4,13` | proven (C25 equivalent, see below) |
 | Alignment: median offset, shift rounded, no −0, > 2 % not aligned | `levels/align.test.ts:26-41` | proven (C22) |
@@ -71,7 +72,8 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Unordered ids: snapshot past the last trade continues as next | `RecentIds.test.ts:108-170`, `bybit/...:165`, `hyperliquid/...:145` | proven (E6) |
 | Late trade or snapshot trade never received: reported once via `onMissed` | `RecentIds.test.ts:71,170-271`, `bybit/...:178` | proven (E7) |
 | `HoleCursor`: ends by id, cut oldest ms, refuses foreign sources | `HoleCursor.test.ts:37-130` | proven (E8, E9) |
-| Silence 15 s reconnects; pings; restart on handler error | `openSocket.test.ts:49-202` | proven (E16) |
+| Silence 15 s reconnects; pings; restart on handler error | `openSocket.test.ts:51-194` | proven (E16) |
+| An outage is logged at its start with the reason and at its end with its length since the last message, sleep of the PC included; retries and a close on purpose are not | `openSocket.test.ts:220-328` | proven (OS1–OS12) |
 | Retry codes (OKX 500xx, Bybit 10006/10429), 429 holds the limiter; 5 attempts 2/4/8/16 s apart | `fetchJson.test.ts:32,44,51,63,85`, `okx/rest.test.ts:75`, `bybit/tickers.test.ts:70` | proven (E17, DL5) |
 | OKX REST paging by id and by time | `okx/rest.test.ts:31-54` | proven (E20) |
 | Archives: two at once, 9 days kept, broken file deleted | `archive/readArchive.test.ts:30-127` (promise reactions drained, no real waits) | proven (E18, E19) |
@@ -108,7 +110,9 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Migrations, read-only workers, failed step keeps the old version, newer refused | `storage/Storage.test.ts:37-122` | proven (S24) |
 | Batch saved whole or not at all; save extends the given segment | `storage/Storage.test.ts:152,163` | proven |
 | `close()` saves the rest, nothing after | `feed/Feed.test.ts:151,218` | proven (S9, FD1) |
-| Stop on a signal: final save before unlock, once, on every signal | `handleStop.test.ts:27-60` | proven (S29, S30) |
+| Stop on a signal: final save, database closed, then unlock; once, on every signal, whatever step fails, workers not awaited | `handleStop.test.ts:36-78` | proven (S29, S30, ST1–ST5) |
+| Closing the writer empties the WAL file while readers are open, waiting at most 1 s for them | `storage/Storage.test.ts:319,332` | proven (DB1–DB4; the limit as set on the connection, the wait itself is SQLite's) |
+| Every printed line starts with the UTC time | `stampLines.test.ts:13,29` | proven (LT1–LT3); its use in `main.ts` checked by hand |
 | A restarted stream starts after the last stored trade | `feed/Recorder.test.ts:136` | proven (S26) |
 | Bar cache equals a fresh read | `levels/BarCache.test.ts:31-181` | proven (sampled) |
 | Workers: one job at a time, abandoned skipped, replaced when stopped | `levels/LevelReader.test.ts:88-229` | proven (S25) |
@@ -123,21 +127,27 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Rule | Tests | Verdict |
 |---|---|---|
 | Unknown shown as unknown, not zero | `lib/format.test.ts:30` | proven (W3) |
-| Labels off by default | `features/filters/helpers.test.ts:13` | proven (W4) |
+| Labels off by default | `features/filters/helpers.test.ts:24` | proven (W4) |
 | Gaps of the service cut to the period, short ones kept | `features/status/helpers.test.ts:9` | proven (W1) |
 | Incomplete columns do not confirm; m counts complete aligned columns | `features/levels/helpers.test.ts:69` | proven (W2) |
 | Summary shown as "≥" when partial, incomplete exchanges named | `features/levels/helpers.test.ts:167,173` | proven (W16) |
 | Columns on the reference scale; not aligned at own prices | `features/levels/helpers.test.ts:43,61` | proven |
 | Market search: recorded first, at most 50 | `features/markets/helpers.test.ts:74` | proven (W9) |
 | Stores notify only on a new value | `hooks/createStore.test.ts:4` | proven (W10) |
-| Steps offered: shared by all shown columns | `features/filters/helpers.test.ts:55` | proven (W8) |
+| Steps offered: shared by all shown columns | `features/filters/helpers.test.ts:66` | proven (W8) |
+| Reaction sizes offered: at least one step, else "1 step"; the remembered size returns; no switching around the limit; an unknown price refuses no size | `features/filters/helpers.test.ts:85,95,104,116` | proven (W17–W26) |
 | Tape: new rows on top, limit, fixed period not extended | `features/tape/helpers.test.ts:8,20` | proven (W5) |
 | Marks mean after fees | `features/marks/helpers.test.ts:4` | proven (W6) |
 | Tiling: split, swap, remove, resize, hidden kept | `components/Tiling/helpers.test.ts` | proven (W7) |
 | Default layout, hidden tape back in place, reopened levels above tapes | `features/layout/helpers.test.ts:11-137` | proven (W11, W12, W13) |
 | Layout not saved before the service answered; saved 0.5 s after a change, at once on hide (`createSaver`) | `features/layout/helpers.test.ts:163,171,184` | proven (W14) |
 | Paused tape: held rows still, newer ones counted as waiting (`pausedView`) | `features/tape/helpers.test.ts:36-62` | proven (W15) |
-| `useLayout` and `usePause` call the helpers above | none: needs the DOM, and the web has no component tests by project rule | missing |
+| Tooltip: open while its element is entered, text follows, dismissed by a click or a key (`nextTip`) | `components/Tooltip/helpers.test.ts` | proven (W27–W30) |
+| Choosing the same level of the same market again forgets it (`chosenAfter`) | `features/levels/helpers.test.ts` | proven (W31, W32) |
+| Tape names the marked level at the market's own prices and why it is marked (`markedNote`) | `features/tape/helpers.test.ts` | proven (W33, W34) |
+| A chosen level is gone with another step, reference or without its market, and stays while levels load (`standingChoice`) | `features/levels/helpers.test.ts` | proven (W35–W37) |
+| The line of the chosen level follows the shift of its market (`lineOf`) | `features/levels/helpers.test.ts` | proven (W38, W39) |
+| `useLayout`, `usePause` and `useReaction` call the helpers above; `Terminal` drops a choice that no longer stands; the listeners of `Tooltip` (pointer, focus, keys, changed text); the focus of the levels grid (`useGridFocus`: outline and level pointed at only for focus moved by keys) and `useHighlight`; Escape (`useEscape`, taken by a drag in `Tiling`) | none: needs the DOM, and the web has no component tests by project rule | missing |
 
 ## apps/research
 
@@ -191,7 +201,7 @@ All closed except the parts named in "Open items".
 - **Sides of non-Binance candles:** OKX, Bybit and Hyperliquid candles have no volume bought, so the minute tests check volume, prices and (Hyperliquid) the count, not the aggressor side; sides are proven by the parser tests (E10, E13) only.
 - **`LEAD_MS` in `settle.ts`** (11 s of bars before the first series): S32 (1 s) survives every service test.
 - **`RANK_KEEP_MS` margins:** removing the 24 h window or the short-hole retry time fails `Feed.failures.test.ts:791` (S31, S31c), removing the extra hour does not (S31b): it is a safety margin with no boundary a test can reach without a fixture longer than the 9.8 days used.
-- **Spec and code disagree (unchanged):** the spec says the reaction size X is at least one step, the interface offers 10–80 bps for every step. Not encoded until decided.
+- **`useReaction` wiring** (first known price, no levels asked before the first status, no redraw on a price tick) needs the DOM: looked at in headless Chrome only.
 - **Feed reference tests** compare with one pass of the same core code: right for "batch equals trade by trade", blind to a wrong rule shared by both (FD3 survives them; the rules have their own tests now).
 
 ## Equivalent mutants
@@ -243,6 +253,14 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | C27 | `Aggregator.drain` keeps old cells | KILLED: same |
 | C28 | `Aggregator`: buy volume from sells | KILLED: "cells keep every trade and its volume, by aggressor side" |
 | C29 | `SeriesBuilder`: trade count not increased | KILLED: "series keep every trade after the first and its volume" |
+| C30 | `ReactionTracker`: X not limited by the step | KILLED: "never reacts to less than one step at the entry price", levelHistory |
+| C31 | `ReactionTracker`: X without the rounding allowance | KILLED: "counts a move of exactly one step whatever the rounding" |
+| C32 | `ReactionTracker`: always one step, X ignored | KILLED: "never reacts to less than one step…" (X = 200 bps) and five others |
+| C33 | `ReactionTracker`: one step at the price of the visit | KILLED: "takes the step at the price of the entry, not of the visit…" |
+| C34 | `levelHistory`: step not passed on | KILLED: "does not count a move inside the level as a reaction" |
+| C35 | `ReactionTracker`: quiet range of twice X | KILLED: "never reacts to less than one step…" and others |
+| C36 | `ReactionTracker`: rounding allowance on the step only, not on a chosen X equal to it (the code of b74bbae) | KILLED: "counts a move of exactly X when X equals the step", levelHistory "ends a reaction at exactly one step…" |
+| C37 | `ReactionTracker`: quiet range wider than X by 3 millionths of it | KILLED: "counts a move of exactly X when X equals the step" and others |
 | LA1 | `aftermath`: retention before its time | KILLED: "series, ranks, labels and aftermath at t ignore trades after t" |
 | LA2 | `aftermath`: reversal window not cut at now | KILLED: same |
 | LA3 | `aftermath`: bar of the second still open used | KILLED: same |
@@ -267,6 +285,18 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | E14 | `bybit/archive`: 4th decimal rounded, not dropped | KILLED: "drops the 4th decimal…" |
 | E15 | `hyperliquid/tickers`: no `1000` prefix | KILLED: "offers listed perpetuals" |
 | E16 | `openSocket`: silence 15 s → 30 s | KILLED: "reconnects after 15 s of silence" |
+| OS1 | `openSocket`: every failed attempt logged | KILLED: "logs an outage once when it starts and once when it ends…" |
+| OS2 | `openSocket`: loss not logged | KILLED: same |
+| OS3 | `openSocket`: recovery not logged | KILLED: same |
+| OS4 | `openSocket`: outage never ends | KILLED: same |
+| OS5 | `openSocket`: length counted from the last error | KILLED: "logs a refused subscription again only when its error changes" |
+| OS6 | `openSocket`: a new error during an outage hidden | KILLED: same |
+| OS7 | `openSocket`: failure of the first connection silent | KILLED: "logs that the first connection fails, once, and when it succeeds" |
+| OS8 | `openSocket`: a close on purpose logged | KILLED: "logs nothing when it is closed on purpose" |
+| OS9 | `openSocket`: close code left out | KILLED: "logs an outage once…" |
+| OS10 | `openSocket`: silence reported as a close | KILLED: "logs a connection lost by silence" |
+| OS11 | `openSocket`: length counted from noticing the loss | KILLED: "counts an outage from the last message…", "counts the hours the PC slept…" |
+| OS12 | `openSocket`: length counted from the first message of the connection | KILLED: "counts an outage from the last message…" |
 | E17 | `fetchJson`: 4 attempts | KILLED: "makes 5 attempts by default, 2, 4, 8 and 16 s apart…" |
 | E18 | `readArchive`: 3 archives at once | KILLED: "downloads or reads at most two archives at once" |
 | E19 | `readArchive`: 8 days kept | KILLED: "deletes archives of days before the 9 days…" |
@@ -313,8 +343,20 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | S26 | `Recorder`: stream without `after` | KILLED: "starts a stream after the last stored trade of its market" |
 | S27 | `startServer`: listen on every address | KILLED: "listens only on 127.0.0.1" |
 | S28 | `EventStream`: drop over 16 MB | KILLED: "drops a page that stopped reading once it holds more than 8 MB…" |
-| S29 | `handleStop`: recorder not closed | KILLED: "saves the last trades before unlocking the database, then exits" |
+| S29 | `handleStop`: recorder not closed | KILLED: "saves the last trades, stops the readers, closes the database, unlocks it and exits" |
 | S30 | `handleStop`: second signal stops again | KILLED: "does nothing on a second signal while stopping" |
+| ST1 | `handleStop`: database not closed | KILLED: "saves the last trades, stops the readers, closes the database, unlocks it and exits" |
+| ST2 | `handleStop`: database closed before the final save | KILLED: same |
+| ST3 | `handleStop`: level workers not told to stop | KILLED: same |
+| ST4 | `handleStop`: a failing step ends the stop | KILLED: "logs a step that fails and still does the others" |
+| ST5 | `handleStop`: a failing step not logged | KILLED: same |
+| DB1 | `Database.close`: no checkpoint | KILLED: "empties the WAL file when the writer closes…" |
+| DB2 | `Database.close`: checkpoint without truncating | KILLED: same |
+| DB3 | `Database.close`: `busy_timeout` left at 5 s | KILLED: "waits at most 1 s for readers when it empties the WAL file…" |
+| DB4 | `Database.close`: `busy_timeout` set after the checkpoint | KILLED: same |
+| LT1 | `stampLines`: only the first line of a write | KILLED: "starts every line with the UTC time…" |
+| LT2 | `stampLines`: every write, also inside a line | KILLED: "puts one time on a line written in parts, bytes too" |
+| LT3 | `stampLines`: local time | KILLED: both |
 | S31 | `Feed`: ranks kept 24 h less | KILLED: "ranks the series of a short hole filled late… against the 24 h before them" |
 | S31b | `Feed`: `RANK_KEEP_MS` without its extra hour | SURVIVED: open item |
 | S31c | `Feed`: `RANK_KEEP_MS` without the short-hole retry time | KILLED: same as S31 |
@@ -339,6 +381,29 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | W14 | `createSaver`: changes accepted before the service answered | KILLED: "refuses a change before the service has answered and never sends it" |
 | W15 | `pausedView`: same-ms rows not counted | KILLED: "counts a new series known in the same millisecond as the newest held row" |
 | W16 | `summaryVolume`: no "≥" | KILLED: "shows a partial summary volume as at least the sum…" |
+| W17 | `reactionOptions`: every size offered | KILLED: "offers only the reaction sizes of at least one step" |
+| W18 | `smallestReaction`: a size equal to the step refused | KILLED: same |
+| W19 | `smallestReaction`: no margin for returning | KILLED: "does not switch the size back and forth…" |
+| W20 | `smallestReaction`: margin always | KILLED: "offers only the reaction sizes of at least one step" |
+| W21 | `reactionOptions`: 80 bps instead of "1 step" | KILLED: same |
+| W22 | `reactionOf`: always the smallest size | KILLED: "uses the smallest size offered while the remembered one is too small…" |
+| W23 | `reactionOptions`: every size offered before the first status | KILLED: same |
+| W24 | `smallestReaction`: an unknown price kept as "every size too small" (the behaviour of b74bbae) | KILLED: "offers one step while no price is known, and then every size that fits without a margin" |
+| W25 | `smallestReaction`: an unknown price forgets the last limit | KILLED: same |
+| W26 | `reactionOptions`: the remembered size while no price is known | KILLED: same |
+| W27 | `nextTip`: a new text starts the delay again | KILLED: "stays open and follows the text while its element is entered" |
+| W28 | `nextTip`: entering the same element starts over | KILLED: "stays dismissed until another element is entered" |
+| W29 | `nextTip`: any leave closes | KILLED: "is closed only by what opened it" |
+| W30 | `nextTip`: the next element always waits | KILLED: "shows the next element at once while open…" |
+| W31 | `chosenAfter`: market not compared | KILLED: "forgets the chosen level when the same level of the same market is chosen again…" |
+| W32 | `chosenAfter`: never forgets | KILLED: same |
+| W33 | `markedNote`: no shift | KILLED: "names the marked level at the prices of the market…" |
+| W34 | `markedNote`: chosen and pointed at swapped | KILLED: same |
+| W35 | `standingChoice`: step not compared | KILLED: "is gone with another step: level 952 of 50 is 47600–47650" |
+| W36 | `standingChoice`: reference not compared | KILLED: "is gone with another reference, also at the same step" |
+| W37 | `standingChoice`: market not looked for | KILLED: "is gone when its market is not shown or has no levels" |
+| W38 | `lineOf`: always the line at the time of the choice | KILLED: "moves to another line when the shift of its market changes…" |
+| W39 | `lineOf`: the market's own level while the levels load | KILLED: same |
 | R1 | `Labeler`: no warm-up | KILLED: both label tests |
 | R2 | `Labeler`: reversal at 70 % lost | KILLED: "labels pushed, then reverted" |
 | R3 | `OutcomeTracker`: lag limit × 100 | KILLED: "skips a case with a hole in the data" |

@@ -1,0 +1,9 @@
+/* A price tag: where the price is now, not a chosen level. */
+.current {
+	justify-self: start;
+	padding: 0 4px;
+	margin-left: -4px;
+	color: var(--bg);
+	background: var(--text);
+	border-radius: 2px;
+}

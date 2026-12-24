@@ -12,7 +12,7 @@ export function levelHistory(parts: Iterable<Bar>[], step: number, xBps: number,
 	const reactions = new Map<Visit, Reaction<Visit>>();
 	for (const bars of parts) {
 		const detector = new VisitDetector(step);
-		const tracker = new ReactionTracker<Visit>(xBps, horizonMs);
+		const tracker = new ReactionTracker<Visit>(step, xBps, horizonMs);
 		const push = (tick: Tick) => {
 			const visit = detector.push(tick);
 			if (visit) {

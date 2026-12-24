@@ -1,8 +1,8 @@
 import { request, type SeriesRow, type VisitRow } from '../../../api';
 import { Panel } from '../../../components';
 import { usePolling } from '../../../hooks';
-import { time, tone, usd } from '../../../lib';
-import { levelTitle, toParams } from '../helpers';
+import { levelTitle, time, tone, usd } from '../../../lib';
+import { toParams } from '../helpers';
 import type { LevelQuery } from '../types';
 import styles from './LevelDetail.module.css';
 

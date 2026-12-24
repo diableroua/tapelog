@@ -1,22 +1,24 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { LevelColumn, LevelRow, SummaryRow } from '../../api';
 import {
 	alignedRows,
+	chosenAfter,
 	columnNote,
 	coverageOf,
 	incompleteNote,
 	inRange,
 	levelMarketsOf,
-	levelTitle,
 	levelRange,
+	lineOf,
 	offsetText,
 	refreshMs,
 	reuseRows,
 	sameNumbers,
+	standingChoice,
 	summaryVolume,
 	toParams,
 } from './helpers';
-import type { GridRow } from './types';
+import type { GridRow, LevelChoice } from './types';
 
 it('keeps levels that reach into the range', () => {
 	const rows = [105, 101, 100, 99, 98, 90].map((level) => ({ level }));
@@ -149,10 +151,48 @@ it('asks for the bounds of the period and the horizon in milliseconds', () => {
 	});
 });
 
-it('titles a level by its price bounds', () => {
-	expect(levelTitle(9512, 10)).toBe('95120–95130');
-	expect(levelTitle(7, 0.5)).toBe('3.5–4.0');
-	expect(levelTitle(5, 0.00002)).toBe('0.00010–0.00012');
+it('forgets the chosen level when the same level of the same market is chosen again', () => {
+	const chosen = { market: 1, level: 100, aligned: 99, reference: 0, step: 10 };
+	expect(chosenAfter(null, chosen)).toBe(chosen);
+	expect(chosenAfter(chosen, { ...chosen })).toBe(null);
+	// The same level of another market and another level of the same market are new choices.
+	const others = [
+		{ ...chosen, market: 2 },
+		{ ...chosen, level: 101, aligned: 100 },
+	];
+	for (const other of others) expect(chosenAfter(chosen, other)).toBe(other);
+});
+
+describe('the chosen level', () => {
+	// Level 952 of 100 is 95200–95300 on market 3; market 1 is the reference.
+	const choice: LevelChoice = { market: 3, level: 952, aligned: 951, reference: 1, step: 100 };
+
+	it('stands while the step, the reference and its market stay', () => {
+		expect(standingChoice(choice, 1, 100, [1, null, 3])).toBe(choice);
+		expect(standingChoice(null, 1, 100, [1, null, 3])).toBe(null);
+	});
+
+	it('is gone with another step: level 952 of 50 is 47600–47650', () => {
+		expect(standingChoice(choice, 1, 50, [1, 3])).toBe(null);
+		expect(standingChoice(choice, undefined, undefined, [null, null])).toBe(null);
+	});
+
+	it('is gone with another reference, also at the same step', () => {
+		expect(standingChoice(choice, 3, 100, [3])).toBe(null);
+	});
+
+	it('is gone when its market is not shown or has no levels', () => {
+		expect(standingChoice(choice, 1, 100, [1, null])).toBe(null);
+	});
+
+	it('moves to another line when the shift of its market changes, and stays while the levels load', () => {
+		const view = (shift: number | null) => ({ columns: [{ market: 3, shift } as LevelColumn] });
+		expect(lineOf(choice, view(1))).toBe(951);
+		expect(lineOf(choice, view(2))).toBe(950);
+		expect(lineOf(choice, view(null))).toBe(952); // not aligned: at its own prices
+		expect(lineOf(choice, undefined)).toBe(951);
+		expect(lineOf(choice, { columns: [] })).toBe(951);
+	});
 });
 
 it('gives levels only to columns that offer the known step', () => {

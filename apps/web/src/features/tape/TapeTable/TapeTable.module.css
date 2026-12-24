@@ -1,3 +1,14 @@
+/* The same bar as on the rows it names. */
+.chosen,
+.pointed {
+	padding: 0 6px;
+	color: var(--text);
+	background: var(--hover);
+	box-shadow: inset 2px 0 var(--accent);
+}
+.chosen {
+	background: var(--chosen);
+}
 .paused {
 	font-weight: 400;
 }

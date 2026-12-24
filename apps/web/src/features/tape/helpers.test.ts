@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SeriesRow } from '../../api';
-import { isAtLevel, mergeRows, pausedView } from './helpers';
+import { isAtLevel, markedNote, mergeRows, pausedView } from './helpers';
 
 const row = (knownTs: number, usd = 1) => ({ knownTs, side: 1, usd }) as SeriesRow;
 const brief = (rows: SeriesRow[]) => rows.map(({ knownTs, usd }) => [knownTs, usd]);
@@ -64,4 +64,13 @@ describe('pausedView', () => {
 		const other = { knownTs: 30, side: -1, usd: 1 } as SeriesRow;
 		expect(pausedView([other, row(30)], held).waiting).toBe(1);
 	});
+});
+
+it('names the marked level at the prices of the market and says why it is marked', () => {
+	// Reference level 4810 (48100) is this market's level 4812, two steps of 10 higher.
+	const marked = { level: 4810, step: 10, shift: 2 };
+	expect(markedNote({ ...marked, isChosen: true })).toBe('Marked: 48120–48130, chosen level');
+	expect(markedNote({ ...marked, isChosen: false })).toBe('Marked: 48120–48130, level pointed at');
+	expect(isAtLevel(48_125, 10, 2, 4810)).toBe(true);
+	expect(isAtLevel(48_105, 10, 2, 4810)).toBe(false);
 });

@@ -4,7 +4,7 @@ Takes trades, stores results in SQLite, answers the interface. Path of a trade: 
 
 ## Where to look
 
-- Creating and connecting everything: `src/main.ts`, the only file that names an exchange; stopping on a signal: `src/handleStop.ts`
+- Creating and connecting everything: `src/main.ts`, the only file that names an exchange; stopping on a signal: `src/handleStop.ts`; the time on every printed line: `src/stampLines.ts`, so no message adds it
 - Starting and stopping tickers: `feed/Recorder.ts`
 - Live trades, retries, the order of loading and ranking: `feed/Feed.ts`
 - Finding and filling holes: `feed/findHole.ts`, `feed/HistoryLoader.ts`, `feed/HoleWriter.ts`
@@ -16,7 +16,7 @@ Takes trades, stores results in SQLite, answers the interface. Path of a trade: 
 
 ## Rules
 
-- `server/` is HTTP only, `levels/` and `marks/` only read; level workers open the database read-only and never migrate it. SQL stays in `storage/`. Other folders are imported through their `index.ts`; tests may reach inside.
+- `server/` is HTTP only, `levels/` and `marks/` only read; level workers open the database read-only and never migrate it. Their connections keep SQLite from emptying the WAL file by itself, so the writer does it in `Database.close`, waiting at most 1 s for their reads; a stop tells them to end but never awaits them. SQL stays in `storage/`. Other folders are imported through their `index.ts`; tests may reach inside.
 - Change the schema only by adding an entry to `storage/migrations.ts`. Bars change only with the segment list, in one transaction, or in the last second of the last segment: `levels/BarCache.ts` relies on it.
 - Keep the Host and Origin checks, and listen only on 127.0.0.1.
 

@@ -1,3 +1,4 @@
+import { Tooltip } from '../components';
 import { useMarkets } from '../features/markets';
 import { Terminal } from './Terminal';
 
@@ -5,5 +6,10 @@ import { Terminal } from './Terminal';
 export function App() {
 	const { markets, venues, add, stop } = useMarkets();
 	if (!markets || !venues) return <p>Connecting to the local service…</p>;
-	return <Terminal markets={markets} venues={venues} onAdd={add} onStop={stop} />;
+	return (
+		<>
+			<Terminal markets={markets} venues={venues} onAdd={add} onStop={stop} />
+			<Tooltip />
+		</>
+	);
 }

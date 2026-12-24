@@ -25,6 +25,11 @@
 .stale [role='gridcell'] {
 	opacity: 0.45;
 }
+/* The focus is shown only where the keys brought it, see useGridFocus. */
+.byKeys [role='gridcell']:focus {
+	outline: 2px solid var(--accent);
+	outline-offset: -2px;
+}
 .note {
 	grid-column: 1 / -1;
 	margin: 0;

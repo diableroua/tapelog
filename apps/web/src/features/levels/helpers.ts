@@ -1,7 +1,7 @@
 import { levelOf } from '@tapelog/core';
 import type { LevelColumn, LevelsView, Market } from '../../api';
-import { PERIODS, bounds, exactPrice, signedPrice, usd, type Period } from '../../lib';
-import type { GridRow, LevelQuery } from './types';
+import { PERIODS, bounds, signedPrice, usd, type Period } from '../../lib';
+import type { GridRow, LevelChoice, LevelQuery } from './types';
 
 /** How often the levels of a period are asked for. Longer periods take longer to count and change less. */
 const REFRESH_MS = { short: 3000, day: 10_000, long: 20_000 };
@@ -131,6 +131,26 @@ export function offsetText(column: LevelColumn | undefined, isReference: boolean
 	return signedPrice(column.offset ?? 0, tickSize);
 }
 
-/** Price bounds of a level, as a title. */
-export const levelTitle = (level: number, step: number) =>
-	`${exactPrice(level * step, step)}–${exactPrice((level + 1) * step, step)}`;
+/** The chosen level after a choice: choosing the same level of the same market again forgets it. */
+export const chosenAfter = (before: LevelChoice | null, choice: LevelChoice) =>
+	before?.market === choice.market && before.level === choice.level ? null : choice;
+
+/**
+ * The choice while it still names the prices it was made at: with the same step and reference market, and its market
+ * among those with levels. Levels and prices that are loading do not matter.
+ */
+export const standingChoice = (
+	choice: LevelChoice | null,
+	reference: number | undefined,
+	step: number | undefined,
+	levelMarkets: (number | null)[],
+) =>
+	choice?.reference === reference && choice?.step === step && levelMarkets.includes(choice?.market ?? null)
+		? choice
+		: null;
+
+/** The line of the chosen level: its market's shift can change with new data. While that is loading, as when chosen. */
+export function lineOf({ market, level, aligned }: LevelChoice, view: Pick<LevelsView, 'columns'> | undefined) {
+	const column = view?.columns.find((item) => item.market === market);
+	return column ? level - shiftOf(column) : aligned;
+}

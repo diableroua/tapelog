@@ -1,3 +1,4 @@
+import { tip } from '../../../components';
 import { summaryVolume } from '../helpers';
 import styles from './VolumeBar.module.css';
 
@@ -12,7 +13,7 @@ type Props = { buyUsd: number; sellUsd: number; maxUsd: number; isPartial?: bool
 export function VolumeBar({ buyUsd, sellUsd, maxUsd, isPartial = false }: Props) {
 	const total = buyUsd + sellUsd;
 	return (
-		<div class={styles.volume} title={isPartial ? PARTIAL_HINT : undefined}>
+		<div class={styles.volume} {...tip(isPartial ? PARTIAL_HINT : undefined)}>
 			<div
 				class={`${styles.bar} ${isPartial ? styles.partial : ''}`}
 				style={{ width: `${(MAX_WIDTH_PCT * total) / maxUsd}%` }}

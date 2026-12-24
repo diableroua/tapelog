@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
-import { Select } from '../../../components';
-import { HORIZONS_MIN, RANGES_PCT, REACTIONS_BPS } from '../constants';
+import { Select, tip } from '../../../components';
+import { HORIZONS_MIN, ONE_STEP_BPS, RANGES_PCT } from '../constants';
 import { PeriodPicker } from '../PeriodPicker';
 import type { Filters } from '../types';
 import styles from './FilterBar.module.css';
@@ -10,13 +10,15 @@ type Props = {
 	/** Steps offered by all shown markets, empty while none is recorded. */
 	steps: number[];
 	step: number | undefined;
+	/** The reaction size in use and those offered at the step. */
+	reaction: { xBps: number; options: number[] };
 	onChange: (patch: Partial<Filters>) => void;
 	onStep: (step: number) => void;
 	/** Placed before the filters. */
 	children?: ComponentChildren;
 };
 
-export function FilterBar({ filters, steps, step, onChange, onStep, children }: Props) {
+export function FilterBar({ filters, steps, step, reaction, onChange, onStep, children }: Props) {
 	return (
 		<div class={styles.bar}>
 			{children}
@@ -33,9 +35,9 @@ export function FilterBar({ filters, steps, step, onChange, onStep, children }: 
 			/>
 			<Select
 				label="Reaction"
-				value={filters.xBps}
-				options={REACTIONS_BPS}
-				format={(xBps) => `${xBps} bps`}
+				value={reaction.xBps}
+				options={reaction.options}
+				format={(xBps) => (xBps === ONE_STEP_BPS ? '1 step' : `${xBps} bps`)}
 				onChange={(xBps) => onChange({ xBps })}
 			/>
 			<Select
@@ -45,7 +47,7 @@ export function FilterBar({ filters, steps, step, onChange, onStep, children }: 
 				format={(min) => `${min} min`}
 				onChange={(horizonMin) => onChange({ horizonMin })}
 			/>
-			<label title="Pushed and absorbed labels of the largest series">
+			<label {...tip('Pushed and absorbed labels of the largest series')}>
 				<input
 					type="checkbox"
 					checked={filters.labels}
