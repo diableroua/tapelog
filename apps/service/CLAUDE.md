@@ -4,7 +4,7 @@ Takes trades, stores results in SQLite, answers the interface. Path of a trade: 
 
 ## Where to look
 
-- Creating and connecting everything: `src/main.ts`, the only file that names an exchange
+- Creating and connecting everything: `src/main.ts`, the only file that names an exchange; stopping on a signal: `src/handleStop.ts`
 - Starting and stopping tickers: `feed/Recorder.ts`
 - Live trades, retries, the order of loading and ranking: `feed/Feed.ts`
 - Finding and filling holes: `feed/findHole.ts`, `feed/HistoryLoader.ts`, `feed/HoleWriter.ts`
@@ -12,12 +12,11 @@ Takes trades, stores results in SQLite, answers the interface. Path of a trade: 
 - Retention and reversal: `feed/settle.ts`
 - Tables: `storage/migrations.ts` and one class per table group next to it
 - Level table: `levels/levelRows.ts`, `levels/levelDetail.ts`; several markets and their summary: `levels/levelsView.ts`. All run in workers by `levels/LevelReader.ts`, one job at a time per worker, skipping queries the client abandoned: each market asked for in the last minute (`RECENT_MS`) has a home worker that keeps its bars between queries in `levels/BarCache.ts`, within a budget per worker. Gaps: `storage/gapsOf.ts`, for levels and the status; after the last stored trade only spans without a connection count (`Feed.offline`)
-- API: `server/routes.ts`, parameters in `server/params.ts`, types in `packages/contracts/src/`
+- API: `server/routes.ts`, parameters in `server/params.ts`, types in `packages/contracts/src/`. Window layout of the interface: `layout/`, a file named after the database (`tapelog.layout.json`, `layout/layoutPathOf.ts`)
 
 ## Rules
 
-- `server/` is HTTP only, `levels/` and `marks/` only read; level workers open the database read-only and never migrate it. SQL stays in `storage/`.
-- Other folders are imported through their `index.ts`; tests may reach inside.
+- `server/` is HTTP only, `levels/` and `marks/` only read; level workers open the database read-only and never migrate it. SQL stays in `storage/`. Other folders are imported through their `index.ts`; tests may reach inside.
 - Change the schema only by adding an entry to `storage/migrations.ts`. Bars change only with the segment list, in one transaction, or in the last second of the last segment: `levels/BarCache.ts` relies on it.
 - Keep the Host and Origin checks, and listen only on 127.0.0.1.
 

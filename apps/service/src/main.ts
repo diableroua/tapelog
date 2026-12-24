@@ -1,7 +1,10 @@
 import { mkdirSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { BinanceExchange, BybitExchange, HyperliquidExchange, OkxExchange } from '@tapelog/exchanges';
 import { Recorder } from './feed/index.ts';
+import { handleStop } from './handleStop.ts';
+import { LayoutFile, layoutPathOf } from './layout/index.ts';
 import { LevelReader } from './levels/index.ts';
 import { startServer } from './server/index.ts';
 import { lockDatabase, openStorage } from './storage/index.ts';
@@ -31,6 +34,7 @@ const server = startServer({
 	storage,
 	levels,
 	recorder,
+	layout: new LayoutFile(layoutPathOf(DB)),
 	port: PORT,
 	webRoot: resolve(import.meta.dirname, '../../web/dist'),
 	origins: process.env.TAPELOG_DEV ? DEV_ORIGINS : [],
@@ -40,23 +44,14 @@ const timer = setInterval(() => {
 	server.send({ status: recorder.status(), series });
 }, FLUSH_MS);
 
-let isStopping = false;
-/**
- * Once only: a second signal while stopping does nothing. The database is unlocked whatever fails.
- * Synchronous and fast: Windows ends a closing console a few seconds after SIGHUP. Exiting ends the level workers.
- */
-const stop = () => {
-	if (isStopping) return;
-	isStopping = true;
-	try {
-		clearInterval(timer);
-		recorder.close();
-		server.close();
-	} finally {
-		unlock();
-		process.exit(0);
-	}
-};
-// SIGBREAK is Ctrl+Break and SIGHUP a closed console window on Windows.
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP'] as const) process.on(signal, stop);
-server.server.on('listening', () => console.log(`Tapelog: http://127.0.0.1:${PORT}`));
+handleStop({
+	timer,
+	recorder,
+	server,
+	unlock,
+	exit: (code) => process.exit(code),
+	on: (signal, stop) => process.on(signal, stop),
+});
+server.server.on('listening', () =>
+	console.log(`Tapelog: http://127.0.0.1:${(server.server.address() as AddressInfo).port}`),
+);

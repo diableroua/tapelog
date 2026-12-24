@@ -1,4 +1,5 @@
 import type { Recorder } from '../feed/index.ts';
+import { parseLayout, type LayoutFile } from '../layout/index.ts';
 import type { LevelReader } from '../levels/index.ts';
 import { listMarks } from '../marks/index.ts';
 import type { Storage } from '../storage/index.ts';
@@ -11,12 +12,13 @@ export type Services = {
 	storage: Pick<Storage, 'series' | 'marks' | 'bars'>;
 	levels: Pick<LevelReader, 'view' | 'detail'>;
 	recorder: Pick<Recorder, 'venues' | 'markets' | 'tickers' | 'add' | 'stop' | 'status' | 'offline'>;
+	layout: Pick<LayoutFile, 'read' | 'write'>;
 };
-/** `signal` aborts when the client stops waiting for the answer. */
-export type Routes = Record<string, (params: URLSearchParams, signal: AbortSignal) => unknown>;
+/** `signal` aborts when the client stops waiting for the answer. `body` is the parsed JSON body of a PUT. */
+export type Routes = Record<string, (params: URLSearchParams, signal: AbortSignal, body: unknown) => unknown>;
 
 /** API requests by method and path. */
-export const createRoutes = ({ storage, levels, recorder }: Services): Routes => {
+export const createRoutes = ({ storage, levels, recorder, layout }: Services): Routes => {
 	const marketOf = (params: URLSearchParams) => readMarket(params, recorder.markets());
 	const venueOf = (params: URLSearchParams) => readVenue(params, recorder.venues());
 	return {
@@ -76,6 +78,15 @@ export const createRoutes = ({ storage, levels, recorder }: Services): Routes =>
 			const { id: market } = marketOf(params);
 			storage.marks.delete(readNumber(params, 'id'));
 			return listMarks(storage, market);
+		},
+
+		'GET /api/layout': () => layout.read(),
+
+		'PUT /api/layout': (_, __, body) => {
+			const parsed = parseLayout(body);
+			if (!parsed) throw new BadRequest('Invalid layout');
+			layout.write(parsed);
+			return parsed;
 		},
 	};
 };

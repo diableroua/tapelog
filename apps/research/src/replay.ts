@@ -3,7 +3,6 @@ import { BinanceExchange } from '@tapelog/exchanges';
 
 const exchange = new BinanceExchange('usdm', 'data/binance');
 
-export const FEE_BPS = 5;
 export const fixed = (value: number) => value.toFixed(2);
 export const groupBy = <T>(items: T[], key: (item: T) => string) =>
 	Object.entries(Object.groupBy(items, key)) as [string, T[]][];

@@ -378,12 +378,47 @@ it('cuts nothing unless both trades lie inside the live segment', () => {
 	const { feed } = recording;
 	feed.cut(all[a + 5]!, all[a + 7]!); // in an earlier segment
 	feed.cut(all[c - 1]!, all[c - 1]!); // after the end
+	feed.cut(all[b + 5]!, all[c + 10]!); // from inside to a trade after the end
 	const first = all.findIndex((t) => t.id === segments[1]!.firstId);
 	feed.cut(all[first - 1]!, all[first]!); // before the start, across the hole
 	expect(storage.segments.list(0)).toEqual(segments);
 	feed.cut(all[b + 5]!, all[b + 7]!);
 	expect(storage.segments.list(0)).toHaveLength(3);
 	feed.close();
+});
+
+it('does not cut before the first trade of the live segment, even in the millisecond of the trade before', async () => {
+	// Guide (service): a segment's trades are never added again, or volumes would double. Trades j and j + 2 share a
+	// millisecond and j + 1 is missing between the stored segment and the live one: it is in their hole already, and
+	// a cut before j + 2 would make a second hole after j that loads it again.
+	const { state, storage, starts, start, connect } = setup({
+		...hyperliquidLike,
+		latest: (end) => all.slice(end - 200, end),
+	});
+	const j = all.findIndex((t, i) => t.ts > 8.15 * DAY && all[i + 2]!.ts === t.ts);
+	const a = at(all[j]!.ts - 20 * SECOND);
+	const end = j + 100;
+	const recording = start();
+	connect(recording, a, j + 1);
+	// A reconnection without a snapshot that starts with j + 2.
+	recording.recent.reconnect();
+	for (let i = j + 2; i < end; i++) recording.recent.push(all[i]!);
+	state.end = end;
+	recording.feed.flush();
+	const segments = storage.segments.list(0);
+	expect(segments.slice(-2)).toMatchObject([
+		{ lastId: all[j]!.id, toTs: all[j]!.ts },
+		{ firstId: all[j + 2]!.id, fromTs: all[j]!.ts },
+	]);
+	recording.feed.cut(all[j]!, all[j + 2]!);
+	expect(storage.segments.list(0)).toEqual(segments);
+
+	// The hole is filled once: every trade since the first stored one is counted once.
+	await idle(recording.feed);
+	expect(storage.segments.list(0)).toHaveLength(1);
+	const trades = storage.bars.volumes(0, 0, 11 * DAY, 1).reduce((sum, row) => sum + row.trades, 0);
+	expect(trades).toBe(end - all.indexOf(starts[0]!));
+	recording.feed.close();
 });
 
 describe.each([

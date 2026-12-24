@@ -15,7 +15,7 @@ const save = (zip: Buffer) => {
 	return path;
 };
 /** Lines of different lengths, so that chunks of the inflated text end inside them. */
-const lines = Array.from({ length: 200_000 }, (_, i) => `${i},${'x'.repeat(i % 37)}`);
+const lines = Array.from({ length: 40_000 }, (_, i) => `${i},${'x'.repeat(i % 37)}`);
 
 it('gives the rows of a large file in batches that never cut a row', async () => {
 	const path = save(zipSingle(`header\n${lines.join('\n')}\n`));

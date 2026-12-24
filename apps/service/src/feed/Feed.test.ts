@@ -1,7 +1,7 @@
 import { setImmediate } from 'node:timers/promises';
 import { DAY, type Trade } from '@tapelog/core';
 import type { Exchange } from '@tapelog/exchanges';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { openStorage, type Storage } from '../storage/index.ts';
 import { CLOCK_START, clock, freezeClock, idle } from '../testing/clock.ts';
 import { dumpStored, settledSeries as settledSeriesOf } from '../testing/compare.ts';
@@ -63,9 +63,13 @@ async function rankedAfter(storage: Storage, feed: Feed, stepMs: number) {
 const dump = (storage: Storage) => dumpStored(storage, end);
 const settledSeries = (storage: Storage, joins: Trade[]) => settledSeriesOf(storage, joins, end);
 
-let stored: Storage | undefined;
-/** All trades stored in one pass, built once: the tests only read it. */
-const onePass = () => (stored ??= storeAll(all));
+let stored: Storage;
+/**
+ * All trades stored in one pass: the tests only read it. Built before the tests, as it takes seconds, so that it does
+ * not count against the limit of whichever test needs it first; nothing in it reads the clock.
+ */
+beforeAll(() => void (stored = storeAll(all)), 60_000);
+const onePass = () => stored;
 beforeEach(() => {
 	freezeClock();
 	vi.spyOn(console, 'error').mockImplementation(() => {});

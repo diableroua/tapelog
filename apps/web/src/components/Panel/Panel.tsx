@@ -2,7 +2,8 @@ import type { ComponentChildren, HTMLAttributes, Ref } from 'preact';
 import styles from './Panel.module.css';
 
 type Props = {
-	title: ComponentChildren;
+	/** A line above the content; none when the window title says it all. */
+	title?: ComponentChildren;
 	children: ComponentChildren;
 	/** Shown under the content when there is nothing to show in it. */
 	empty?: string | false | undefined;
@@ -12,11 +13,11 @@ type Props = {
 	scrollProps?: HTMLAttributes<HTMLDivElement>;
 };
 
-/** A titled block whose content scrolls on its own. */
+/** A block whose content scrolls on its own. */
 export function Panel({ title, children, empty, error, scrollRef, scrollProps }: Props) {
 	return (
 		<section class={styles.panel}>
-			<h2 class={styles.title}>{title}</h2>
+			{title && <h2 class={styles.title}>{title}</h2>}
 			<div class={styles.scroll} {...scrollProps} ref={scrollRef}>
 				{children}
 				{empty && <p class={`${styles.note} dim`}>{empty}</p>}

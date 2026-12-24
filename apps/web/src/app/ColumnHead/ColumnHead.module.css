@@ -7,12 +7,3 @@
 	background: var(--panel);
 	border: 1px solid var(--line);
 }
-.line {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 10px;
-}
-.head > p {
-	padding: 0;
-}

@@ -1,4 +1,4 @@
-import { DAY, HOUR, isoDay } from '@tapelog/core';
+import { DAY, HOUR, MINUTE, isoDay } from '@tapelog/core';
 import { describe, expect, it } from 'vitest';
 import { loadHole, type Options, type SequentialTrade, type Sources } from './loadHole.ts';
 
@@ -209,5 +209,60 @@ describe('loadHole', () => {
 		await expect(
 			load({ after: undefined, fromTs: 0, before: point(50) }, sources, { name: 'OKX' }),
 		).rejects.toThrow('OKX has no archive for this history');
+	});
+});
+
+describe('choosing between an archive and REST in a closed day that REST still has', () => {
+	/** One trade every 5 min from day 0, id 1000 and on. Now is 12:00 of day 3, so days 0–2 are closed. */
+	const STEP = 5 * MINUTE;
+	const fine: SequentialTrade[] = Array.from({ length: (3 * DAY + 12 * HOUR) / STEP }, (_, i) => ({
+		id: 1000 + i,
+		ts: i * STEP,
+		price: 1,
+		qty: 1,
+		side: 1,
+	}));
+	const at = (i: number) => ({ id: fine[i]!.id, ts: fine[i]!.ts });
+	const sources = (used: string[]): Sources => ({
+		readDay: async (day) => {
+			used.push(day);
+			return [fine.filter((t) => isoDay(t.ts) === day)];
+		},
+		tradesFrom: async (id) => {
+			used.push(`rest ${id}`);
+			return fine.filter((t) => t.id >= id).slice(0, 10);
+		},
+		tradesSince: async () => {
+			throw new Error('not expected: the hole starts after a stored trade');
+		},
+		restDepthMs: 2 * DAY,
+		now: () => 3 * DAY + 12 * HOUR,
+	});
+	const loadFine = async (from: number, to: number) => {
+		const used: string[] = [];
+		const got = await load({ after: at(from), fromTs: 0, before: at(to) }, sources(used), binance);
+		return { used, got };
+	};
+	// Trade 600 is at 02:00 of day 2 (1970-01-03), 576 at its midnight.
+
+	it('takes a hole shorter than 30 min from REST, without downloading the archive', async () => {
+		// 25 min: trades 601–604 lie between 02:00 and 02:25.
+		const { used, got } = await loadFine(600, 605);
+		expect(got).toEqual([1601, 1602, 1603, 1604]);
+		expect(used).toEqual(['rest 1601']);
+	});
+
+	it('takes a hole of 30 min from the archive of its closed day', async () => {
+		const { used, got } = await loadFine(600, 606);
+		expect(got).toEqual([1601, 1602, 1603, 1604, 1605]);
+		expect(used).toEqual(['1970-01-03']);
+	});
+
+	it('takes a short end of a closed day from REST and the long rest of the hole from the next archive', async () => {
+		// From 23:40 of day 1 to 02:00 of day 2: 20 min in day 1, then 2 h in day 2.
+		const { used, got } = await loadFine(572, 600);
+		expect(got).toEqual(Array.from({ length: 27 }, (_, i) => 1573 + i));
+		// REST gives 10 trades, to 00:45 of day 2; 75 min are left there, so its archive is read.
+		expect(used).toEqual(['rest 1573', '1970-01-03']);
 	});
 });

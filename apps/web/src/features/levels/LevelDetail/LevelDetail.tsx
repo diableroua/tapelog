@@ -16,11 +16,10 @@ type Props = {
 	/** The market's own level. */
 	level: number;
 	labels: boolean;
-	onClose: () => void;
 };
 
 /** Every visit and the largest series of one level of one market. */
-export function LevelDetail({ market, exchange, query, level, labels, onClose }: Props) {
+export function LevelDetail({ market, exchange, query, level, labels }: Props) {
 	const { data, error } = usePolling(
 		() =>
 			request<{ visits: VisitRow[]; series: SeriesRow[] }>('level', {
@@ -35,7 +34,7 @@ export function LevelDetail({ market, exchange, query, level, labels, onClose }:
 		<Panel
 			title={
 				<>
-					{exchange} {levelTitle(level, query.step)} <button onClick={onClose}>Close</button>
+					{exchange} {levelTitle(level, query.step)}
 				</>
 			}
 			empty={!data && !error && 'Loading…'}

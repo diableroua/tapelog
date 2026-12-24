@@ -14,7 +14,6 @@ export function MarksPanel({ market: { id, tickSize } }: { market: Market }) {
 		<Panel
 			title={
 				<>
-					Marks
 					<button class="up" onClick={() => add(1)}>
 						Expect up (U)
 					</button>

@@ -24,7 +24,7 @@ export function TapeTable({ rows: loaded, error, tickSize, labels, highlight }: 
 		<Panel
 			title={
 				<>
-					Tape <small>series of market orders, top 10% by size</small>
+					<small>Series of market orders, top 10% by size</small>
 					{isPaused && <span class={`${styles.paused} warn`}>Paused{waiting > 0 && `, ${waiting} new`}</span>}
 				</>
 			}

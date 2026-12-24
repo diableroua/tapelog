@@ -1,0 +1,23 @@
+.button {
+	anchor-name: --window-menu;
+}
+.list {
+	position-anchor: --window-menu;
+	top: anchor(bottom);
+	left: anchor(left);
+	margin: 2px 0 0;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 180px;
+	padding: 8px;
+	color: var(--text);
+	background: var(--panel);
+	border: 1px solid var(--line);
+	white-space: nowrap;
+}
+.list:popover-open {
+	display: flex;
+}
+.list > button {
+	margin-top: 4px;
+}

@@ -19,11 +19,15 @@ const latest = readFixture<{ result: { list: RawRestTrade[] } }>('recent-trade-B
 const idsOf = (list: RawRestTrade[]) => list.map((trade) => trade.execId).reverse();
 
 /** Requests wait until the test answers them, in order. */
-let answers: ((list: RawRestTrade[] | Error) => void)[];
+let answers: ((list: RawRestTrade[] | Error | Response) => void)[];
 beforeEach(() => {
 	answers = [];
-	const answer = (list: RawRestTrade[] | Error) =>
-		list instanceof Error ? Promise.reject(list) : Response.json({ retCode: 0, retMsg: 'OK', result: { list } });
+	const answer = (list: RawRestTrade[] | Error | Response) =>
+		list instanceof Error
+			? Promise.reject(list)
+			: list instanceof Response
+				? list
+				: Response.json({ retCode: 0, retMsg: 'OK', result: { list } });
 	vi.stubGlobal(
 		'fetch',
 		vi.fn(() => new Promise((resolve) => answers.push((list) => resolve(answer(list))))),
@@ -70,6 +74,24 @@ function open(after?: TradePoint, failOn?: Trade['id']) {
 		await vi.waitFor(() => expect(passed.length).toBeGreaterThan(count));
 	};
 	return { url, handlers, sent, passed, missed, connect, receive, answer, close };
+}
+
+/**
+ * Answers the oldest request for the latest trades and resolves once the connection that asked has done all it will
+ * with them. After the body is parsed only promise reactions are left, and Node runs all of them before an
+ * immediate, so nothing can be passed on later.
+ */
+async function answerToTheEnd(list: RawRestTrade[]) {
+	const response = Response.json({ retCode: 0, retMsg: 'OK', result: { list } });
+	const json = response.json.bind(response);
+	let parsed: Promise<unknown> | undefined;
+	vi.spyOn(response, 'json').mockImplementation(() => (parsed = json()));
+	answers.shift()!(response);
+	const drain = () => new Promise<void>((resolve) => setImmediate(resolve));
+	await drain();
+	expect(parsed, 'the answer was read').toBeDefined();
+	await parsed;
+	await drain();
 }
 
 /** A live trade after all trades of the fixtures. */
@@ -220,8 +242,9 @@ it('ignores latest trades that arrive after their connection was replaced or the
 	receive(ACK);
 	close();
 	await vi.waitFor(() => expect(answers).toHaveLength(1));
-	answers.shift()!(latest);
-	await new Promise((resolve) => setTimeout(resolve, 10));
+	// The list has a trade newer than any passed, which an open connection would pass on.
+	const newer = { ...latest[0]!, execId: 'newer', time: String(Number(latest[0]!.time) + 1) };
+	await answerToTheEnd([newer, ...latest]);
 	expect(passed).toHaveLength(2);
 });
 
@@ -231,9 +254,12 @@ it('passes the held trades once when the subscription is answered twice', async 
 	receive(ACK, ACK, stream[5]!);
 	await vi.waitFor(() => expect(answers).toHaveLength(2));
 	await answer(latest);
-	answers.shift()!(latest);
-	await new Promise((resolve) => setTimeout(resolve, 10));
+	await answerToTheEnd(latest);
 	expect(passed).toEqual(idsOf(latest).map((id, i) => [id, i > 0]));
+	// The second answer leaves the connection as it was: the next live trade continues without a hole.
+	receive(later);
+	expect(passed.at(-1)).toEqual(['later', true]);
+	expect(console.error).not.toHaveBeenCalled();
 });
 
 it('marks the next trade instead of crashing when passing the trades of a new connection throws', async () => {

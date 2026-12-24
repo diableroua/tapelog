@@ -1,22 +1,27 @@
 import { useState } from 'preact/hooks';
 import type { Market, Venue } from '../../api';
+import { Tiling, WindowMenu, type TileWindow } from '../../components';
+import { createStore } from '../../hooks';
 import {
 	ColumnToggles,
 	FilterBar,
 	chosenKey,
+	minUsdOf,
 	stepOf,
 	stepOptions,
 	useFilters,
 	type Filters,
 } from '../../features/filters';
-import { LevelDetail, type LevelChoice } from '../../features/levels';
+import { tapeWindow, useLayout } from '../../features/layout';
+import { LevelDetail, levelMarketsOf, type LevelChoice } from '../../features/levels';
 import { CoinPicker, exchangesOf, marketOf, type Coin } from '../../features/markets';
 import { MarksPanel } from '../../features/marks';
-import { Board, type Column } from '../Board';
+import { StatusPanel } from '../../features/status';
+import { LevelsBoard, type Column } from '../LevelsBoard';
+import { LevelsSource, type LevelsState } from '../LevelsSource';
+import { TapeHead } from '../TapeHead';
+import { TapeWindow } from '../TapeWindow';
 import styles from './Terminal.module.css';
-
-/** From this many columns, narrow screens move the side panel under the board to give the tapes room. */
-const MANY_COLUMNS = 3;
 
 type Props = {
 	markets: Market[];
@@ -25,10 +30,18 @@ type Props = {
 	onStop: (market: Market) => Promise<void>;
 };
 
-/** Puts independent features together. Features do not know about each other. */
+const note = (text: string) => <p class={`${styles.note} dim`}>{text}</p>;
+
+/** Puts independent features together in windows. Features do not know about each other. */
 export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 	const { filters, update, updateView, updateMarket } = useFilters(markets);
 	const [selected, setSelected] = useState<LevelChoice | null>(null);
+	/**
+	 * The level under the pointer or the focus in the levels window, and the last levels answer: read by the levels
+	 * window and the tapes themselves, so that hovering and new levels redraw nothing else.
+	 */
+	const [hovered] = useState(() => createStore<number | null>(null));
+	const [levels] = useState(() => createStore<LevelsState>({ data: undefined, error: undefined }));
 	const { view, period, xBps, horizonMin } = filters;
 
 	const exchanges = exchangesOf(venues, markets, view.type);
@@ -46,6 +59,22 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 	const query = step === undefined ? undefined : { period, step, xBps, horizonMin };
 	const opened = selected && shown.find((market) => market.id === selected.market);
 
+	/** Markets with levels: a market without the shared step keeps its column without them. */
+	const levelMarkets = levelMarketsOf(
+		columns.map(({ market }) => market),
+		query?.step,
+	);
+
+	const present = [
+		'filters',
+		'levels',
+		...columns.map(({ exchange }) => tapeWindow(exchange)),
+		'status',
+		'detail',
+		'marks',
+	];
+	const layout = useLayout(present);
+
 	const change = (patch: Partial<Filters>) => {
 		if ('period' in patch) setSelected(null);
 		update(patch);
@@ -61,48 +90,120 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 	// Built on the latest view: two quick choices in different columns both stay.
 	const choose = (market: Market) =>
 		updateView((latest) => ({ chosen: { ...latest.chosen, [chosenKey(market)]: market.id } }));
+	const select = (choice: LevelChoice) => {
+		setSelected(choice);
+		if (!layout.isOpen('detail')) layout.open('detail');
+	};
+	/** Closing the level detail also forgets the chosen level. */
+	const close = (id: string) => {
+		if (id === 'detail') setSelected(null);
+		layout.close(id);
+	};
+	const setMinUsd = (market: number, minUsd: number) => updateMarket(market, { minUsd });
 
-	return (
-		<>
-			<header class={styles.header}>
-				<FilterBar filters={filters} steps={steps} step={step} onChange={change} onStep={changeStep}>
-					<CoinPicker venues={venues} markets={markets} coin={view} onChange={changeCoin} />
-					<ColumnToggles
-						exchanges={exchanges}
-						hidden={view.hidden}
-						onChange={(hidden) => updateView({ hidden })}
-					/>
-				</FilterBar>
-			</header>
-			<main class={`${styles.main} ${columns.length >= MANY_COLUMNS ? styles.many : ''}`}>
-				<Board
+	const windows: Record<string, TileWindow> = {
+		filters: {
+			name: 'Filters',
+			content: (
+				<div class={styles.filters}>
+					<FilterBar filters={filters} steps={steps} step={step} onChange={change} onStep={changeStep}>
+						<CoinPicker venues={venues} markets={markets} coin={view} onChange={changeCoin} />
+						<ColumnToggles
+							exchanges={exchanges}
+							hidden={view.hidden}
+							onChange={(hidden) => updateView({ hidden })}
+						/>
+					</FilterBar>
+				</div>
+			),
+		},
+		levels: {
+			name: 'Levels',
+			content: (
+				<LevelsBoard
 					columns={columns}
 					hasExchanges={exchanges.length > 0}
 					markets={markets}
 					coin={view}
 					filters={filters}
 					query={query}
+					levelMarkets={levelMarkets}
 					selected={opened ? selected : null}
-					onSelect={setSelected}
+					onSelect={select}
+					onHover={hovered.set}
+					levels={levels}
 					onChoose={choose}
 					onAdd={onAdd}
 					onStop={onStop}
-					onMinUsd={(market, minUsd) => updateMarket(market, { minUsd })}
 				/>
-				<aside class={styles.aside}>
-					{selected && opened && query && (
-						<LevelDetail
-							market={opened.id}
-							exchange={opened.exchange}
-							query={query}
-							level={selected.level}
-							labels={filters.labels}
-							onClose={() => setSelected(null)}
-						/>
-					)}
-					{primary && <MarksPanel market={primary} />}
-				</aside>
-			</main>
+			),
+		},
+		status: { name: 'Status', content: <StatusPanel markets={shown} period={period} /> },
+		detail: {
+			name: 'Level detail',
+			content:
+				selected && opened && query ? (
+					<LevelDetail
+						market={opened.id}
+						exchange={opened.exchange}
+						query={query}
+						level={selected.level}
+						labels={filters.labels}
+					/>
+				) : (
+					note('Click a level to list its large series and visits.')
+				),
+		},
+		marks: {
+			name: 'Marks',
+			content: primary ? <MarksPanel market={primary} /> : note('Record a ticker of this coin to add marks.'),
+		},
+	};
+	for (const { exchange, market } of columns) {
+		const minUsd = market ? minUsdOf(filters.markets[market.id]) : 0;
+		windows[tapeWindow(exchange)] = {
+			name: `Tape: ${exchange}`,
+			title: (
+				<TapeHead exchange={exchange} market={market} minUsd={minUsd} period={period} onMinUsd={setMinUsd} />
+			),
+			content: market ? (
+				<TapeWindow
+					market={market}
+					minUsd={minUsd}
+					period={period}
+					labels={filters.labels}
+					step={query?.step}
+					selected={opened ? selected.aligned : null}
+					hovered={hovered}
+					levels={levels}
+				/>
+			) : (
+				note('Not recorded')
+			),
+		};
+	}
+
+	return (
+		<>
+			<header class={styles.header}>
+				<WindowMenu
+					windows={present.map((id) => ({ id, name: windows[id]!.name, isOpen: layout.isOpen(id) }))}
+					isDisabled={!layout.isReady}
+					onToggle={(id, isOpen) => (isOpen ? layout.open(id) : close(id))}
+					onReset={layout.reset}
+				/>
+				{layout.isFailed && <span class="error">Layout not loaded from the service, retrying</span>}
+				{layout.saveError && <span class="error">Layout not saved: {layout.saveError}</span>}
+			</header>
+			<LevelsSource levelMarkets={levelMarkets} query={query} levels={levels} />
+			<Tiling
+				root={layout.root}
+				windows={windows}
+				isLocked={!layout.isReady}
+				onChange={layout.change}
+				onClose={close}
+				empty="Every window is closed. Open one from the Windows menu."
+			/>
 		</>
 	);
 }

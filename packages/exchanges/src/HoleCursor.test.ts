@@ -22,12 +22,16 @@ const archive = (day: number): TradeSource => ({
 /** The last trades from index i. */
 const rest = (i: number) => recentTrades(all.slice(i));
 
+/** No hole here needs more sources than the 3 days of `all`: a cursor that asks for more never ends. */
+const MAX_SOURCES = 5;
+
 /** Fills the hole with the sources the connector would choose, and lists both. */
 function fill(hole: Hole, sourceAt: (position: HolePosition) => TradeSource) {
 	const cursor = new HoleCursor(hole, 'Test');
 	const taken: Trade['id'][] = [];
 	const positions: HolePosition[] = [];
 	while (!cursor.isDone) {
+		if (positions.length === MAX_SOURCES) throw new Error('The cursor never reaches the trade after the hole');
 		positions.push(cursor.position);
 		for (const batch of cursor.take(sourceAt(cursor.position))) taken.push(...batch.map((t) => t.id));
 	}

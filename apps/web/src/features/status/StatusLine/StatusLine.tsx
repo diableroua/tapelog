@@ -1,10 +1,8 @@
 import { statusOf } from '../../../api';
 import { useLive } from '../../../hooks';
 import { bounds, time, type Period } from '../../../lib';
-import { gapsIn } from '../helpers';
+import { gapsIn, gapsText } from '../helpers';
 import styles from './StatusLine.module.css';
-
-const SHOWN_GAPS = 3;
 
 /** Connection, loading progress and missing data: what the numbers below are based on. */
 export function StatusLine({ market, period }: { market: number; period: Period }) {
@@ -20,7 +18,6 @@ export function StatusLine({ market, period }: { market: number; period: Period 
 
 	const { from, to } = bounds(period, Date.now());
 	const gaps = gapsIn(status.gaps, from, to);
-	const listed = gaps.slice(0, SHOWN_GAPS).map((gap) => `${time(gap.fromTs, false)} – ${time(gap.toTs, false)}`);
 	return (
 		<p class={styles.line}>
 			<span class={status.connected ? 'up' : 'error'}>
@@ -31,12 +28,7 @@ export function StatusLine({ market, period }: { market: number; period: Period 
 				<span>Waiting for the first trade, history loads after it</span>
 			)}
 			{status.loadingTs !== null && <span>Loading history: {time(status.loadingTs, false)}</span>}
-			{gaps.length > 0 && (
-				<span class="warn">
-					Missing in this period: {listed.join(', ')}
-					{gaps.length > SHOWN_GAPS && ` and ${gaps.length - SHOWN_GAPS} more`}
-				</span>
-			)}
+			{gaps.length > 0 && <span class="warn">Missing in this period: {gapsText(gaps)}</span>}
 			{status.error && <span class="error">{status.error}. Retrying</span>}
 		</p>
 	);
