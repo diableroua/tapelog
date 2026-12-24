@@ -10,6 +10,7 @@ import {
 	stepOf,
 	stepOptions,
 	useFilters,
+	useReaction,
 	type Filters,
 } from '../../features/filters';
 import { tapeWindow, useLayout } from '../../features/layout';
@@ -42,7 +43,7 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 	 */
 	const [hovered] = useState(() => createStore<number | null>(null));
 	const [levels] = useState(() => createStore<LevelsState>({ data: undefined, error: undefined }));
-	const { view, period, xBps, horizonMin } = filters;
+	const { view, period, horizonMin } = filters;
 
 	const exchanges = exchangesOf(venues, markets, view.type);
 	const columns: Column[] = exchanges
@@ -56,6 +57,12 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 	const primary = shown[0];
 	const steps = stepOptions(shown);
 	const step = primary && stepOf(steps, filters.markets[primary.id]);
+	const reaction = useReaction(
+		shown.map(({ id }) => id),
+		step,
+		filters.xBps,
+	);
+	const { xBps } = reaction;
 	const query = step === undefined ? undefined : { period, step, xBps, horizonMin };
 	const opened = selected && shown.find((market) => market.id === selected.market);
 
@@ -106,7 +113,14 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 			name: 'Filters',
 			content: (
 				<div class={styles.filters}>
-					<FilterBar filters={filters} steps={steps} step={step} onChange={change} onStep={changeStep}>
+					<FilterBar
+						filters={filters}
+						steps={steps}
+						step={step}
+						reaction={reaction}
+						onChange={change}
+						onStep={changeStep}
+					>
 						<CoinPicker venues={venues} markets={markets} coin={view} onChange={changeCoin} />
 						<ColumnToggles
 							exchanges={exchanges}
@@ -195,7 +209,7 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 				{layout.isFailed && <span class="error">Layout not loaded from the service, retrying</span>}
 				{layout.saveError && <span class="error">Layout not saved: {layout.saveError}</span>}
 			</header>
-			<LevelsSource levelMarkets={levelMarkets} query={query} levels={levels} />
+			{reaction.isReady && <LevelsSource levelMarkets={levelMarkets} query={query} levels={levels} />}
 			<Tiling
 				root={layout.root}
 				windows={windows}

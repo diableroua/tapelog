@@ -15,7 +15,7 @@ export type Reaction<T> = {
 	fadeBps: number;
 };
 
-type Active<T> = { visit: T; ts: number; price: number };
+type Active<T> = { visit: T; ts: number; price: number; xBps: number };
 
 /**
  * Prices strictly between which a reaction entered at `price` cannot reach X either way, whatever its approach.
@@ -27,10 +27,20 @@ const quietRange = (price: number, xBps: number) => ({
 	above: price * (1 + xBps / 10_000) * (1 - 1e-9),
 });
 
-/** Which comes first from the entry price: X against the approach, X along it, or the horizon. */
+/**
+ * One step at the entry price, in bps. Shortened by a billionth of itself: a move of exactly one step must reach it
+ * despite the rounding in toBps, which is many orders of magnitude smaller.
+ */
+const stepBps = (step: number, price: number) => (step / price) * 10_000 * (1 - 1e-9);
+
+/**
+ * Which comes first from the entry price: X against the approach, X along it, or the horizon.
+ * X is `xBps`, but never less than one step at the entry price: a smaller move can stay inside the level.
+ */
 export class ReactionTracker<T extends Visit> {
 	#waiting: T[] = [];
 	#active: Active<T>[] = [];
+	#step: number;
 	#xBps: number;
 	#horizonMs: number;
 	#delayMs: number;
@@ -39,7 +49,8 @@ export class ReactionTracker<T extends Visit> {
 	/** The narrowest quiet range of the active reactions: inside it only the horizon can end one. */
 	#quiet = { below: -Infinity, above: Infinity };
 
-	constructor(xBps: number, horizonMs: number, delayMs = 0, maxLagMs = MAX_LAG_MS) {
+	constructor(step: number, xBps: number, horizonMs: number, delayMs = 0, maxLagMs = MAX_LAG_MS) {
+		this.#step = step;
 		this.#xBps = xBps;
 		this.#horizonMs = horizonMs;
 		this.#delayMs = delayMs;
@@ -60,18 +71,12 @@ export class ReactionTracker<T extends Visit> {
 		const mayReachX = trade.price <= this.#quiet.below || trade.price >= this.#quiet.above;
 		// Checking every active reaction at every price is what makes long periods slow.
 		if (expired || (trade.price !== this.#lastPrice && mayReachX)) {
-			this.#active = this.#active.filter(({ visit, ts, price }) => {
+			this.#active = this.#active.filter(({ visit, ts, price, xBps }) => {
 				const lateMs = trade.ts - ts - this.#horizonMs;
 				if (lateMs > this.#maxLagMs) return false;
 				const fadeBps = toBps(price, trade.price, visit.approach === 1 ? -1 : 1);
 				const result =
-					lateMs >= 0
-						? 'none'
-						: fadeBps >= this.#xBps
-							? 'held'
-							: fadeBps <= -this.#xBps
-								? 'broken'
-								: undefined;
+					lateMs >= 0 ? 'none' : fadeBps >= xBps ? 'held' : fadeBps <= -xBps ? 'broken' : undefined;
 				if (!result) return true;
 				done.push({
 					visit,
@@ -85,20 +90,22 @@ export class ReactionTracker<T extends Visit> {
 				return false;
 			});
 			this.#quiet = { below: -Infinity, above: Infinity };
-			for (const { price } of this.#active) this.#narrowQuiet(price);
+			for (const active of this.#active) this.#narrowQuiet(active);
 		}
 		this.#lastPrice = trade.price;
 		while (this.#waiting.length && this.#waiting[0]!.ts + this.#delayMs <= trade.ts) {
 			const visit = this.#waiting.shift()!;
 			if (trade.ts - visit.ts - this.#delayMs > this.#maxLagMs) continue;
-			this.#active.push({ visit, ts: trade.ts, price: trade.price });
-			this.#narrowQuiet(trade.price);
+			const xBps = Math.max(this.#xBps, stepBps(this.#step, trade.price));
+			const active = { visit, ts: trade.ts, price: trade.price, xBps };
+			this.#active.push(active);
+			this.#narrowQuiet(active);
 		}
 		return done;
 	}
 
-	#narrowQuiet(entryPrice: number) {
-		const { below, above } = quietRange(entryPrice, this.#xBps);
+	#narrowQuiet({ price, xBps }: Active<T>) {
+		const { below, above } = quietRange(price, xBps);
 		this.#quiet = { below: Math.max(this.#quiet.below, below), above: Math.min(this.#quiet.above, above) };
 	}
 }

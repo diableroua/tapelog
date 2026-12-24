@@ -26,7 +26,7 @@ export type Filters = {
 	period: Period;
 	/** Levels shown on each side of the current price, percent. 0 shows all. */
 	rangePct: number;
-	/** Size of a level reaction and the time given to it. */
+	/** Remembered size of a level reaction, see useReaction for the one in use, and the time given to it. */
 	xBps: number;
 	horizonMin: number;
 	/** Labels are an optional tool, turned on separately. */

@@ -44,8 +44,8 @@ const absorbedVolume = { '1': new LevelVolume(7 * DAY), '-1': new LevelVolume(7 
 const volume = new LevelVolume(7 * DAY);
 const setups = X_BPS.map((xBps) => ({
 	xBps,
-	past: new ReactionTracker<Visit>(xBps, HORIZON),
-	trades: new ReactionTracker<TaggedVisit>(xBps, HORIZON, 1000),
+	past: new ReactionTracker<Visit>(step, xBps, HORIZON),
+	trades: new ReactionTracker<TaggedVisit>(step, xBps, HORIZON, 1000),
 	reactions: new LevelCounter(7 * DAY),
 	done: [] as Reaction<TaggedVisit>[],
 }));

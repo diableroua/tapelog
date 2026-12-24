@@ -1,6 +1,14 @@
 import { MARKET_TYPES, type Market } from '../../api';
 import { PERIODS, type Period } from '../../lib';
-import { DEFAULT_FILTERS, DEFAULT_STEP_INDEX, HORIZONS_MIN, RANGES_PCT, REACTIONS_BPS } from './constants';
+import {
+	DEFAULT_FILTERS,
+	DEFAULT_STEP_INDEX,
+	HORIZONS_MIN,
+	ONE_STEP_BPS,
+	RANGES_PCT,
+	REACTIONS_BPS,
+	REACTION_RETURN_SHARE,
+} from './constants';
 import type { Filters, MarketFilters, View } from './types';
 
 type Saved = Record<string, unknown>;
@@ -33,6 +41,27 @@ export function stepOptions(markets: Pick<Market, 'steps'>[]): number[] {
 /** The remembered step if it is offered, else a default one. */
 export const stepOf = (steps: number[], saved: MarketFilters | undefined) =>
 	pick(steps, saved?.step, steps[Math.min(DEFAULT_STEP_INDEX, steps.length - 1)]!);
+
+/**
+ * The smallest reaction size of at least one step at this price, Infinity when every size is smaller.
+ * `previous` is the last answer for the same step: a smaller size than that returns only with a margin.
+ */
+export const smallestReaction = (step: number, price: number, previous = 0) =>
+	REACTIONS_BPS.find((xBps) => {
+		const margin = xBps < previous ? 1 + REACTION_RETURN_SHARE : 1;
+		return xBps * price >= step * 10_000 * margin;
+	}) ?? Infinity;
+
+/** Sizes to choose from. Until the smallest one is known, only the remembered size. */
+export function reactionOptions(smallest: number | undefined, saved: number): number[] {
+	if (smallest === undefined) return [saved];
+	const fitting = REACTIONS_BPS.filter((xBps) => xBps >= smallest);
+	return fitting.length ? fitting : [ONE_STEP_BPS];
+}
+
+/** The remembered size, or the closest larger one when it is not offered. */
+export const reactionOf = (options: number[], saved: number) =>
+	options.find((xBps) => xBps >= saved) ?? options.at(-1)!;
 
 /** Sizes differ a lot between tickers, so by default the tape of a market has no minimum. */
 export const minUsdOf = (saved: MarketFilters | undefined) => (isSize(saved?.minUsd) ? saved.minUsd : 0);
