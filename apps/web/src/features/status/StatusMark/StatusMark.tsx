@@ -1,4 +1,5 @@
 import { statusOf } from '../../../api';
+import { tip } from '../../../components';
 import { useLive } from '../../../hooks';
 import { bounds, time, type Period } from '../../../lib';
 import { gapsIn, gapsText } from '../helpers';
@@ -16,7 +17,7 @@ export function StatusMark({ market, period }: { market: number; period: Period 
 	].filter(Boolean);
 	if (!notes.length) return null;
 	return (
-		<span class={status.error ? 'error' : 'warn'} title={notes.join('\n')} aria-label={notes.join('. ')}>
+		<span class={status.error ? 'error' : 'warn'} role="img" aria-label="Warning" {...tip(notes.join('\n'))}>
 			⚠
 		</span>
 	);

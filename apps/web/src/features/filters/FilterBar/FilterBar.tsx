@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { Select } from '../../../components';
+import { Select, tip } from '../../../components';
 import { HORIZONS_MIN, RANGES_PCT, REACTIONS_BPS } from '../constants';
 import { PeriodPicker } from '../PeriodPicker';
 import type { Filters } from '../types';
@@ -45,7 +45,7 @@ export function FilterBar({ filters, steps, step, onChange, onStep, children }: 
 				format={(min) => `${min} min`}
 				onChange={(horizonMin) => onChange({ horizonMin })}
 			/>
-			<label title="Pushed and absorbed labels of the largest series">
+			<label {...tip('Pushed and absorbed labels of the largest series')}>
 				<input
 					type="checkbox"
 					checked={filters.labels}

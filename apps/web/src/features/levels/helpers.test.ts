@@ -2,12 +2,12 @@ import { expect, it } from 'vitest';
 import type { LevelColumn, LevelRow, SummaryRow } from '../../api';
 import {
 	alignedRows,
+	chosenAfter,
 	columnNote,
 	coverageOf,
 	incompleteNote,
 	inRange,
 	levelMarketsOf,
-	levelTitle,
 	levelRange,
 	offsetText,
 	refreshMs,
@@ -149,10 +149,17 @@ it('asks for the bounds of the period and the horizon in milliseconds', () => {
 	});
 });
 
-it('titles a level by its price bounds', () => {
-	expect(levelTitle(9512, 10)).toBe('95120–95130');
-	expect(levelTitle(7, 0.5)).toBe('3.5–4.0');
-	expect(levelTitle(5, 0.00002)).toBe('0.00010–0.00012');
+it('forgets the chosen level when the same level of the same market is chosen again, or on request', () => {
+	const chosen = { market: 1, level: 100, aligned: 99 };
+	expect(chosenAfter(null, chosen)).toBe(chosen);
+	expect(chosenAfter(chosen, { ...chosen })).toBe(null);
+	expect(chosenAfter(chosen, null)).toBe(null);
+	// The same level of another market and another level of the same market are new choices.
+	const others = [
+		{ market: 2, level: 100, aligned: 99 },
+		{ market: 1, level: 101, aligned: 100 },
+	];
+	for (const other of others) expect(chosenAfter(chosen, other)).toBe(other);
 });
 
 it('gives levels only to columns that offer the known step', () => {

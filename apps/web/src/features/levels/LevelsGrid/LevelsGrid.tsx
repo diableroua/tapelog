@@ -34,7 +34,8 @@ type Props = {
 	/** Reference level of the chosen level. */
 	selected: number | null;
 	onHover: (level: number | null) => void;
-	onSelect: (choice: LevelChoice) => void;
+	/** null forgets the chosen level. */
+	onSelect: (choice: LevelChoice | null) => void;
 };
 
 /** Levels of every column on the reference scale with their summary: one grid, one scroll. */
@@ -73,6 +74,12 @@ export function LevelsGrid(props: Props) {
 		props.onSelect({ market, level: cell.level + shift, aligned: cell.level });
 	};
 
+	const onKeyDown = (event: KeyboardEvent) => {
+		if (event.key === 'Enter') choose(cellOf(event.target));
+		else if (event.key === 'Escape') props.onSelect(null);
+		else move(event);
+	};
+
 	const note = !view
 		? !error && 'Loading…'
 		: !all.length
@@ -91,11 +98,12 @@ export function LevelsGrid(props: Props) {
 			onFocusIn={(event) => {
 				const cell = cellOf(event.target);
 				if (cell) focusIn(cell);
-				highlight.focus(cell?.level ?? null);
+				// A click leaves the focus behind it: only the focus moved with the keys points at a level.
+				highlight.focus((event.target as Element).matches(':focus-visible') ? (cell?.level ?? null) : null);
 			}}
 			onFocusOut={(event) => !grid.current?.contains(event.relatedTarget as Node) && highlight.focus(null)}
 			onClick={(event) => choose(cellOf(event.target))}
-			onKeyDown={(event) => (event.key === 'Enter' ? choose(cellOf(event.target)) : move(event))}
+			onKeyDown={onKeyDown}
 		>
 			<div role="row" class={styles.headRow}>
 				<SummaryHead incomplete={coverage.incomplete} error={error} onGoToPrice={goToPrice} />

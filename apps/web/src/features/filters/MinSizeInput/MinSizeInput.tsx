@@ -1,6 +1,9 @@
-import { DraftInput } from '../../../components';
+import { DraftInput, tip } from '../../../components';
 import { parseMinSize } from '../helpers';
 import styles from './MinSizeInput.module.css';
+
+const HINT =
+	'Smallest series in the tape, thousands of USD. The tape never shows series below the top 10% by size over 24 h';
 
 type Props = { value: number; onChange: (minUsd: number) => void };
 
@@ -10,7 +13,7 @@ export function MinSizeInput({ value, onChange }: Props) {
 		if (minUsd !== undefined) onChange(minUsd);
 	};
 	return (
-		<label title="Smallest series in the tape, thousands of USD. The tape never shows series below the top 10% by size over 24 h">
+		<label {...tip(HINT)}>
 			Min $K
 			<DraftInput
 				class={styles.input}

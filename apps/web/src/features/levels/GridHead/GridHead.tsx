@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { tip } from '../../../components';
 import styles from './GridHead.module.css';
 
 export type HeadNote = { text: string; tone: 'warn' | 'error'; title?: string };
@@ -23,7 +24,7 @@ export function GridHead({ kind, isLast = false, notes, action, children }: Prop
 			{notes.map(
 				(note) =>
 					note && (
-						<span key={note.text} class={`${styles.wide} ${styles.note} ${note.tone}`} title={note.title}>
+						<span key={note.text} class={`${styles.wide} ${styles.note} ${note.tone}`} {...tip(note.title)}>
 							{note.text}
 						</span>
 					),

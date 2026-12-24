@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { tip } from '../../Tooltip';
 import styles from './TileFrame.module.css';
 
 type Props = {
@@ -18,7 +19,12 @@ export function TileFrame({ id, style, title, children, onGrab, onClose }: Props
 		<section class={styles.frame} style={style} data-tile={id}>
 			<header class={styles.bar} onPointerDown={(event) => onGrab(id, event)}>
 				<span class={styles.title}>{title}</span>
-				<button class={styles.close} title="Close the window" aria-label="Close" onClick={() => onClose(id)}>
+				<button
+					class={styles.close}
+					{...tip('Close the window')}
+					aria-label="Close"
+					onClick={() => onClose(id)}
+				>
 					×
 				</button>
 			</header>

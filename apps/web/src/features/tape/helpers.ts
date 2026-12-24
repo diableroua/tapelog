@@ -1,5 +1,7 @@
 import { levelOf } from '@tapelog/core';
 import type { SeriesRow } from '../../api';
+import { levelTitle } from '../../lib';
+import type { Highlight } from './types';
 
 export const rowKey = ({ knownTs, side }: Pick<SeriesRow, 'knownTs' | 'side'>) => `${knownTs}:${side}`;
 
@@ -40,3 +42,7 @@ export function pausedView(rows: SeriesRow[], held: SeriesRow[] | null) {
 /** Whether a series ended at a level of the reference scale. `shift` takes the market's own level to that scale. */
 export const isAtLevel = (price: number, step: number, shift: number, level: number) =>
 	levelOf(price, step) - shift === level;
+
+/** Which rows are marked and why, in the market's own prices, as its rows are. */
+export const markedNote = ({ level, step, shift, isChosen }: Highlight) =>
+	`Marked: ${levelTitle(level + shift, step)}, ${isChosen ? 'chosen level' : 'level pointed at'}`;

@@ -1,7 +1,7 @@
 import { levelOf } from '@tapelog/core';
 import type { LevelColumn, LevelsView, Market } from '../../api';
-import { PERIODS, bounds, exactPrice, signedPrice, usd, type Period } from '../../lib';
-import type { GridRow, LevelQuery } from './types';
+import { PERIODS, bounds, signedPrice, usd, type Period } from '../../lib';
+import type { GridRow, LevelChoice, LevelQuery } from './types';
 
 /** How often the levels of a period are asked for. Longer periods take longer to count and change less. */
 const REFRESH_MS = { short: 3000, day: 10_000, long: 20_000 };
@@ -131,6 +131,6 @@ export function offsetText(column: LevelColumn | undefined, isReference: boolean
 	return signedPrice(column.offset ?? 0, tickSize);
 }
 
-/** Price bounds of a level, as a title. */
-export const levelTitle = (level: number, step: number) =>
-	`${exactPrice(level * step, step)}–${exactPrice((level + 1) * step, step)}`;
+/** The chosen level after a choice: choosing the same level of the same market again forgets it. */
+export const chosenAfter = (before: LevelChoice | null, choice: LevelChoice | null) =>
+	before && choice && before.market === choice.market && before.level === choice.level ? null : choice;

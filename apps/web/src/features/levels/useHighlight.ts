@@ -1,7 +1,7 @@
 import { useRef } from 'preact/hooks';
 
 /**
- * The level to highlight across the screen: the one under the pointer, else the one with the focus.
+ * The level to highlight across the screen: the one under the pointer, else the one focused with the keys.
  * Reports only changes.
  */
 export function useHighlight(onChange: (level: number | null) => void) {

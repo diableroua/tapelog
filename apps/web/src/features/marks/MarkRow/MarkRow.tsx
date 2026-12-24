@@ -1,4 +1,5 @@
 import type { Mark } from '../../../api';
+import { tip } from '../../../components';
 import { bps, exactPrice, time, tone } from '../../../lib';
 
 const UNKNOWN_HINT = 'Not known yet, or there was no trade within 10 s of the needed time';
@@ -12,12 +13,12 @@ export function MarkRow({ mark, tickSize, onRemove }: Props) {
 			<td class={tone(mark.direction)}>{mark.direction === 1 ? 'up' : 'down'}</td>
 			<td>{exactPrice(mark.price, tickSize)}</td>
 			{mark.moves.map((move, i) => (
-				<td key={i} class={tone(move)} title={move === null ? UNKNOWN_HINT : undefined}>
+				<td key={i} class={tone(move)} {...tip(move === null ? UNKNOWN_HINT : undefined)}>
 					{bps(move)}
 				</td>
 			))}
 			<td>
-				<button title="Delete mark" onClick={() => onRemove(mark.id)}>
+				<button aria-label="Delete mark" {...tip('Delete mark')} onClick={() => onRemove(mark.id)}>
 					×
 				</button>
 			</td>

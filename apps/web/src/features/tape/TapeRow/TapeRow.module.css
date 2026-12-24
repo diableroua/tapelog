@@ -1,13 +1,15 @@
-.large {
-	background: #1a2027;
-}
-.highlighted,
-.highlighted:hover {
-	background: var(--highlight);
+/* The bar marks the series of a level; the background says which one, as in the levels window. */
+.chosen,
+.pointed {
+	background: var(--hover);
 	box-shadow: inset 2px 0 var(--accent);
 }
-.size {
-	font-weight: 600;
+.chosen,
+.chosen:hover {
+	background: var(--chosen);
+}
+.large {
+	font-weight: 700;
 	color: #fff;
 }
 td.labels {

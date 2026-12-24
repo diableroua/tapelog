@@ -28,6 +28,10 @@ export const exactPrice = (value: number, step: number) => value.toFixed(digitsO
 /** Signed difference of two prices. */
 export const signedPrice = (value: number, step: number) => sign(value) + exactPrice(Math.abs(value), step);
 
+/** Price bounds of a level. */
+export const levelTitle = (level: number, step: number) =>
+	`${exactPrice(level * step, step)}–${exactPrice((level + 1) * step, step)}`;
+
 /** Local time, with the date when it is not today. */
 export function time(ts: number, withSeconds = true): string {
 	const date = new Date(ts);

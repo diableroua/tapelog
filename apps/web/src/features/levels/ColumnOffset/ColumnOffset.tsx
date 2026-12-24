@@ -1,4 +1,5 @@
 import type { LevelColumn } from '../../../api';
+import { tip } from '../../../components';
 import { offsetText } from '../helpers';
 
 const HINT =
@@ -10,7 +11,7 @@ type Props = { column: LevelColumn | undefined; isReference: boolean; tickSize: 
 export function ColumnOffset({ column, isReference, tickSize }: Props) {
 	const text = offsetText(column, isReference, tickSize);
 	return (
-		<span class={column?.shift === null ? 'warn' : 'dim'} title={HINT}>
+		<span class={column?.shift === null ? 'warn' : 'dim'} {...tip(HINT)}>
 			{text}
 		</span>
 	);

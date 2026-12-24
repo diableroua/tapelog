@@ -33,16 +33,14 @@
 .group:last-child {
 	padding-right: var(--scrollbar);
 }
-.current > .cell {
-	background: #20303f;
+/* The pointer, the chosen level, the focus (an outline of its cell) and the price (a tag) never look alike. */
+.line:hover > .cell {
+	background: var(--hover);
 }
-.line:hover > .cell,
-.line:focus-within > .cell,
-.selected > .cell {
-	background: var(--highlight);
+.selected > .cell,
+.selected:hover > .cell {
+	background: var(--chosen);
 }
-.line:hover > .summary,
-.line:focus-within > .summary,
 .selected > .summary {
-	box-shadow: inset 2px 0 var(--accent);
+	box-shadow: inset 3px 0 var(--accent);
 }
