@@ -2,7 +2,6 @@ import { levelOf } from '@tapelog/core';
 import { useLayoutEffect, useMemo } from 'preact/hooks';
 import { statusOf, type LevelsView, type LiveState } from '../../../api';
 import { useLive } from '../../../hooks';
-import type { Period } from '../../../lib';
 import { ALL_FIELDS, COMPACT_FIELDS } from '../constants';
 import { GridLine } from '../GridLine';
 import { GroupHead } from '../GroupHead';
@@ -28,8 +27,6 @@ type Props = {
 	reference: number;
 	step: number;
 	rangePct: number;
-	/** Only to scroll to the price once for each period. */
-	period: Period;
 	labels: boolean;
 	/** Reference level of the chosen level. */
 	selected: number | null;
@@ -56,8 +53,9 @@ export function LevelsGrid(props: Props) {
 	const referenceIndex = columns.indexOf(reference);
 	const fields = columns.length === 1 ? ALL_FIELDS : COMPACT_FIELDS;
 
-	const { grid, goToPrice } = useScrollToPrice(
-		JSON.stringify([columns, step, rangePct, props.period]),
+	const { grid, goToPrice, userActed } = useScrollToPrice(
+		rangePct,
+		view !== undefined,
 		rows.some((row) => row.level === current),
 	);
 	const focus = useGridFocus(grid, rows, columns.length, current);
@@ -94,11 +92,19 @@ export function LevelsGrid(props: Props) {
 				.join(' ')}
 			onPointerOver={(event) => highlight.point(cellOf(event.target)?.level ?? null)}
 			onPointerLeave={() => highlight.point(null)}
-			onPointerDown={focus.pointerDown}
+			onWheel={userActed}
+			onPointerDown={() => {
+				userActed();
+				focus.pointerDown();
+			}}
 			onFocusIn={focus.focusIn}
 			onFocusOut={focus.focusOut}
 			onClick={(event) => choose(cellOf(event.target))}
-			onKeyDown={(event) => (event.key === 'Enter' ? choose(cellOf(event.target)) : focus.move(event))}
+			onKeyDown={(event) => {
+				userActed();
+				if (event.key === 'Enter') choose(cellOf(event.target));
+				else focus.move(event);
+			}}
 		>
 			<div role="row" class={styles.headRow}>
 				<SummaryHead incomplete={coverage.incomplete} error={error} onGoToPrice={goToPrice} />

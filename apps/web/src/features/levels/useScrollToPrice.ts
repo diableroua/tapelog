@@ -1,20 +1,23 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
+import { nextScroll, type ScrollState } from './helpers';
 
 /**
- * Scrolls the grid to the line of the price: by itself once for each key, when that line is there, and then only
- * when asked. The price arrives with the live stream, the rows with the poll, so the line can come later than the key.
+ * Scrolls the grid to the line of the price: by itself once for new levels or another range, see `nextScroll`, and
+ * then only when asked. `userActed` tells that the user started to use the grid.
  */
-export function useScrollToPrice(key: string, hasPrice: boolean) {
+export function useScrollToPrice(rangePct: number, isLoaded: boolean, hasPrice: boolean) {
 	const grid = useRef<HTMLDivElement>(null);
-	const scrolledKey = useRef<string | null>(null);
+	const state = useRef<ScrollState>({ rangePct, phase: 'loading' });
 	const goToPrice = () => {
 		const cell = grid.current?.querySelector<HTMLElement>('[aria-current]');
 		if (cell && grid.current) grid.current.scrollTop = cell.offsetTop - grid.current.clientHeight / 2;
 	};
 	useLayoutEffect(() => {
-		if (!hasPrice || scrolledKey.current === key) return;
-		scrolledKey.current = key;
-		goToPrice();
-	}, [key, hasPrice]);
-	return { grid, goToPrice };
+		state.current = nextScroll(state.current, { type: 'rows', rangePct, isLoaded, hasPrice });
+		if (state.current.phase === 'go') goToPrice();
+	}, [rangePct, isLoaded, hasPrice]);
+	const userActed = () => {
+		state.current = nextScroll(state.current, { type: 'user' });
+	};
+	return { grid, goToPrice, userActed };
 }

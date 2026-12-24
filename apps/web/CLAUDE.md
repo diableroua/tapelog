@@ -27,7 +27,7 @@ Shows service data and calculates nothing about the market itself. Preact, CSS m
 ## Not visible from the code
 
 - Live data arrives twice a second. Subscribe with `useLive` in the component that shows it, not in `app/`. The exception is `useReaction` (`features/filters/useReaction.ts`), read in `Terminal`: it selects only the smallest reaction size the step allows, which rarely changes.
-- Text fields use `DraftInput`: a plain controlled input loses unfinished text when something redraws it. Tooltips use `tip()` of `components/Tooltip/`, never `title`: the browser hides a native tooltip when its text or the node under the pointer changes, and after 10 s.
+- Text fields use `DraftInput`: a plain controlled input loses unfinished text when something redraws it. Tooltips use `tip()` of `components/Tooltip/`, never `title`: the browser hides a native tooltip when its text or the node under the pointer changes, and after 10 s. Windows clip their content: what opens over them (`SearchSelect`, `WindowMenu`, tooltips) is a popover placed by CSS anchors.
 - Long tables redraw often: rows use `memo`, so pass them unchanged objects and stable callbacks. The levels grid keeps unchanged rows between polls (`reuseRows`) and reads the price only as level numbers, so a price tick does not redraw it.
 - `usePolling` aborts the old request on a new key and asks nothing while the tab is hidden. Levels of long periods are polled less often, and a period that has ended only once (`refreshMs`).
 - The levels grid is a CSS subgrid of the levels window, so its columns line up with the headers. Its scrollbar is not subtracted from the last track: those cells keep room for it.

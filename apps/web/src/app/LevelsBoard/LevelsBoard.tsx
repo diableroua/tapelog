@@ -92,7 +92,6 @@ export function LevelsBoard({
 					reference={reference}
 					step={query.step}
 					rangePct={filters.rangePct}
-					period={filters.period}
 					labels={filters.labels}
 					selected={selected && lineOf(selected, view)}
 					onHover={onHover}

@@ -10,6 +10,8 @@ import {
 	levelMarketsOf,
 	levelRange,
 	lineOf,
+	nextScroll,
+	type ScrollState,
 	offsetText,
 	refreshMs,
 	reuseRows,
@@ -214,4 +216,40 @@ it('names every incomplete exchange in the summary, and says nothing when there 
 	expect(incompleteNote(['Bybit', 'OKX'])).toBe('incomplete: Bybit, OKX');
 	expect(incompleteNote(['Hyperliquid'])).toBe('incomplete: Hyperliquid');
 	expect(incompleteNote([])).toBe(null);
+});
+
+describe('the scroll to the price', () => {
+	const rows = (hasPrice: boolean, rangePct = 0) => ({ type: 'rows', rangePct, isLoaded: true, hasPrice }) as const;
+	const loading = { type: 'rows', rangePct: 0, isLoaded: false, hasPrice: false } as const;
+	const user = { type: 'user' } as const;
+	/** The phase after each event, from an opened grid. */
+	const phases = (...events: Parameters<typeof nextScroll>[1][]) => {
+		let state: ScrollState = { rangePct: 0, phase: 'loading' };
+		return events.map((event) => (state = nextScroll(state, event)).phase);
+	};
+
+	it('comes once for the levels, whatever the price does later', () => {
+		expect(phases(rows(true), rows(false), rows(true))).toEqual(['go', 'done', 'done']);
+	});
+
+	it('comes again when new levels have loaded, not on the old ones', () => {
+		expect(phases(rows(true), loading, rows(true))).toEqual(['go', 'loading', 'go']);
+	});
+
+	it('comes once for another range of the same levels', () => {
+		expect(phases(rows(true), rows(true, 1), rows(true, 1))).toEqual(['go', 'go', 'done']);
+	});
+
+	it('waits for the line of the price', () => {
+		expect(phases(rows(false), rows(false), rows(true))).toEqual(['waiting', 'waiting', 'go']);
+	});
+
+	it('is given up when the user acts before the line comes, until new levels', () => {
+		expect(phases(rows(false), user, rows(true))).toEqual(['waiting', 'done', 'done']);
+		expect(phases(rows(false), user, loading, rows(true))).toEqual(['waiting', 'done', 'loading', 'go']);
+	});
+
+	it('is not given up when the user acts while the levels load', () => {
+		expect(phases(loading, user, rows(true))).toEqual(['loading', 'loading', 'go']);
+	});
 });
