@@ -5,7 +5,7 @@ Everything that differs between exchanges: addresses, limits, formats, units of 
 ## Where to look
 
 - What a connector must do: `src/types.ts`
-- Shared by all connectors: reconnecting, subscribing, pings and a restart when a handler throws in `openSocket.ts`, request rate in `RateLimiter.ts`, retries in `fetchJson.ts` and `retry.ts`, archive files in `archive/` (two read at once per process, Bybit and OKX days kept 9 days, Binance's kept for research)
+- Shared by all connectors: reconnecting, subscribing, pings, a restart when a handler throws and the log of outages (one line at the start, one at the end) in `openSocket.ts`, request rate in `RateLimiter.ts`, retries in `fetchJson.ts` and `retry.ts`, archive files in `archive/` (two read at once per process, Bybit and OKX days kept 9 days, Binance's kept for research)
 - Consecutive ids (Binance, OKX): choice between archive and REST and the check for missing trades in `sequential/loadHole.ts`, live trades in `sequential/passNew.ts`
 - Unordered ids (Bybit, Hyperliquid): duplicates and `isNext` in `RecentIds.ts`, holes in `HoleCursor.ts`
 - Addresses, limits and REST depth: `binance/endpoints.ts` (by market type), `okx/OkxExchange.ts` (also archive days) with paging in `okx/rest.ts` and archives in `okx/archive.ts`, `bybit/rest.ts`, `hyperliquid/info.ts`

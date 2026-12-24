@@ -1,13 +1,18 @@
 import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite';
 import { MIGRATIONS } from './migrations.ts';
 
+/** How long closing waits for level workers in the middle of a read. */
+const CLOSE_WAIT_MS = 1000;
+
 /** SQLite with prepared statements and an up-to-date schema. A read-only one leaves the schema to the writer. */
 export class Database {
 	#db: DatabaseSync;
+	#isReadOnly: boolean;
 	#statements = new Map<string, StatementSync>();
 	#arrayStatements = new Map<string, StatementSync>();
 
 	constructor(path: string, isReadOnly = false) {
+		this.#isReadOnly = isReadOnly;
 		this.#db = new DatabaseSync(path, { readOnly: isReadOnly });
 		try {
 			this.#db.exec('PRAGMA busy_timeout = 5000;');
@@ -55,8 +60,17 @@ export class Database {
 		}
 	}
 
+	/**
+	 * SQLite empties the WAL file itself only when the last connection closes, and level workers still have theirs,
+	 * so the writer does it here. A read that outlasts the wait leaves the file: the next start goes on with it.
+	 */
 	close() {
-		this.#db.close();
+		try {
+			if (this.#isReadOnly) return;
+			this.#db.exec(`PRAGMA busy_timeout = ${CLOSE_WAIT_MS}; PRAGMA wal_checkpoint(TRUNCATE);`);
+		} finally {
+			this.#db.close();
+		}
 	}
 
 	#prepare(sql: string): StatementSync {

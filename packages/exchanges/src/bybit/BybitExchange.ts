@@ -91,6 +91,7 @@ export class BybitExchange implements Exchange {
 		};
 
 		const close = openSocket(STREAM, {
+			name: `Bybit ${symbol}`,
 			onState,
 			ping: PING,
 			isSubscribed,

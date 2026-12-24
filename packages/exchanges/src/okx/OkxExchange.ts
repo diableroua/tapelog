@@ -49,6 +49,7 @@ export class OkxExchange implements Exchange {
 		const args = [{ channel: 'trades-all', instId: instrument.symbol }];
 		const pass = passNew(onTrade, after);
 		return openSocket(STREAM, {
+			name: `OKX ${instrument.symbol}`,
 			onState,
 			ping: 'ping',
 			onOpen: (send) => send(JSON.stringify({ op: 'subscribe', args })),

@@ -7,12 +7,21 @@ import { handleStop } from './handleStop.ts';
 import { LayoutFile, layoutPathOf } from './layout/index.ts';
 import { LevelReader } from './levels/index.ts';
 import { startServer } from './server/index.ts';
+import { stampLines } from './stampLines.ts';
 import { lockDatabase, openStorage } from './storage/index.ts';
 
 const PORT = Number(process.env.TAPELOG_PORT ?? 8377);
 const DB = process.env.TAPELOG_DB ?? 'data/tapelog.db';
 const DEV_ORIGINS = ['http://127.0.0.1:5173', 'http://localhost:5173'];
 const FLUSH_MS = 500;
+
+stampLines(process.stdout);
+stampLines(process.stderr);
+// Node prints an uncaught error past process.stderr, without the time.
+process.on('uncaughtException', (error) => {
+	console.error('Stopped by an unexpected error', error);
+	process.exit(1);
+});
 
 mkdirSync('data', { recursive: true });
 const unlock = lockDatabase(DB);
@@ -48,6 +57,8 @@ handleStop({
 	timer,
 	recorder,
 	server,
+	levels,
+	storage,
 	unlock,
 	exit: (code) => process.exit(code),
 	on: (signal, stop) => process.on(signal, stop),
