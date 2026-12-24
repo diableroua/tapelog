@@ -36,9 +36,8 @@ export const GridLine = memo((props: Props) => {
 	return (
 		<div
 			role="row"
-			class={[styles.line, props.isCurrent && styles.current, props.isSelected && styles.selected]
-				.filter(Boolean)
-				.join(' ')}
+			class={`${styles.line} ${props.isSelected ? styles.selected : ''}`}
+			aria-selected={props.isSelected}
 			data-level={row.level}
 		>
 			<div
@@ -55,6 +54,7 @@ export const GridLine = memo((props: Props) => {
 					maxUsd={summaryMax}
 					names={names}
 					isPartial={isPartial}
+					isCurrent={props.isCurrent}
 				/>
 			</div>
 			{row.cells.map((cell, i) => (

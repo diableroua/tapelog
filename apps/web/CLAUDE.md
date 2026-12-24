@@ -11,7 +11,7 @@ Shows service data and calculates nothing about the market itself. Preact, CSS m
 - Levels of all columns on the reference scale, summary, details: `features/levels/`, start with `LevelsGrid`
 - Tape, pause, live updates of rows: `features/tape/`, start with `features/tape/useTape.ts`
 - Connection, loading, gaps (status window, and a mark in each tape title): `features/status/`. Gaps come from the service (`Status.gaps`, all of them); the interface only cuts them to the period
-- U and D marks: `features/marks/`. Formats: `lib/format.ts`. Shared colours: `styles/base.css`
+- U and D marks: `features/marks/`. Formats: `lib/format.ts`. Shared colours, one meaning each: `styles/base.css`
 - Requests and the live stream: `api/client.ts`, `api/liveStream.ts`
 
 ## Rules
@@ -27,7 +27,7 @@ Shows service data and calculates nothing about the market itself. Preact, CSS m
 ## Not visible from the code
 
 - Live data arrives twice a second. Subscribe with `useLive` in the component that shows it, not in `app/`. The exception is `useReaction` (`features/filters/useReaction.ts`), read in `Terminal`: it selects only the smallest reaction size the step allows, which rarely changes.
-- Text fields use `DraftInput`: a plain controlled input loses unfinished text when something redraws it.
+- Text fields use `DraftInput`: a plain controlled input loses unfinished text when something redraws it. Tooltips use `tip()` of `components/Tooltip/`, never `title`: the browser hides a native tooltip when its text or the node under the pointer changes, and after 10 s.
 - Long tables redraw often: rows use `memo`, so pass them unchanged objects and stable callbacks. The levels grid keeps unchanged rows between polls (`reuseRows`) and reads the price only as level numbers, so a price tick does not redraw it.
 - `usePolling` aborts the old request on a new key and asks nothing while the tab is hidden. Levels of long periods are polled less often, and a period that has ended only once (`refreshMs`).
 - The levels grid is a CSS subgrid of the levels window, so its columns line up with the headers. Its scrollbar is not subtracted from the last track: those cells keep room for it.

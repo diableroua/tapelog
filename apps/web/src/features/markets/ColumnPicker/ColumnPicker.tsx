@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { Market, Venue } from '../../../api';
-import { SearchSelect } from '../../../components';
+import { SearchSelect, tip } from '../../../components';
 import { usePolling } from '../../../hooks';
 import { defaultTicker, findTickers, recordedOf, type Coin } from '../helpers';
 import { TICKERS_REFRESH_MS, loadTickers } from '../tickers';
@@ -72,7 +72,8 @@ export function ColumnPicker({ exchange, coin, markets, market, onChoose, onAdd,
 			{market && markets.length > 1 && (
 				<button
 					disabled={isBusy}
-					title={`Stop recording ${market.symbol}. Stored data stays`}
+					aria-label={`Stop recording ${market.symbol}`}
+					{...tip(`Stop recording ${market.symbol}. Stored data stays`)}
 					onClick={() => stop(market)}
 				>
 					×

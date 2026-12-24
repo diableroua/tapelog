@@ -1,6 +1,7 @@
 import type { Market } from '../../../api';
 import type { Period } from '../../../lib';
 import { TapeTable } from '../TapeTable';
+import type { Highlight } from '../types';
 import { useTape } from '../useTape';
 
 type Props = {
@@ -8,8 +9,7 @@ type Props = {
 	minUsd: number;
 	period: Period;
 	labels: boolean;
-	/** Level of the reference scale to highlight, with the step and the market's shift to that scale. */
-	highlight: { level: number; step: number; shift: number } | null;
+	highlight: Highlight | null;
 };
 
 /** Loads the tape. New filters start a new table, so a pause never outlives its rows. */

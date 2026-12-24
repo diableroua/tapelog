@@ -24,7 +24,7 @@ type Props = {
 	/** Market with levels of each column, null for a column without the shared step. */
 	levelMarkets: (number | null)[];
 	selected: LevelChoice | null;
-	onSelect: (choice: LevelChoice) => void;
+	onSelect: (choice: LevelChoice | null) => void;
 	onHover: (level: number | null) => void;
 	levels: Store<LevelsState>;
 	onChoose: (market: Market) => void;

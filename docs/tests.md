@@ -15,7 +15,7 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 | packages/core | 26 | 0 | 0 | 0 |
 | packages/exchanges | 24 | 0 | 0 | 0 |
 | apps/service | 35 | 0 | 0 | 1 |
-| apps/web | 16 | 0 | 0 | 1 |
+| apps/web | 19 | 0 | 0 | 1 |
 | apps/research | 7 | 0 | 0 | 0 |
 | Root rules | 3 | 0 | 0 | 0 |
 
@@ -142,6 +142,9 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Default layout, hidden tape back in place, reopened levels above tapes | `features/layout/helpers.test.ts:11-137` | proven (W11, W12, W13) |
 | Layout not saved before the service answered; saved 0.5 s after a change, at once on hide (`createSaver`) | `features/layout/helpers.test.ts:163,171,184` | proven (W14) |
 | Paused tape: held rows still, newer ones counted as waiting (`pausedView`) | `features/tape/helpers.test.ts:36-62` | proven (W15) |
+| Tooltip: open while its element is entered, text follows, dismissed by a click or a key (`nextTip`) | `components/Tooltip/helpers.test.ts` | proven (W27–W30) |
+| Choosing the same level of the same market again forgets it (`chosenAfter`) | `features/levels/helpers.test.ts` | proven (W31, W32) |
+| Tape names the marked level at the market's own prices and why it is marked (`markedNote`) | `features/tape/helpers.test.ts` | proven (W33, W34) |
 | `useLayout`, `usePause` and `useReaction` call the helpers above | none: needs the DOM, and the web has no component tests by project rule | missing |
 
 ## apps/research
@@ -386,6 +389,14 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | W24 | `smallestReaction`: an unknown price kept as "every size too small" (the behaviour of b74bbae) | KILLED: "offers one step while no price is known, and then every size that fits without a margin" |
 | W25 | `smallestReaction`: an unknown price forgets the last limit | KILLED: same |
 | W26 | `reactionOptions`: the remembered size while no price is known | KILLED: same |
+| W27 | `nextTip`: a new text starts the delay again | KILLED: "stays open and follows the text while its element is entered" |
+| W28 | `nextTip`: entering the same element starts over | KILLED: "stays dismissed until another element is entered" |
+| W29 | `nextTip`: any leave closes | KILLED: "is closed only by what opened it" |
+| W30 | `nextTip`: the next element always waits | KILLED: "shows the next element at once while open…" |
+| W31 | `chosenAfter`: market not compared | KILLED: "forgets the chosen level when the same level of the same market is chosen again…" |
+| W32 | `chosenAfter`: never forgets | KILLED: same |
+| W33 | `markedNote`: no shift | KILLED: "names the marked level at the prices of the market…" |
+| W34 | `markedNote`: chosen and pointed at swapped | KILLED: same |
 | R1 | `Labeler`: no warm-up | KILLED: both label tests |
 | R2 | `Labeler`: reversal at 70 % lost | KILLED: "labels pushed, then reverted" |
 | R3 | `OutcomeTracker`: lag limit × 100 | KILLED: "skips a case with a hole in the data" |

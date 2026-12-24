@@ -1,3 +1,4 @@
+import { tip } from '../../../components';
 import { GridHead } from '../GridHead';
 import { incompleteNote } from '../helpers';
 
@@ -32,7 +33,7 @@ export function SummaryHead({ incomplete, error, onGoToPrice }: Props) {
 		>
 			<span>Price</span>
 			<span>Volume</span>
-			<span title={CONFIRM_HINT}>Conf.</span>
+			<span {...tip(CONFIRM_HINT)}>Conf.</span>
 		</GridHead>
 	);
 }

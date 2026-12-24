@@ -14,7 +14,7 @@ import {
 	type Filters,
 } from '../../features/filters';
 import { tapeWindow, useLayout } from '../../features/layout';
-import { LevelDetail, levelMarketsOf, type LevelChoice } from '../../features/levels';
+import { chosenAfter, LevelDetail, levelMarketsOf, type LevelChoice } from '../../features/levels';
 import { CoinPicker, exchangesOf, marketOf, type Coin } from '../../features/markets';
 import { MarksPanel } from '../../features/marks';
 import { StatusPanel } from '../../features/status';
@@ -97,9 +97,10 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 	// Built on the latest view: two quick choices in different columns both stay.
 	const choose = (market: Market) =>
 		updateView((latest) => ({ chosen: { ...latest.chosen, [chosenKey(market)]: market.id } }));
-	const select = (choice: LevelChoice) => {
-		setSelected(choice);
-		if (!layout.isOpen('detail')) layout.open('detail');
+	const select = (choice: LevelChoice | null) => {
+		const next = chosenAfter(selected, choice);
+		setSelected(next);
+		if (next && !layout.isOpen('detail')) layout.open('detail');
 	};
 	/** Closing the level detail also forgets the chosen level. */
 	const close = (id: string) => {
@@ -165,7 +166,9 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 						labels={filters.labels}
 					/>
 				) : (
-					note('Click a level to list its large series and visits.')
+					note(
+						'Click a level to list its large series and visits. Click it again or press Escape to let it go.',
+					)
 				),
 		},
 		marks: {

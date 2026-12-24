@@ -1,4 +1,5 @@
 import { statusOf } from '../../../api';
+import { tip } from '../../../components';
 import { useLive } from '../../../hooks';
 
 /** A dot: green while the market's trades arrive live, red when the exchange or the service is not connected. */
@@ -13,7 +14,12 @@ export function Connection({ market }: { market: number }) {
 				? 'Live'
 				: 'Exchange disconnected';
 	return (
-		<span class={!isOnline || connected === false ? 'error' : connected ? 'up' : 'dim'} title={text}>
+		<span
+			class={!isOnline || connected === false ? 'error' : connected ? 'up' : 'dim'}
+			role="img"
+			aria-label={text}
+			{...tip(text)}
+		>
 			●
 		</span>
 	);

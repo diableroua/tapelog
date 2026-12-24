@@ -1,4 +1,5 @@
 import { statusOf, type LevelColumn } from '../../../api';
+import { tip } from '../../../components';
 import { useLive } from '../../../hooks';
 import { FIELDS, type Field } from '../constants';
 import { GridHead } from '../GridHead';
@@ -19,7 +20,7 @@ export function GroupHead({ market, column, fields, isLast }: Props) {
 	return (
 		<GridHead kind="group" isLast={isLast} notes={[note !== null && { text: note, tone: 'warn', title: note }]}>
 			{fields.map((field) => (
-				<span key={field} title={FIELDS[field].title || undefined}>
+				<span key={field} {...tip(FIELDS[field].title || undefined)}>
 					{FIELDS[field].name}
 				</span>
 			))}
