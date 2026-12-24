@@ -14,14 +14,7 @@ export class Aggregator {
 	}
 
 	push({ ts, price, qty, side }: Trade) {
-		const second = ts - (ts % SECOND);
-		const bar = this.#bars.get(second);
-		if (bar) {
-			bar.high = Math.max(bar.high, price);
-			bar.low = Math.min(bar.low, price);
-			bar.close = price;
-		} else this.#bars.set(second, { ts: second, open: price, high: price, low: price, close: price });
-
+		this.#addPrice(ts, price);
 		const minute = ts - (ts % MINUTE);
 		const level = levelOf(price, this.#baseStep);
 		const key = `${minute}:${level}`;
@@ -30,6 +23,17 @@ export class Aggregator {
 		if (side === 1) cell.buyUsd += price * qty;
 		else cell.sellUsd += price * qty;
 		cell.trades++;
+	}
+
+	/** Extends the bar of the trade's second. */
+	#addPrice(ts: number, price: number) {
+		const second = ts - (ts % SECOND);
+		const bar = this.#bars.get(second);
+		if (bar) {
+			bar.high = Math.max(bar.high, price);
+			bar.low = Math.min(bar.low, price);
+			bar.close = price;
+		} else this.#bars.set(second, { ts: second, open: price, high: price, low: price, close: price });
 	}
 
 	drain(): { bars: Bar[]; cells: Cell[] } {

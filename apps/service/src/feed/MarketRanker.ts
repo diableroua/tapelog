@@ -1,12 +1,13 @@
 import { DEFAULTS, SECOND, SeriesRanker, labelOf } from '@tapelog/core';
 import type { RankEntry, RankFields, Segment, Storage } from '../storage/index.ts';
+import { isShortHole } from './findHole.ts';
 
 /** Smaller series are counted in levels but not stored one by one. */
 const MIN_SIZE_RANK = 90;
 export const RANK_WINDOW_MS = DEFAULTS.windowMs;
 export const UNRANKED: RankFields = { sizeRank: null, efficiency: null, label: null };
 
-/** Ranks series against the 24 h before them, as long as those 24 h have no holes. */
+/** Ranks series against the 24 h before them, as long as those 24 h have no holes but short ones. */
 export class MarketRanker {
 	#ranker = new SeriesRanker();
 	#coveredFromTs: number | undefined;
@@ -36,13 +37,34 @@ export class MarketRanker {
 	}
 }
 
-/** Whether the segment has 24 h of trades, enough to rank what comes after them. */
-export const hasFullWindow = (storage: Pick<Storage, 'bars'>, market: number, segment: Segment): boolean =>
-	segment.toTs - segment.fromTs >= RANK_WINDOW_MS &&
-	segment.toTs - coveredFrom(storage, market, segment) >= RANK_WINDOW_MS;
+/** Whether the last segment and those joined to it by short holes have 24 h of trades, enough to rank after them. */
+export const hasFullWindow = (storage: Pick<Storage, 'bars'>, market: number, segments: Segment[]): boolean =>
+	segments.length > 0 &&
+	segments.at(-1)!.toTs - warmupFrom(storage, market, segments, segments.length - 1) >= RANK_WINDOW_MS;
+
+/** When the warm-up of the segment began: at the first trade after the last hole that is not short. */
+export function warmupFrom(storage: Pick<Storage, 'bars'>, market: number, segments: Segment[], index: number): number {
+	while (isShortHole(segments, index)) index--;
+	return coveredFrom(storage, market, segments[index]!);
+}
+
+/**
+ * A ranker that continues after the stored rank entries before `ts`, as after a restart. Its warm-up is that of the
+ * segment at `index`.
+ */
+export function rankerAt(
+	storage: Pick<Storage, 'bars' | 'ranks'>,
+	market: number,
+	segments: Segment[],
+	index: number,
+	ts: number,
+): MarketRanker {
+	const past = storage.ranks.range(market, ts - RANK_WINDOW_MS, ts);
+	return new MarketRanker(warmupFrom(storage, market, segments, index), past);
+}
 
 /** When trades of the segment begin. Its own start can be earlier: a new ticker was not traded yet. */
-export function coveredFrom({ bars }: Pick<Storage, 'bars'>, market: number, { fromTs }: Segment): number {
+function coveredFrom({ bars }: Pick<Storage, 'bars'>, market: number, { fromTs }: Segment): number {
 	const first = bars.next(market, fromTs - (fromTs % SECOND));
 	return Math.max(fromTs, first?.ts ?? fromTs);
 }

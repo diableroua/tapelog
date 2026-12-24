@@ -1,7 +1,7 @@
 import { statusOf } from '../../../api';
 import { useLive } from '../../../hooks';
 import { bounds, time, type Period } from '../../../lib';
-import { findGaps } from '../helpers';
+import { gapsIn } from '../helpers';
 import styles from './StatusLine.module.css';
 
 const SHOWN_GAPS = 3;
@@ -19,8 +19,8 @@ export function StatusLine({ market, period }: { market: number; period: Period 
 	if (!status) return <p class={styles.line}>Connecting…</p>;
 
 	const { from, to } = bounds(period, Date.now());
-	const gaps = findGaps(status, from, to);
-	const listed = gaps.slice(0, SHOWN_GAPS).map((gap) => `${time(gap.from, false)} – ${time(gap.to, false)}`);
+	const gaps = gapsIn(status.gaps, from, to);
+	const listed = gaps.slice(0, SHOWN_GAPS).map((gap) => `${time(gap.fromTs, false)} – ${time(gap.toTs, false)}`);
 	return (
 		<p class={styles.line}>
 			<span class={status.connected ? 'up' : 'error'}>

@@ -3,14 +3,16 @@ import type { Filters } from './types';
 export const RANGES_PCT = [0, 0.5, 1, 2, 5];
 export const REACTIONS_BPS = [10, 20, 40, 80];
 export const HORIZONS_MIN = [5, 15, 60];
+/** Index of the step offered first: about 0.1% of price. */
+export const DEFAULT_STEP_INDEX = 2;
 
-export const DEFAULT_FILTERS: Filters = {
-	market: 0,
-	others: {},
+/** Everything but the view, which depends on what is recorded. */
+export const DEFAULT_FILTERS: Omit<Filters, 'view'> = {
+	markets: {},
 	period: { name: '24h' },
-	step: 50,
 	rangePct: 0,
 	xBps: 20,
 	horizonMin: 60,
-	minUsd: 100_000,
+	/** Labels are an optional tool the user turns on. */
+	labels: false,
 };

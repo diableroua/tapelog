@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { BinanceExchange } from '@tapelog/exchanges';
+import { BinanceExchange, BybitExchange, HyperliquidExchange, OkxExchange } from '@tapelog/exchanges';
 import { Recorder } from './feed/index.ts';
 import { LevelReader } from './levels/index.ts';
 import { startServer } from './server/index.ts';
@@ -17,11 +17,14 @@ const storage = openStorage(DB);
 const levels = new LevelReader(DB);
 const recorder = new Recorder({
 	storage,
-	exchanges: {
-		spot: new BinanceExchange('spot', 'data/binance/spot'),
-		usdm: new BinanceExchange('usdm', 'data/binance'),
-		coinm: new BinanceExchange('coinm', 'data/binance/coinm'),
-	},
+	exchanges: [
+		new BinanceExchange('spot', 'data/binance/spot'),
+		new BinanceExchange('usdm', 'data/binance'),
+		new BinanceExchange('coinm', 'data/binance/coinm'),
+		new OkxExchange('data/okx'),
+		new BybitExchange('data/bybit'),
+		new HyperliquidExchange(),
+	],
 });
 
 const server = startServer({
@@ -37,13 +40,23 @@ const timer = setInterval(() => {
 	server.send({ status: recorder.status(), series });
 }, FLUSH_MS);
 
+let isStopping = false;
+/**
+ * Once only: a second signal while stopping does nothing. The database is unlocked whatever fails.
+ * Synchronous and fast: Windows ends a closing console a few seconds after SIGHUP. Exiting ends the level workers.
+ */
 const stop = () => {
-	clearInterval(timer);
-	recorder.close();
-	server.close();
-	unlock();
-	process.exit(0);
+	if (isStopping) return;
+	isStopping = true;
+	try {
+		clearInterval(timer);
+		recorder.close();
+		server.close();
+	} finally {
+		unlock();
+		process.exit(0);
+	}
 };
-process.on('SIGINT', stop);
-process.on('SIGTERM', stop);
+// SIGBREAK is Ctrl+Break and SIGHUP a closed console window on Windows.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP'] as const) process.on(signal, stop);
 server.server.on('listening', () => console.log(`Tapelog: http://127.0.0.1:${PORT}`));

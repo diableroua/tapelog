@@ -25,6 +25,9 @@ const digitsOf = (step: number) => Math.max(0, -Math.floor(Math.log10(step) + 1e
 /** Price as a multiple of a level step or of the tick size. */
 export const exactPrice = (value: number, step: number) => value.toFixed(digitsOf(step));
 
+/** Signed difference of two prices. */
+export const signedPrice = (value: number, step: number) => sign(value) + exactPrice(Math.abs(value), step);
+
 /** Local time, with the date when it is not today. */
 export function time(ts: number, withSeconds = true): string {
 	const date = new Date(ts);

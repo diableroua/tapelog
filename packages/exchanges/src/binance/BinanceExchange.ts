@@ -1,21 +1,22 @@
 import type { Instrument, MarketType } from '@tapelog/contracts';
-import type { Exchange, Hole, StreamHandlers } from '../types.ts';
+import type { Exchange, Hole, StreamHandlers, TradePoint } from '../types.ts';
 import { openSocket } from '../openSocket.ts';
+import { loadHole } from '../sequential/loadHole.ts';
+import { passNew } from '../sequential/passNew.ts';
 import { readArchiveDay } from './archive/readArchiveDay.ts';
 import { ENDPOINTS } from './endpoints.ts';
-import { loadHole } from './loadHole.ts';
 import { BinanceRest, parseTrade, type RawTrade } from './rest.ts';
 import { toTickers, type RawStats, type RawSymbol } from './tickers.ts';
 
 /** One type of Binance market. Daily archives are kept in archiveDir: types share symbols, so each needs its own. */
 export class BinanceExchange implements Exchange {
 	readonly name = 'Binance';
-	#type: MarketType;
+	readonly type: MarketType;
 	#archiveDir: string;
 	#rest: BinanceRest;
 
 	constructor(type: MarketType, archiveDir: string) {
-		this.#type = type;
+		this.type = type;
 		this.#archiveDir = archiveDir;
 		this.#rest = new BinanceRest(ENDPOINTS[type].rest, ENDPOINTS[type].intervalMs);
 	}
@@ -28,35 +29,36 @@ export class BinanceExchange implements Exchange {
 		return toTickers(symbols, stats);
 	}
 
-	openStream({ symbol, contractUsd }: Instrument, { onTrade, onState }: StreamHandlers) {
-		const { stream, heartbeat } = ENDPOINTS[this.#type];
+	openStream({ symbol, contractSize }: Instrument, { onTrade, onState }: StreamHandlers, after?: TradePoint) {
+		const { stream, heartbeat } = ENDPOINTS[this.type];
 		const trades = `${symbol.toLowerCase()}@aggTrade`;
-		let lastId: number | undefined;
+		const pass = passNew(onTrade, after);
 		return openSocket(`${stream}?streams=${encodeURIComponent(trades)}/${heartbeat}`, {
 			onState,
 			onMessage: (text) => {
 				const message = JSON.parse(text) as { stream: string; data: RawTrade };
-				if (message.stream !== trades) return;
-				const trade = parseTrade(message.data, contractUsd);
-				if (lastId !== undefined && trade.id <= lastId) return;
-				const isNext = trade.id - 1 === lastId;
-				lastId = trade.id;
-				onTrade(trade, isNext);
+				if (message.stream === trades) pass(parseTrade(message.data, contractSize));
 			},
 		});
 	}
 
 	loadHole(instrument: Instrument, hole: Hole) {
-		return loadHole(hole, {
-			readDay: (day) => this.readDay(instrument, day),
-			tradesFrom: (fromId) => this.#rest.trades(instrument, { fromId }),
-			tradesSince: (startTime) => this.#rest.trades(instrument, { startTime }),
-			restDepthMs: ENDPOINTS[this.#type].restDepthMs,
-			now: Date.now,
-		});
+		const { restDepthMs, firstId } = ENDPOINTS[this.type];
+		return loadHole(
+			hole,
+			{
+				readDay: (day) => this.readDay(instrument, day),
+				tradesFrom: (fromId) => this.#rest.trades(instrument, { fromId }),
+				tradesSince: (startTime) => this.#rest.trades(instrument, { startTime }),
+				restDepthMs,
+				now: Date.now,
+			},
+			{ name: this.name, isFirst: (trade) => trade.id === firstId },
+		);
 	}
 
+	/** Trades of a closed UTC day, undefined when Binance has not published it. Research reads archives with it. */
 	readDay(instrument: Instrument, day: string) {
-		return readArchiveDay(this.#archiveDir, ENDPOINTS[this.#type].archive, instrument, day);
+		return readArchiveDay(this.#archiveDir, ENDPOINTS[this.type].archive, instrument, day);
 	}
 }

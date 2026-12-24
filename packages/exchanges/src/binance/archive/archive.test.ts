@@ -1,7 +1,10 @@
-import { deflateRawSync } from 'node:zlib';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import { zipSingle } from '../../archive/fixtures/zipSingle.ts';
+import { unzipRows } from '../../archive/unzipRows.ts';
 import { parseAggTrades } from './parseAggTrades.ts';
-import { unzipSingle } from './unzipSingle.ts';
 
 const HEADER = 'agg_trade_id,price,quantity,first_trade_id,last_trade_id,transact_time,is_buyer_maker\n';
 // The first row comes from the 2026-12-18 archive.
@@ -18,15 +21,22 @@ it('parses rows with and without a header', () => {
 	expect([...parseAggTrades(Buffer.from(`${ROWS}\n`))]).toEqual(EXPECTED);
 });
 
-it('unpacks a single-file zip', async () => {
-	const body = deflateRawSync(ROWS);
-	const local = Buffer.alloc(31);
-	local.writeUInt16LE(1, 26);
-	const entry = Buffer.alloc(47);
-	entry.writeUInt32LE(body.length, 20);
-	const end = Buffer.alloc(22);
-	end.write('PK\x05\x06', 'latin1');
-	end.writeUInt16LE(1, 10);
-	end.writeUInt32LE(local.length + body.length, 16);
-	expect((await unzipSingle(Buffer.concat([local, body, entry, end]))).toString()).toBe(ROWS);
+it('parses an archive read in several batches, with the header only in the first', async () => {
+	const dir = mkdtempSync(join(tmpdir(), 'tapelog-aggtrades-'));
+	try {
+		// About 1 MB unpacked, so it is read in several chunks.
+		const rows = Array.from(
+			{ length: 16_000 },
+			(_, i) => `${i + 1},44820.2,0.5,${i},${i},${1797552000000 + i},${i % 2 === 0}`,
+		);
+		const path = join(dir, 'BTCUSDT-aggTrades-2026-12-18.zip');
+		writeFileSync(path, zipSingle(HEADER + rows.join('\n')));
+		const batches = await Array.fromAsync(unzipRows(path, (lines) => parseAggTrades(lines)));
+		expect(batches.length).toBeGreaterThan(1);
+		const trades = batches.flat();
+		expect(trades.map((trade) => trade.id)).toEqual(rows.map((_, i) => i + 1));
+		expect(trades.at(-1)).toEqual({ id: 16_000, ts: 1797552015999, price: 44820.2, qty: 0.5, side: 1 });
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
 });

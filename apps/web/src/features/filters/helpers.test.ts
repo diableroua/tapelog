@@ -1,44 +1,73 @@
 import { expect, it } from 'vitest';
 import type { Market } from '../../api';
 import { DEFAULT_FILTERS } from './constants';
-import { parseFilters, parseMinSize, switchMarket } from './helpers';
+import { chosenKey, minUsdOf, parseFilters, parseMinSize, stepOf, stepOptions, toLocalInput } from './helpers';
 
-const btc = { id: 0, steps: [10, 20, 50, 100, 200] } as Market;
-const eth = { id: 1, steps: [0.5, 1, 2, 5, 10] } as Market;
+const market = (id: number, exchange: string, base: string, steps: number[]) =>
+	({ id, exchange, type: 'usdm', base, steps }) as Market;
+const btc = market(0, 'Binance', 'BTC', [10, 20, 50, 100, 200]);
+const eth = market(1, 'Binance', 'ETH', [0.5, 1, 2, 5, 10]);
 const markets = [btc, eth];
+const ethView = { type: 'usdm', base: 'ETH', hidden: ['Bybit'], chosen: { 'Binance:usdm:ETH': 1 } };
 
 it('keeps valid saved filters and replaces the rest', () => {
 	const saved = {
 		...DEFAULT_FILTERS,
-		market: 1,
-		step: 5,
+		view: ethView,
 		period: { name: 'custom', from: 1, to: 2 },
-		minUsd: 250_000,
-		others: { 0: { step: 100, minUsd: 0 } },
+		markets: { 1: { step: 5, minUsd: 250_000 } },
+		labels: false,
 	};
 	expect(parseFilters(JSON.stringify(saved), markets)).toEqual(saved);
-	const broken = { ...saved, step: 33, xBps: 'x', period: '24h', minUsd: -1, others: 3 };
+	const broken = {
+		view: { type: 'margin', base: 'ETH', hidden: ['OKX', 3], chosen: { a: 1, b: 'x' } },
+		xBps: 'x',
+		period: '24h',
+		markets: 3,
+		labels: 'no',
+	};
 	expect(parseFilters(JSON.stringify(broken), markets)).toEqual({
 		...DEFAULT_FILTERS,
-		market: 1,
-		step: 2,
-		minUsd: 0,
+		view: { type: 'usdm', base: 'BTC', hidden: ['OKX'], chosen: { a: 1 } },
 	});
-	for (const text of [null, 'null', '{', '[]']) expect(parseFilters(text, markets)).toEqual(DEFAULT_FILTERS);
+	const first = { type: 'usdm', base: 'BTC', hidden: [], chosen: {} };
+	// Labels are off unless the user turned them on
+	const { labels: _, ...withoutLabels } = { ...saved, labels: true };
+	expect(parseFilters(JSON.stringify(withoutLabels), markets).labels).toBe(false);
+	expect(parseFilters(JSON.stringify({ ...saved, labels: true }), markets).labels).toBe(true);
+	for (const text of [null, 'null', '{', '[]'])
+		expect(parseFilters(text, markets)).toEqual({ ...DEFAULT_FILTERS, view: first });
 });
 
-it('does not apply filters of a market that is no longer recorded to another one', () => {
-	const saved = JSON.stringify({ ...DEFAULT_FILTERS, market: 7, step: 100, minUsd: 5 });
-	expect(parseFilters(saved, markets)).toEqual(DEFAULT_FILTERS);
+it('converts filters saved for one market into the view of its coin', () => {
+	const old = { market: 1, step: 5, minUsd: 9000, others: { 0: { step: 100, minUsd: 0 } }, xBps: 40 };
+	expect(parseFilters(JSON.stringify(old), markets)).toEqual({
+		...DEFAULT_FILTERS,
+		view: { type: 'usdm', base: 'ETH', hidden: [], chosen: { 'Binance:usdm:ETH': 1 } },
+		markets: { 0: { step: 100, minUsd: 0 }, 1: { step: 5, minUsd: 9000 } },
+		xBps: 40,
+	});
+	const stopped = parseFilters(JSON.stringify({ ...old, market: 7 }), markets);
+	expect(stopped.view).toEqual({ type: 'usdm', base: 'BTC', hidden: [], chosen: {} });
+	expect(stopped.markets).toEqual(old.others);
 });
 
-it('remembers step and minimum size of every market', () => {
-	const start = { ...DEFAULT_FILTERS, step: 100 };
-	const first = { ...start, ...switchMarket(start, eth) };
-	expect(first).toMatchObject({ market: 1, step: 2, minUsd: 0 });
-	const back = { ...first, ...switchMarket({ ...first, step: 5 }, btc) };
-	expect(back).toMatchObject({ market: 0, step: 100, minUsd: 100_000 });
-	expect(switchMarket(back, eth)).toMatchObject({ market: 1, step: 5, minUsd: 0 });
+it('offers the steps all shown markets have', () => {
+	const bybit = market(2, 'Bybit', 'BTC', [20, 50, 100, 200, 500]);
+	const hyper = market(3, 'Hyperliquid', 'BTC', [1, 2, 5, 10, 20]);
+	expect(stepOptions([btc, bybit])).toEqual([20, 50, 100, 200]);
+	expect(stepOptions([btc, bybit, hyper])).toEqual([20]);
+	expect(stepOptions([eth, bybit])).toEqual(eth.steps);
+	expect(stepOptions([])).toEqual([]);
+});
+
+it('keeps the remembered step and size when they are valid', () => {
+	expect(stepOf([20, 50, 100, 200], { step: 200 })).toBe(200);
+	expect(stepOf([20, 50, 100, 200], { step: 10 })).toBe(100);
+	expect(stepOf([20], undefined)).toBe(20);
+	expect(
+		[{ minUsd: 5 }, { minUsd: -1 }, { minUsd: '5' }, undefined].map((saved) => minUsdOf(saved as never)),
+	).toEqual([5, 0, 0, 0]);
 });
 
 it('reads the minimum size', () => {
@@ -50,4 +79,22 @@ it('reads the minimum size', () => {
 		undefined,
 		undefined,
 	]);
+});
+
+it('keys the chosen ticker by exchange, type and coin', () => {
+	expect(chosenKey(btc)).toBe('Binance:usdm:BTC');
+	expect(chosenKey({ exchange: 'Bybit', type: 'spot', base: 'ETH' })).toBe('Bybit:spot:ETH');
+});
+
+it('shows a time in the local zone of the machine, whatever it is', () => {
+	// Built from local fields, so the expectation holds in any zone, in winter and in summer time.
+	for (const [year, month, day, hours, minutes] of [
+		[2025, 0, 15, 3, 7],
+		[2025, 6, 15, 23, 59],
+	] as const) {
+		const ts = new Date(year, month, day, hours, minutes, 42).getTime();
+		const pad = (value: number) => String(value).padStart(2, '0');
+		const expected = `${year}-${pad(month + 1)}-${pad(day)}T${pad(hours)}:${pad(minutes)}`;
+		expect(toLocalInput(ts)).toBe(expected);
+	}
 });

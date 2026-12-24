@@ -1,18 +1,29 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { openStorage } from '../storage/index.ts';
+import { BarCache } from './BarCache.ts';
 import { levelDetail } from './levelDetail.ts';
-import { levelRows } from './levelRows.ts';
+import { levelColumn } from './levelsView.ts';
 import type { Answer, Job } from './types.ts';
 
-const storage = openStorage(workerData as string);
+const storage = openStorage(workerData as string, { isReadOnly: true });
+const cache = new BarCache(storage);
 
-function answer({ id, market, query, level }: Job): Answer {
+function run(job: Job) {
+	switch (job.kind) {
+		case 'keep':
+			return cache.keepOnly(job.kept);
+		case 'detail':
+			return levelDetail(storage, job.isCached ? cache : new BarCache(storage), job.market, job.level, job.query);
+		case 'column':
+			return levelColumn(storage, cache, job.market, job.reference, job.query, job.offline, job.nowTs);
+	}
+}
+
+function answer(job: Job): Answer {
 	try {
-		const result =
-			level === undefined ? levelRows(storage, market, query) : levelDetail(storage, market, level, query);
-		return { id, result };
+		return { id: job.id, result: run(job) };
 	} catch (error) {
-		return { id, error: String(error) };
+		return { id: job.id, error: String(error) };
 	}
 }
 

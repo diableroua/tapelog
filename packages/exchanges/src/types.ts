@@ -1,4 +1,4 @@
-import type { Instrument, Ticker } from '@tapelog/contracts';
+import type { Instrument, MarketType, Ticker } from '@tapelog/contracts';
 import type { Trade } from '@tapelog/core';
 
 export type TradePoint = Pick<Trade, 'id' | 'ts'>;
@@ -13,8 +13,19 @@ export type Hole = {
 };
 
 export type StreamHandlers = {
-	/** isNext is true when no trade was missed since the previous one. Duplicates are not passed on. */
+	/**
+	 * isNext is true when no trade was missed since the previous one. Duplicates are not passed on.
+	 * - Consecutive ids (Binance, OKX): the trade's id is the previous id + 1.
+	 * - Unordered ids (Bybit, Hyperliquid): the trade came on the same connection as the previous one,
+	 *   so the first trade of every new connection is not next.
+	 */
 	onTrade: (trade: Trade, isNext: boolean) => void;
+	/**
+	 * Trades between two passed trades turned out to be missing, though the later one was passed as next. Only
+	 * connectors with unordered ids call it: when a list of latest trades has trades that never came, or a trade
+	 * comes late on the same connection. Called once for each later trade.
+	 */
+	onMissed: (after: TradePoint, before: TradePoint) => void;
 	onState: (isConnected: boolean) => void;
 };
 
@@ -24,12 +35,15 @@ export type StreamHandlers = {
  */
 export interface Exchange {
 	readonly name: string;
+	readonly type: MarketType;
 	/** Tickers that trade now, quoted in dollars or dollar stablecoins, the most traded first. */
 	listTickers(): Promise<Ticker[]>;
-	/** Keeps a live stream open until the returned function is called. */
-	openStream(instrument: Instrument, handlers: StreamHandlers): () => void;
+	/**
+	 * Keeps a live stream open until the returned function is called. `after` is the last stored trade: the stream
+	 * must not pass it or the ones before it again, and passes the first new trade as next only when it is certain
+	 * that nothing was missed since `after` (consecutive ids, or a list of latest trades that reaches back past it).
+	 */
+	openStream(instrument: Instrument, handlers: StreamHandlers, after?: TradePoint): () => void;
 	/** All trades of the hole in order, in batches. Throws when any of them cannot be loaded. */
 	loadHole(instrument: Instrument, hole: Hole): AsyncIterable<Trade[]>;
-	/** Trades of a closed UTC day, undefined when the exchange has not published it. */
-	readDay(instrument: Instrument, day: string): Promise<Iterable<Trade> | undefined>;
 }

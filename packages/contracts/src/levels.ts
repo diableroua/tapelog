@@ -1,4 +1,5 @@
 import type { SeriesRow } from './series.ts';
+import type { Interval } from './status.ts';
 
 export type LevelRow = {
 	level: number;
@@ -25,3 +26,37 @@ export type VisitRow = {
 
 /** GET /api/level */
 export type LevelDetail = { visits: VisitRow[]; series: SeriesRow[] };
+
+/** Levels of one market. Its level minus `shift` is the reference market's level at the same price. */
+export type LevelColumn = {
+	market: number;
+	/** null when the market cannot be compared with the reference: it is left out of the summary. */
+	shift: number | null;
+	/** Median of the market's price minus the reference price, null without common seconds. */
+	offset: number | null;
+	rows: LevelRow[];
+	/**
+	 * Parts of the period up to now without stored data, in time order. After the market's last stored trade only the
+	 * time without a connection is included: while connected it may just be quiet. Its rows, and so the summary, lack
+	 * the volume of these parts.
+	 */
+	gaps: Interval[];
+	/**
+	 * The gaps add up to more than 5 min: the volume is a partial sum, and the market does not confirm. Shorter
+	 * gaps are still listed in `gaps`.
+	 */
+	isIncomplete: boolean;
+};
+
+/** Volume of the aligned columns at one level of the reference market. */
+export type SummaryRow = {
+	level: number;
+	price: number;
+	buyUsd: number;
+	sellUsd: number;
+	/** Markets whose volume here is at or above their confirmation threshold, in column order. */
+	confirmedBy: number[];
+};
+
+/** GET /api/levels?markets=: the first market is the reference. Summary rows from the highest. */
+export type LevelsView = { columns: LevelColumn[]; summary: SummaryRow[] };

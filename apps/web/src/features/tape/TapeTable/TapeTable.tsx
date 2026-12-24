@@ -1,6 +1,7 @@
 import type { SeriesRow } from '../../../api';
 import { Panel } from '../../../components';
-import { rowKey } from '../helpers';
+import { DROP } from '../constants';
+import { isAtLevel, rowKey } from '../helpers';
 import { TapeRow } from '../TapeRow';
 import { usePause } from '../usePause';
 import styles from './TapeTable.module.css';
@@ -12,10 +13,12 @@ type Props = {
 	rows: SeriesRow[] | undefined;
 	error: string | undefined;
 	tickSize: number;
+	labels: boolean;
+	highlight: { level: number; step: number; shift: number } | null;
 };
 
 /** Stands still while the pointer is over it. */
-export function TapeTable({ rows: loaded, error, tickSize }: Props) {
+export function TapeTable({ rows: loaded, error, tickSize, labels, highlight }: Props) {
 	const { rows, isPaused, waiting, pause, resume } = usePause(loaded ?? []);
 	return (
 		<Panel
@@ -29,27 +32,47 @@ export function TapeTable({ rows: loaded, error, tickSize }: Props) {
 			error={error}
 			scrollProps={{ onPointerEnter: pause, onPointerLeave: resume }}
 		>
-			<table>
-				<thead>
-					<tr>
-						<th>Time</th>
-						<th>Side</th>
-						<th>USD</th>
-						<th>Price</th>
-						<th title="Move made by the series, bps in its direction">Effect</th>
-						<th title="Percentile of the effect among series of similar size over 24 h">Eff.</th>
-						<th title={RETENTION_HINT}>10s</th>
-						<th title={RETENTION_HINT}>1m</th>
-						<th title={RETENTION_HINT}>5m</th>
-						<th class={styles.label}>Label</th>
-					</tr>
-				</thead>
-				<tbody>
-					{rows.map((row) => (
-						<TapeRow key={rowKey(row)} row={row} tickSize={tickSize} />
-					))}
-				</tbody>
-			</table>
+			<div class={styles.tape}>
+				<table class={styles.table}>
+					<thead>
+						<tr>
+							<th>Time</th>
+							<th>Side</th>
+							<th>USD</th>
+							<th>Price</th>
+							<th title="Move made by the series, bps in its direction">Effect</th>
+							<th
+								title="Percentile of the effect among series of similar size over 24 h"
+								data-drop={DROP.efficiency}
+							>
+								Eff.
+							</th>
+							<th title={RETENTION_HINT} data-drop={DROP.retention[0]}>
+								10s
+							</th>
+							<th title={RETENTION_HINT} data-drop={DROP.retention[1]}>
+								1m
+							</th>
+							<th title={RETENTION_HINT}>5m</th>
+							{labels && <th class={styles.label}>Label</th>}
+						</tr>
+					</thead>
+					<tbody>
+						{rows.map((row) => (
+							<TapeRow
+								key={rowKey(row)}
+								row={row}
+								tickSize={tickSize}
+								labels={labels}
+								isHighlighted={
+									highlight !== null &&
+									isAtLevel(row.lastPrice, highlight.step, highlight.shift, highlight.level)
+								}
+							/>
+						))}
+					</tbody>
+				</table>
+			</div>
 		</Panel>
 	);
 }

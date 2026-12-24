@@ -10,6 +10,8 @@ type Endpoints = {
 	intervalMs: number;
 	/** How far back REST finds trades. */
 	restDepthMs: number;
+	/** The id of the first trade of a ticker. */
+	firstId: number;
 	archive: string;
 };
 
@@ -22,7 +24,8 @@ export const ENDPOINTS: Record<MarketType, Endpoints> = {
 		heartbeat: 'btcusdt@miniTicker',
 		rest: 'https://api.binance.com/api/v3',
 		intervalMs: 100, // weight 4 of 6000 per minute
-		restDepthMs: Infinity,
+		restDepthMs: 700 * DAY, // about 2 years: older trades are gone
+		firstId: 0,
 		archive: `${ARCHIVE}/spot/daily/aggTrades`,
 	},
 	usdm: {
@@ -31,6 +34,7 @@ export const ENDPOINTS: Record<MarketType, Endpoints> = {
 		rest: 'https://fapi.binance.com/fapi/v1',
 		intervalMs: 600, // weight 20 of 2400 per minute
 		restDepthMs: 2 * DAY,
+		firstId: 1,
 		archive: `${ARCHIVE}/futures/um/daily/aggTrades`,
 	},
 	coinm: {
@@ -39,6 +43,7 @@ export const ENDPOINTS: Record<MarketType, Endpoints> = {
 		rest: 'https://dapi.binance.com/dapi/v1',
 		intervalMs: 600, // weight 20 of 2400 per minute
 		restDepthMs: 2 * DAY,
+		firstId: 1,
 		archive: `${ARCHIVE}/futures/cm/daily/aggTrades`,
 	},
 };

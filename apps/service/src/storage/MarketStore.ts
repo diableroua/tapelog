@@ -4,7 +4,7 @@ import type { Database } from './Database.ts';
 
 export type NewMarket = Omit<Market, 'id' | 'steps'>;
 
-const FIELDS = 'id, exchange, type, symbol, contractUsd, tickSize, baseStep';
+const FIELDS = 'id, exchange, type, symbol, base, contractSize, tickSize, baseStep';
 
 /** Tickers recorded now or before. Data of a ticker keeps its id forever. */
 export class MarketStore {
@@ -23,12 +23,13 @@ export class MarketStore {
 	}
 
 	/** A ticker added again keeps its id and base step: stored levels are counted in it. Returns the id. */
-	add({ exchange, type, symbol, contractUsd, tickSize, baseStep }: NewMarket): number {
+	add({ exchange, type, symbol, base, contractSize, tickSize, baseStep }: NewMarket): number {
 		return this.#db.get<{ id: number }>(
-			`INSERT INTO markets (exchange, type, symbol, contractUsd, tickSize, baseStep) VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT DO UPDATE SET recorded = 1, contractUsd = excluded.contractUsd, tickSize = excluded.tickSize
+			`INSERT INTO markets (exchange, type, symbol, base, contractSize, tickSize, baseStep) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT DO UPDATE SET recorded = 1, base = excluded.base, contractSize = excluded.contractSize,
+          tickSize = excluded.tickSize
         RETURNING id`,
-			...[exchange, type, symbol, contractUsd, tickSize, baseStep],
+			...[exchange, type, symbol, base, contractSize, tickSize, baseStep],
 		)!.id;
 	}
 

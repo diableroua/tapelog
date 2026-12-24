@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { SeriesRow } from '../../api';
-import { mergeRows } from './helpers';
+import { isAtLevel, mergeRows } from './helpers';
 
 const row = (knownTs: number, usd = 1) => ({ knownTs, side: 1, usd }) as SeriesRow;
 const brief = (rows: SeriesRow[]) => rows.map(({ knownTs, usd }) => [knownTs, usd]);
@@ -19,4 +19,13 @@ it('updates rows in place, adds new ones on top and keeps the limit', () => {
 
 it('does not add to a fixed period', () => {
 	expect(brief(mergeRows([row(10)], [row(10, 3), row(20)], false, 9))).toEqual([[10, 3]]);
+});
+
+it('finds series at a level of the reference scale', () => {
+	expect(isAtLevel(100_005, 10, 0, 10_000)).toBe(true);
+	expect(isAtLevel(100_005, 10, 2, 9998)).toBe(true);
+	expect(isAtLevel(100_005, 10, -1, 10_001)).toBe(true);
+	expect(isAtLevel(100_005, 10, 2, 10_000)).toBe(false);
+	expect(isAtLevel(99_999.9, 10, 0, 10_000)).toBe(false);
+	expect(isAtLevel(0.3, 0.1, 0, 3)).toBe(true);
 });

@@ -1,6 +1,6 @@
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { Status, Ticker } from '@tapelog/contracts';
+import type { LevelRow, LevelsView, Status, Ticker, Venue } from '@tapelog/contracts';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { openStorage } from '../storage/index.ts';
 import { market } from '../testing/market.ts';
@@ -8,16 +8,28 @@ import { createGuard } from './createGuard.ts';
 import { startServer } from './startServer.ts';
 
 const PORT = 18_377;
-const live: Status = { market: 0, connected: true, lastTs: 5000, price: 100, loadingTs: null, error: null, loaded: [] };
-const levels = { rows: vi.fn(async () => []), detail: vi.fn(async () => ({ visits: [], series: [] })) };
-const ticker: Ticker = { symbol: 'SOLUSDC', contractUsd: null, tickSize: 0.01, price: 60, volumeUsd: 1 };
-const eth = { ...market, id: 1, symbol: 'ETHUSDT' };
+const live: Status = { market: 0, connected: true, lastTs: 5000, price: 100, loadingTs: null, error: null, gaps: [] };
+const row = { level: 5000, price: 50_000 } as LevelRow;
+const view: LevelsView = {
+	columns: [{ market: 0, shift: 0, offset: 0, rows: [row], gaps: [], isIncomplete: false }],
+	summary: [],
+};
+const levels = { view: vi.fn(async () => view), detail: vi.fn(async () => ({ visits: [], series: [] })) };
+const ticker: Ticker = { symbol: 'SOLUSDC', base: 'SOL', contractSize: null, tickSize: 0.01, price: 60, volumeUsd: 1 };
+const eth = { ...market, id: 1, symbol: 'ETHUSDT', base: 'ETH' };
+const venues: Venue[] = [
+	{ exchange: 'Binance', type: 'usdm' },
+	{ exchange: 'Bybit', type: 'usdm' },
+	{ exchange: 'Binance', type: 'spot' },
+];
 const recorder = {
+	venues: () => venues,
 	markets: vi.fn(() => [market]),
-	tickers: async () => [ticker],
-	add: vi.fn(async (_: string, symbol: string) => (symbol === 'ETHUSDT' ? eth : undefined)),
+	tickers: vi.fn(async () => [ticker]),
+	add: vi.fn(async (_: Venue, symbol: string) => (symbol === 'ETHUSDT' ? eth : undefined)),
 	stop: vi.fn(),
 	status: () => [live],
+	offline: (id: number) => (id === 0 ? [] : [{ fromTs: 0, toTs: 9 }]),
 };
 let app: ReturnType<typeof startServer>;
 
@@ -61,20 +73,22 @@ it('lets in only its own pages', () => {
 
 it('answers requests and explains bad ones', async () => {
 	expect(JSON.parse((await call('GET', '/api/status')).body)).toEqual([live]);
-	const query = 'market=0&from=1&to=2&x=20&horizon=60000';
-	expect((await call('GET', `/api/levels?${query}&step=50`)).code).toBe(200);
-	expect(levels.rows).toHaveBeenCalledWith(expect.objectContaining({ id: 0 }), {
-		fromTs: 1,
-		toTs: 2,
-		step: 50,
-		xBps: 20,
-		horizonMs: 60_000,
-	});
+	const query = 'markets=0&from=1&to=2&x=20&horizon=60000';
+	expect(JSON.parse((await call('GET', `/api/levels?${query}&step=50`)).body)).toEqual(view);
+	expect(levels.view).toHaveBeenCalledWith(
+		[expect.objectContaining({ id: 0 })],
+		{ fromTs: 1, toTs: 2, step: 50, xBps: 20, horizonMs: 60_000 },
+		{ offline: new Map([[0, []]]), signal: expect.any(AbortSignal) },
+	);
 	const errors = [
 		[`/api/levels?${query}&step=33`, 'Unknown step'],
+		['/api/levels?market=0&from=1&to=2&x=20&horizon=60000&step=50', 'Unknown market'],
 		['/api/series?market=7&from=0&to=1&minUsd=0', 'Unknown market'],
 		['/api/series?market=0&from=&to=1&minUsd=0', 'Invalid from'],
-		['/api/tickers?type=margin', 'Unknown market type'],
+		['/api/tickers?exchange=Binance&type=margin', 'Unknown market type'],
+		['/api/tickers?exchange=Bybit&type=spot', 'Unknown venue'],
+		['/api/tickers?exchange=OKX&type=usdm', 'Unknown venue'],
+		['/api/tickers?type=usdm', 'Unknown venue'],
 		['/api/toString', 'Unknown request'],
 	];
 	for (const [path, error] of errors)
@@ -82,15 +96,74 @@ it('answers requests and explains bad ones', async () => {
 	expect((await call('GET', '/api/status', { origin: 'http://evil.com' })).code).toBe(403);
 });
 
+it('gives the levels of several markets with a step they all offer', async () => {
+	const coin = { ...market, id: 2, symbol: 'BTCUSD_PERP', steps: [10, 20, 50] };
+	recorder.markets.mockReturnValue([market, eth, coin]);
+	const query = 'from=1&to=2&x=20&horizon=60000';
+	expect(JSON.parse((await call('GET', `/api/levels?markets=2,0&${query}&step=50`)).body)).toEqual(view);
+	expect(levels.view).toHaveBeenLastCalledWith([coin, market], expect.objectContaining({ step: 50 }), {
+		offline: new Map([
+			[2, [{ fromTs: 0, toTs: 9 }]],
+			[0, []],
+		]),
+		signal: expect.any(AbortSignal),
+	});
+	const errors = [
+		[`markets=0,2&${query}&step=100`, 'Unknown step'], // not offered for market 2
+		[`markets=0,7&${query}&step=50`, 'Unknown market'],
+		[`markets=0,&${query}&step=50`, 'Unknown market'],
+		[`markets=&${query}&step=50`, 'Unknown market'],
+		[`markets=0,1,0&${query}&step=50`, 'Repeated market'],
+	];
+	for (const [path, error] of errors)
+		expect(await call('GET', `/api/levels?${path}`)).toEqual({ code: 400, body: JSON.stringify({ error }) });
+	recorder.markets.mockReset().mockReturnValue([market]);
+});
+
+/** Asks for a level and leaves before the answer; the query fails as `failure` says once it is abandoned. */
+async function leave(failure: (signal: AbortSignal) => unknown) {
+	let signal: AbortSignal | undefined;
+	levels.detail.mockImplementationOnce((...args: unknown[]) => {
+		signal = args[3] as AbortSignal;
+		return new Promise((_, reject) => signal!.addEventListener('abort', () => reject(failure(signal!))));
+	});
+	const req = request({
+		host: '127.0.0.1',
+		port: PORT,
+		path: '/api/level?market=0&from=1&to=2&x=20&horizon=1&step=50&level=1',
+	});
+	req.on('error', () => {}).end();
+	await vi.waitFor(() => expect(signal?.aborted).toBe(false));
+	req.destroy();
+	await vi.waitFor(() => expect(signal!.aborted).toBe(true));
+	await new Promise((resolve) => setTimeout(resolve, 10)); // the rejection is handled
+}
+
+it('tells the level reader when the client stops waiting, and still logs real errors', async () => {
+	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+	await leave((signal) => signal.reason);
+	expect(log).not.toHaveBeenCalled();
+	await leave(() => new Error('disk failed'));
+	expect(log).toHaveBeenCalledWith(new Error('disk failed'));
+	log.mockRestore();
+});
+
 it('survives an address that cannot be parsed', async () => {
 	expect((await call('GET', '//')).code).toBe(400);
 	expect((await call('GET', '/api/status')).code).toBe(200);
 });
 
-it('adds and stops tickers', async () => {
-	expect(JSON.parse((await call('GET', '/api/tickers?type=spot')).body)).toEqual([ticker]);
-	expect(JSON.parse((await call('POST', '/api/markets?type=usdm&symbol=ETHUSDT', own)).body)).toEqual(eth);
-	expect((await call('POST', '/api/markets?type=usdm&symbol=NO', own)).body).toBe('{"error":"Unknown ticker"}');
+it('adds and stops tickers of any connected exchange', async () => {
+	expect(JSON.parse((await call('GET', '/api/venues')).body)).toEqual(venues);
+	expect(JSON.parse((await call('GET', '/api/tickers?exchange=Bybit&type=usdm')).body)).toEqual([ticker]);
+	expect(recorder.tickers).toHaveBeenCalledWith({ exchange: 'Bybit', type: 'usdm' });
+	const add = '/api/markets?exchange=Binance&type=usdm&symbol=';
+	expect(JSON.parse((await call('POST', `${add}ETHUSDT`, own)).body)).toEqual(eth);
+	expect(recorder.add).toHaveBeenCalledWith({ exchange: 'Binance', type: 'usdm' }, 'ETHUSDT');
+	expect((await call('POST', `${add}NO`, own)).body).toBe('{"error":"Unknown ticker"}');
+	const unknown = await call('POST', '/api/markets?exchange=OKX&type=usdm&symbol=ETHUSDT', own);
+	expect(unknown).toEqual({ code: 400, body: '{"error":"Unknown venue"}' });
+	expect(recorder.add).toHaveBeenCalledTimes(2);
 	expect((await call('DELETE', '/api/markets?market=0', own)).code).toBe(400);
 	expect(recorder.stop).not.toHaveBeenCalled();
 	recorder.markets.mockReturnValueOnce([market, eth]).mockReturnValueOnce([market, eth]);

@@ -1,21 +1,34 @@
+import type { MarketType } from '../../api';
 import type { Period } from '../../lib';
 
-/** Filters that make sense for one market only. */
-export type MarketFilters = {
-	/** Level step in USD. */
-	step: number;
-	/** 0 means no limit besides the one of the tape itself. */
-	minUsd: number;
+/** What the screen shows: one coin of one market type, a column per exchange. */
+export type View = {
+	type: MarketType;
+	/** Market.base of the coin. */
+	base: string;
+	/** Exchanges whose columns are hidden. */
+	hidden: string[];
+	/** The ticker shown where an exchange records several of the coin, by `exchange:type:base`. */
+	chosen: Record<string, number>;
 };
 
-export type Filters = MarketFilters & {
-	market: number;
-	/** Filters of the markets shown before. */
-	others: Record<number, MarketFilters>;
+/** Filters remembered for each market. Saved values may be invalid: read them with the helpers. */
+export type MarketFilters = {
+	/** Level step in USD, remembered for the market shown first. */
+	step?: number;
+	/** 0 means no limit besides the one of the tape itself. */
+	minUsd?: number;
+};
+
+export type Filters = {
+	view: View;
+	markets: Record<number, MarketFilters>;
 	period: Period;
 	/** Levels shown on each side of the current price, percent. 0 shows all. */
 	rangePct: number;
 	/** Size of a level reaction and the time given to it. */
 	xBps: number;
 	horizonMin: number;
+	/** Labels are an optional tool, turned on separately. */
+	labels: boolean;
 };

@@ -21,4 +21,11 @@ describe('SeriesBuilder', () => {
 		expect(closed[1]).toMatchObject({ side: 1, startTs: 100, knownTs: 200, trades: 2, usd: 2002 + 3006 });
 		expect(closed[1]!.effectBps).toBeCloseTo(20, 6); // 1000 → 1002 up
 	});
+
+	it('starts a series at the first trade when the price before it is given', () => {
+		expect(new SeriesBuilder(50).push(trade(0, 1000, 1, 1))).toEqual([]);
+		const builder = new SeriesBuilder(50, 999);
+		builder.push(trade(0, 1000, 1, 1));
+		expect(builder.advance(Infinity)).toMatchObject([{ startTs: 0, priceBefore: 999, lastPrice: 1000, trades: 1 }]);
+	});
 });

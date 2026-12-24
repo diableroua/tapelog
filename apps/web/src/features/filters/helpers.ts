@@ -1,50 +1,89 @@
-import type { Market } from '../../api';
+import { MARKET_TYPES, type Market } from '../../api';
 import { PERIODS, type Period } from '../../lib';
-import { DEFAULT_FILTERS, HORIZONS_MIN, RANGES_PCT, REACTIONS_BPS } from './constants';
-import type { Filters, MarketFilters } from './types';
+import { DEFAULT_FILTERS, DEFAULT_STEP_INDEX, HORIZONS_MIN, RANGES_PCT, REACTIONS_BPS } from './constants';
+import type { Filters, MarketFilters, View } from './types';
+
+type Saved = Record<string, unknown>;
+
+const isRecord = (value: unknown): value is Saved =>
+	typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isPeriod = (value: unknown): value is Period => {
-	if (typeof value !== 'object' || value === null || !('name' in value)) return false;
+	if (!isRecord(value)) return false;
 	if (value.name !== 'custom') return Object.hasOwn(PERIODS, String(value.name));
-	return 'from' in value && 'to' in value && Number.isFinite(value.from) && Number.isFinite(value.to);
+	return Number.isFinite(value.from) && Number.isFinite(value.to);
 };
 
-const pick = <T>(options: readonly T[], value: T | undefined, fallback: T) =>
-	value !== undefined && options.includes(value) ? value : fallback;
-const isSize = (value: unknown) => Number.isFinite(value) && Number(value) >= 0;
+const pick = <T>(options: readonly T[], value: unknown, fallback: T) =>
+	options.includes(value as T) ? (value as T) : fallback;
+const isSize = (value: unknown): value is number => Number.isFinite(value) && Number(value) >= 0;
 
-/** Sizes differ a lot between tickers, so by default the tape of a new one has no minimum. */
-const marketFilters = ({ steps }: Market, saved: Partial<MarketFilters> | undefined, minUsd = 0): MarketFilters => ({
-	step: pick(steps, saved?.step, steps[2]!),
-	minUsd: isSize(saved?.minUsd) ? saved!.minUsd! : minUsd,
-});
+/** Key of View.chosen. */
+export const chosenKey = ({ exchange, type, base }: Pick<Market, 'exchange' | 'type' | 'base'>) =>
+	`${exchange}:${type}:${base}`;
 
-/** Shows another market with the filters it had before. */
-export const switchMarket = ({ market, step, minUsd, others }: Filters, next: Market): Partial<Filters> => ({
-	market: next.id,
-	others: { ...others, [market]: { step, minUsd } },
-	...marketFilters(next, next.id === market ? { step, minUsd } : others[next.id]),
-});
+/** Steps that every shown market offers. Without any in common, the steps of the first market. */
+export function stepOptions(markets: Pick<Market, 'steps'>[]): number[] {
+	const [first, ...others] = markets;
+	if (!first) return [];
+	const common = first.steps.filter((step) => others.every((market) => market.steps.includes(step)));
+	return common.length ? common : first.steps;
+}
+
+/** The remembered step if it is offered, else a default one. */
+export const stepOf = (steps: number[], saved: MarketFilters | undefined) =>
+	pick(steps, saved?.step, steps[Math.min(DEFAULT_STEP_INDEX, steps.length - 1)]!);
+
+/** Sizes differ a lot between tickers, so by default the tape of a market has no minimum. */
+export const minUsdOf = (saved: MarketFilters | undefined) => (isSize(saved?.minUsd) ? saved.minUsd : 0);
+
+/** Filters saved before the screen showed several exchanges name one market: its coin becomes the view. */
+function fromOldFilters(saved: Saved, markets: Market[]): Saved {
+	const others = isRecord(saved.others) ? saved.others : {};
+	const market = markets.find(({ id }) => id === saved.market);
+	if (!market) return { ...saved, markets: others };
+	return {
+		...saved,
+		view: { type: market.type, base: market.base, hidden: [], chosen: { [chosenKey(market)]: market.id } },
+		markets: { ...others, [market.id]: { step: saved.step, minUsd: saved.minUsd } },
+	};
+}
+
+/** The saved view, or the coin of the first recorded market. */
+function parseView(saved: unknown, fallback: Market): View {
+	const view = isRecord(saved) ? saved : {};
+	const type = MARKET_TYPES.find((item) => item === view.type);
+	const hasCoin = type !== undefined && typeof view.base === 'string' && view.base !== '';
+	const chosen = isRecord(view.chosen) ? view.chosen : {};
+	return {
+		type: hasCoin ? type : fallback.type,
+		base: hasCoin ? (view.base as string) : fallback.base,
+		hidden: Array.isArray(view.hidden) ? view.hidden.filter((name) => typeof name === 'string') : [],
+		chosen: Object.fromEntries(Object.entries(chosen).filter(([, id]) => Number.isInteger(id))) as View['chosen'],
+	};
+}
+
+function readJson(json: string | null): Saved {
+	try {
+		const saved: unknown = JSON.parse(json ?? '{}');
+		return isRecord(saved) ? saved : {};
+	} catch {
+		return {};
+	}
+}
 
 /** Saved filters may come from an older version: every invalid value is replaced by the default. */
 export function parseFilters(json: string | null, markets: Market[]): Filters {
-	let saved: Partial<Filters>;
-	try {
-		saved = (JSON.parse(json ?? '{}') as Partial<Filters> | null) ?? {};
-	} catch {
-		saved = {};
-	}
-	const market = markets.find(({ id }) => id === saved.market) ?? markets[0]!;
-	const own = market.id === saved.market ? saved : undefined;
-	const defaultMinUsd = market.id === DEFAULT_FILTERS.market ? DEFAULT_FILTERS.minUsd : 0;
+	const parsed = readJson(json);
+	const saved = 'market' in parsed && !('view' in parsed) ? fromOldFilters(parsed, markets) : parsed;
 	return {
-		market: market.id,
-		others: typeof saved.others === 'object' && saved.others !== null ? saved.others : {},
-		...marketFilters(market, own, defaultMinUsd),
+		view: parseView(saved.view, markets[0]!),
+		markets: isRecord(saved.markets) ? (saved.markets as Filters['markets']) : {},
 		period: isPeriod(saved.period) ? saved.period : DEFAULT_FILTERS.period,
 		rangePct: pick(RANGES_PCT, saved.rangePct, DEFAULT_FILTERS.rangePct),
 		xBps: pick(REACTIONS_BPS, saved.xBps, DEFAULT_FILTERS.xBps),
 		horizonMin: pick(HORIZONS_MIN, saved.horizonMin, DEFAULT_FILTERS.horizonMin),
+		labels: typeof saved.labels === 'boolean' ? saved.labels : DEFAULT_FILTERS.labels,
 	};
 }
 

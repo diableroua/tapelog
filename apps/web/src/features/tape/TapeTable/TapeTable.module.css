@@ -4,3 +4,25 @@
 th.label {
 	text-align: left;
 }
+.table th,
+.table td {
+	padding: 1px 4px;
+}
+/* A narrow tape drops the fields named in DROP rather than scroll sideways. */
+.tape {
+	container: tape / inline-size;
+}
+@container tape (max-width: 520px) {
+	.table [data-drop='narrow'] {
+		display: none;
+	}
+}
+@container tape (max-width: 340px) {
+	.table [data-drop='narrowest'] {
+		display: none;
+	}
+	.table th,
+	.table td {
+		padding: 1px 2px;
+	}
+}

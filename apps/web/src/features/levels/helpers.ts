@@ -1,23 +1,129 @@
-import { bounds } from '../../lib';
-import type { LevelQuery } from './types';
+import { levelOf } from '@tapelog/core';
+import type { LevelColumn, LevelsView, Market } from '../../api';
+import { PERIODS, bounds, exactPrice, signedPrice, type Period } from '../../lib';
+import type { GridRow, LevelQuery } from './types';
+
+/** How often the levels of a period are asked for. Longer periods take longer to count and change less. */
+const REFRESH_MS = { short: 3000, day: 10_000, long: 20_000 };
 
 /** Request parameters of a query at this moment. */
-export const toParams = ({ market, period, step, xBps, horizonMin }: LevelQuery, now: number) => ({
-	market,
+export const toParams = ({ period, step, xBps, horizonMin }: LevelQuery, now: number) => ({
 	...bounds(period, now),
 	step,
 	x: xBps,
 	horizon: horizonMin * 60_000,
 });
 
-/** Levels that reach into ±rangePct around the price. 0 keeps all. */
-export function inRange<T extends { price: number }>(
-	rows: T[],
-	step: number,
-	price: number | null,
-	rangePct: number,
-): T[] {
-	if (!rangePct || price === null) return rows;
+/** The market of each column that has levels at the step, else null. Without a known step no column has them. */
+export const levelMarketsOf = (markets: (Pick<Market, 'id' | 'steps'> | undefined)[], step: number | undefined) =>
+	markets.map((market) => (step !== undefined && market?.steps.includes(step) ? market.id : null));
+
+/**
+ * Levels to subtract from a column's own levels to reach the reference scale.
+ * A column that is not aligned is shown at its own prices: it stays out of the summary.
+ */
+export const shiftOf = (column: Pick<LevelColumn, 'shift'> | undefined) => column?.shift ?? 0;
+
+/** Lowest and highest level that reach into ±rangePct around the price. null keeps all: no range or no price. */
+export function levelRange(price: number | null, step: number, rangePct: number) {
+	if (!rangePct || price === null) return null;
 	const reach = (price * rangePct) / 100;
-	return rows.filter((row) => row.price + step > price - reach && row.price <= price + reach);
+	return { low: levelOf(price - reach, step), high: levelOf(price + reach, step) };
 }
+
+/** Levels within the range of `levelRange`. */
+export function inRange<T extends { level: number }>(rows: T[], range: { low: number; high: number } | null): T[] {
+	if (!range) return rows;
+	return rows.filter((row) => row.level >= range.low && row.level <= range.high);
+}
+
+/** How often to ask for the levels of a period: null for a fixed period that has ended, as its data is final. */
+export function refreshMs(period: Period, now: number): number | null {
+	const { from, to } = bounds(period, now);
+	if (to <= now) return null;
+	// The limits lie between the named periods, so a custom period is treated like the nearest one.
+	if (to - from < PERIODS['24h'] / 2) return REFRESH_MS.short;
+	return to - from < PERIODS['7d'] / 2 ? REFRESH_MS.day : REFRESH_MS.long;
+}
+
+/**
+ * The union of the levels of the summary and of every column on the reference scale, from the highest.
+ * `shown` gives the market of each column of the screen, null for a column without levels.
+ */
+export function alignedRows({ columns, summary }: LevelsView, shown: (number | null)[], step: number): GridRow[] {
+	const rows = new Map<number, GridRow>();
+	const rowAt = (level: number) => {
+		const row = rows.get(level) ?? {
+			level,
+			price: level * step,
+			summary: undefined,
+			cells: shown.map(() => undefined),
+		};
+		rows.set(level, row);
+		return row;
+	};
+	for (const total of summary) rowAt(total.level).summary = total;
+	for (const column of columns) {
+		const index = shown.indexOf(column.market);
+		if (index < 0) continue;
+		for (const cell of column.rows) rowAt(cell.level - shiftOf(column)).cells[index] = cell;
+	}
+	return [...rows.values()].sort((a, b) => b.level - a.level);
+}
+
+/**
+ * Keeps the rows of the previous poll that did not change, so that their lines are not drawn again.
+ * Rows are compared by value: a poll gives new objects even when nothing changed.
+ */
+export function reuseRows(previous: GridRow[], next: GridRow[]): GridRow[] {
+	const old = new Map(previous.map((row) => [row.level, row]));
+	return next.map((row) => {
+		const before = old.get(row.level);
+		return before && JSON.stringify(before) === JSON.stringify(row) ? before : row;
+	});
+}
+
+/** The previous array when it holds the same numbers, so that what depends on it stays unchanged. */
+export const sameNumbers = (previous: number[], next: number[]) =>
+	previous.length === next.length && previous.every((value, i) => value === next[i]) ? previous : next;
+
+/**
+ * Which aligned columns the summary is complete for. An incomplete column, with gaps of more than 5 min in total
+ * in the period, lacks volume: it adds what it has, but cannot confirm, so it is left out of the count. Gaps of
+ * 5 min or less in total do not count. `shown` gives the market of each column of the screen.
+ */
+export function coverageOf(columns: LevelColumn[], shown: (number | null)[], exchanges: string[]) {
+	const confirming: [number, string][] = [];
+	const incomplete: string[] = [];
+	for (const { market, shift, isIncomplete } of columns) {
+		const index = shown.indexOf(market);
+		if (shift === null || index < 0) continue;
+		if (isIncomplete) incomplete.push(exchanges[index] ?? '');
+		else confirming.push([market, exchanges[index] ?? '']);
+	}
+	return { confirming, incomplete };
+}
+
+/** Why the levels of a column are missing or partial, in one line. null when there is nothing to say. */
+export function columnNote(column: LevelColumn | undefined, hasLevels: boolean, isConnected: boolean | undefined) {
+	if (!hasLevels) return 'No levels for this column';
+	if (!column) return null; // still loading: the grid says so
+	if (isConnected === false) return 'Exchange disconnected: recent trades are missing';
+	if (!column.rows.length) return 'No trades in this period';
+	if (column.shift === null) return 'Not aligned: own prices, not in the summary';
+	if (column.isIncomplete) return 'Gaps in this period: volume is partial';
+	if (column.gaps.length) return 'Short gaps in this period, 5 min or less in total';
+	return null;
+}
+
+/** Offset of a column from the reference, as shown in its header. */
+export function offsetText(column: LevelColumn | undefined, isReference: boolean, tickSize: number): string {
+	if (isReference) return 'reference';
+	if (!column) return '';
+	if (column.shift === null) return 'not aligned';
+	return signedPrice(column.offset ?? 0, tickSize);
+}
+
+/** Price bounds of a level, as a title. */
+export const levelTitle = (level: number, step: number) =>
+	`${exactPrice(level * step, step)}–${exactPrice((level + 1) * step, step)}`;

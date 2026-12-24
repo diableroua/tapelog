@@ -1,0 +1,7 @@
+.toggles {
+	display: flex;
+	gap: 10px;
+}
+.toggles input {
+	margin: 0;
+}

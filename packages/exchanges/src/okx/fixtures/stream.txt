@@ -1,0 +1,6 @@
+{"arg":{"channel":"trades-all","instId":"BTC-USDT-SWAP"},"data":[{"instId":"BTC-USDT-SWAP","tradeId":"3329703335","px":"45381.4","sz":"1.09","side":"buy","ts":"1797844533969","source":"0"}]}
+{"arg":{"channel":"trades-all","instId":"BTC-USDT-SWAP"},"data":[{"instId":"BTC-USDT-SWAP","tradeId":"3329703336","px":"45381.4","sz":"8.33","side":"buy","ts":"1797844533969","source":"0"}]}
+{"event":"subscribe","arg":{"channel":"trades-all","instId":"BTC-USDT-SWAP"},"connId":"fb87db53"}
+{"arg":{"channel":"trades-all","instId":"BTC-USDT-SWAP"},"data":[{"instId":"BTC-USDT-SWAP","tradeId":"3329703337","px":"45381.4","sz":"0.88","side":"buy","ts":"1797844534314","source":"0"}]}
+pong
+{"event":"error","msg":"Subscribe failed, wrong URL or channel:trades-all,instId:NOPE-USDT-SWAP doesn't exist. Please use the correct URL, channel and parameters referring to API document.","code":"60018","connId":"dd421600"}

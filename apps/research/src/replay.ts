@@ -13,7 +13,7 @@ export async function replay(symbol: string, fromTs: number, endTs: number, onTr
 	const days = Array.from({ length: (endTs - fromTs) / DAY }, (_, i) => isoDay(fromTs + i * DAY));
 	const load = (i: number) => {
 		const day = days[i];
-		const result = day === undefined ? undefined : exchange.readDay({ symbol, contractUsd: null }, day);
+		const result = day === undefined ? undefined : exchange.readDay({ symbol, contractSize: null }, day);
 		result?.catch(() => {}); // the await below handles the error
 		return result;
 	};
@@ -25,12 +25,14 @@ export async function replay(symbol: string, fromTs: number, endTs: number, onTr
 		const current = await next!;
 		if (!current) throw new Error(`No archive for ${symbol} ${days[i]}`);
 		next = load(i + 1);
-		for (const trade of current) {
-			trades++;
-			const id = Number(trade.id);
-			if (lastId !== undefined && id !== lastId + 1) missing += Math.abs(id - lastId - 1);
-			lastId = id;
-			onTrade(trade);
+		for await (const batch of current) {
+			for (const trade of batch) {
+				trades++;
+				const id = Number(trade.id);
+				if (lastId !== undefined && id !== lastId + 1) missing += Math.abs(id - lastId - 1);
+				lastId = id;
+				onTrade(trade);
+			}
 		}
 		if (process.stderr.isTTY) process.stderr.write(`\r${symbol} ${days[i]}`);
 	}

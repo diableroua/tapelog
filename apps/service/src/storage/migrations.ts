@@ -38,4 +38,15 @@ export const MIGRATIONS = [
   );
   INSERT INTO markets (id, exchange, type, symbol, tickSize, baseStep) VALUES
     (0, 'Binance', 'usdm', 'BTCUSDT', 0.1, 10), (1, 'Binance', 'usdm', 'ETHUSDT', 0.01, 0.5)`,
+	// 4. Several exchanges: contracts are counted in each exchange's own unit, and tickers are matched by coin.
+	// Only Binance was recorded before, so the coin is the symbol without its delivery date and dollar quote.
+	`ALTER TABLE markets RENAME COLUMN contractUsd TO contractSize;
+  ALTER TABLE markets ADD COLUMN base TEXT;
+  UPDATE markets SET base = CASE WHEN instr(symbol, '_') > 0 THEN substr(symbol, 1, instr(symbol, '_') - 1) ELSE symbol END;
+  UPDATE markets SET base = CASE
+    WHEN base GLOB '*FDUSD' THEN substr(base, 1, length(base) - 5)
+    WHEN base GLOB '*USD[TC1]' THEN substr(base, 1, length(base) - 4)
+    WHEN base GLOB '*USD' THEN substr(base, 1, length(base) - 3)
+    ELSE base
+  END`,
 ];
