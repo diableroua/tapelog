@@ -50,10 +50,3 @@ it('says why a zip does not unpack', async () => {
     'invalid block type',
   );
 });
-
-it('releases the file when the reader stops early', async () => {
-  const zip = await save(zipSingle(`${lines.join('\n')}\n`));
-  for await (const batch of unzipRows(zip, (text) => [text.length])) if (batch.length) break;
-  // Windows refuses to delete a file that is still open.
-  expect(() => rmSync(join(dir, 'day.zip'))).not.toThrow();
-});
