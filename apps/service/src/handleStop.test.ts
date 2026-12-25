@@ -43,8 +43,8 @@ it('saves the last trades, stops the readers, closes the database, unlocks it an
 
 it('stops the regular flush, so nothing is saved after the final one', () => {
   const { steps, parts } = service();
-  const timer = setInterval(() => steps.push('tick'), 500);
-  handleStop({ ...parts, timer })();
+  const ticking = setInterval(() => steps.push('tick'), 500);
+  handleStop({ ...parts, timer: ticking })();
   vi.advanceTimersByTime(2000);
   expect(steps).toEqual(ALL);
 });

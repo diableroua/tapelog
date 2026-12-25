@@ -20,8 +20,8 @@ export function useMarks(market: number) {
       const marks = await request<Mark[]>('marks', { market, ...params }, method);
       setFailure(undefined);
       setChanged((old) => ({ market, marks, version: (old?.version ?? 0) + 1 }));
-    } catch (error) {
-      setFailure({ market, text: String(error) });
+    } catch (reason) {
+      setFailure({ market, text: String(reason) });
     }
   };
   return {

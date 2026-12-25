@@ -104,7 +104,7 @@ it('reads the markets of a view in workers as one process would, also when polle
     for (const trade of trades) ingest.push({ ...trade, price: trade.price + shift });
     ingest.commit(true);
   }
-  const query = { fromTs: 0, toTs: trades.at(-1)!.ts, step: 50, xBps: 20, horizonMs: 3600_000 };
+  const week = { fromTs: 0, toTs: trades.at(-1)!.ts, step: 50, xBps: 20, horizonMs: 3600_000 };
   const cache = new BarCache(storage);
   const columnsFrom = (fromTs: number) =>
     [market, other].map((m, i) =>
@@ -113,7 +113,7 @@ it('reads the markets of a view in workers as one process would, also when polle
         cache,
         m,
         i ? market.id : undefined,
-        { ...query, fromTs },
+        { ...week, fromTs },
         [],
         Date.now(),
       ),
@@ -124,12 +124,12 @@ it('reads the markets of a view in workers as one process would, also when polle
   try {
     // The second query is answered from the bars the workers keep, the third drops the first second.
     for (const fromTs of [0, 0, 1000]) {
-      expect((await reader.view([market, other], { ...query, fromTs })).columns).toEqual(
+      expect((await reader.view([market, other], { ...week, fromTs })).columns).toEqual(
         columnsFrom(fromTs),
       );
     }
-    expect(await reader.detail(market, query, level)).toEqual(
-      levelDetail(storage, cache, market, level, query),
+    expect(await reader.detail(market, week, level)).toEqual(
+      levelDetail(storage, cache, market, level, week),
     );
   } finally {
     await reader.close();

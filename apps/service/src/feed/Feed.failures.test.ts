@@ -491,10 +491,10 @@ it('tries again at 0, 30 and 90 s after a new short hole, even when attempts had
     await idle(feed);
   }
   push(feed, e, end); // a new short hole from d to e
-  const start = clock.passedMs;
+  const startMs = clock.passedMs;
   await idle(feed);
   await waitAttempts(storage, feed, () => asked(e), 3);
-  expect(asked(e).map((ms) => ms - start)).toEqual([0, 30_000, 90_000]);
+  expect(asked(e).map((ms) => ms - startMs)).toEqual([0, 30_000, 90_000]);
 });
 
 it('gives up a long hole and passes a short one behind it after its own 3 attempts', async () => {
@@ -763,9 +763,9 @@ it('gives a hole after a failed save its own attempts, without the delay of an o
   for (let i = e; i < end; i++) feed.push(all[i]!, true);
   await idle(feed);
   expect(storage.segments.list(0)).toHaveLength(3);
-  const start = clock.passedMs;
+  const startMs = clock.passedMs;
   await waitAttempts(storage, feed, () => asked(e), 3);
-  expect(asked(e).map((ms) => ms - start)).toEqual([0, 30_000, 90_000]);
+  expect(asked(e).map((ms) => ms - startMs)).toEqual([0, 30_000, 90_000]);
   expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
 });
 

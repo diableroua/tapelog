@@ -55,8 +55,9 @@ export function warmupFrom(
   segments: Segment[],
   index: number,
 ): number {
-  while (isShortHole(segments, index)) index--;
-  return coveredFrom(storage, market, segments[index]!);
+  let first = index;
+  while (isShortHole(segments, first)) first--;
+  return coveredFrom(storage, market, segments[first]!);
 }
 
 /**

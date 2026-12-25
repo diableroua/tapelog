@@ -76,14 +76,14 @@ function tagsOf(visit: Visit, reactions: LevelCounter): string[] {
 
 const { trades, missing } = await replay(symbol, fromTs, endTs, (trade) => {
   const visit = detector.push(trade);
-  for (const { past, trades, reactions, done } of setups) {
+  for (const { past, trades: entries, reactions, done } of setups) {
     if (visit) {
       past.add(visit);
-      if (visit.ts >= trainTs) trades.add({ ...visit, tags: tagsOf(visit, reactions) });
+      if (visit.ts >= trainTs) entries.add({ ...visit, tags: tagsOf(visit, reactions) });
     }
-    for (const { visit, result, exitTs } of past.push(trade))
-      reactions.add(visit.level, result, exitTs);
-    done.push(...trades.push(trade));
+    for (const { visit: ended, result, exitTs } of past.push(trade))
+      reactions.add(ended.level, result, exitTs);
+    done.push(...entries.push(trade));
   }
   for (const { label, series, knownTs } of labeler.push(trade)) {
     if (label !== 'absorbed') continue;

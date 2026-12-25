@@ -54,7 +54,7 @@ function exchange() {
   /** A new connection: the previous one, if any, is reported closed first, as openSocket does. */
   const connect = async () => {
     handlers().onState(false);
-    handlers().onOpen!((message) => sent.push(message), restart);
+    handlers().onOpen!((text) => sent.push(text), restart);
     await flush();
   };
   const receive = (messages: string[]) => messages.forEach((text) => handlers().onMessage(text));
@@ -86,7 +86,7 @@ function exchange() {
 }
 
 /** Opens the ETH stream of a new exchange. */
-function open(after?: TradePoint) {
+function openEth(after?: TradePoint) {
   const shared = exchange();
   return { ...shared, ...shared.open('ETH', after) };
 }
@@ -112,7 +112,7 @@ describe('openStream', () => {
   });
 
   it('subscribes to the trades of the coin on every connection and pings', async () => {
-    const { handlers, sent, connect, receive } = open();
+    const { handlers, sent, connect, receive } = openEth();
     expect(vi.mocked(openSocket).mock.lastCall![0]).toBe('wss://api.hyperliquid.xyz/ws');
     expect(handlers().ping).toBe('{"method":"ping"}');
     await connect();
@@ -124,7 +124,7 @@ describe('openStream', () => {
   });
 
   it('is connected only from the subscription answer, and restarts the socket on an error', async () => {
-    const { handlers, states, connect, receive } = open();
+    const { handlers, states, connect, receive } = openEth();
     // The subscription answer, trades and a pong.
     expect([stream[0]!, stream[1]!, stream[4]!].map(handlers().isSubscribed!)).toEqual([
       true,
@@ -145,7 +145,7 @@ describe('openStream', () => {
   });
 
   it('reads trades with the aggressor side and passes the snapshot trade sent again once', async () => {
-    const { passed, connect, receive } = open();
+    const { passed, connect, receive } = openEth();
     await connect();
     receive(stream);
     expect(passed[0]).toEqual([
@@ -167,7 +167,7 @@ describe('openStream', () => {
   });
 
   it('continues without a mark after a reconnection whose snapshot reaches back past the last trade', async () => {
-    const { passed, connect, receive } = open();
+    const { passed, connect, receive } = openEth();
     await connect();
     receive(stream.slice(0, 3));
     await connect();
@@ -183,7 +183,7 @@ describe('openStream', () => {
   });
 
   it('marks the first new trade after a reconnection whose snapshot starts after the last trade', async () => {
-    const { passed, connect, receive } = open();
+    const { passed, connect, receive } = openEth();
     await connect();
     receive([stream[0]!, message(902363627760252)]);
     await connect();
@@ -197,7 +197,7 @@ describe('openStream', () => {
   });
 
   it('reports trades that the snapshot of a reconnection has and the stream never brought', async () => {
-    const { passed, missed, connect, receive } = open();
+    const { passed, missed, connect, receive } = openEth();
     await connect();
     receive([stream[0]!, message(902363627760252, 704940048623812)]);
     await connect();
@@ -217,7 +217,7 @@ describe('openStream', () => {
   });
 
   it('after a restart drops the stored trades of the snapshot and continues from the last one', async () => {
-    const { passed, connect, receive } = open({ id: 464768375957067, ts: 1797844560479 });
+    const { passed, connect, receive } = openEth({ id: 464768375957067, ts: 1797844560479 });
     await connect();
     receive(stream);
     expect(idsOf(passed)).toEqual([
@@ -228,7 +228,7 @@ describe('openStream', () => {
   });
 
   it('takes the first live trades as the snapshot when the snapshot is empty', async () => {
-    const { passed, connect, receive } = open();
+    const { passed, connect, receive } = openEth();
     await connect();
     receive([stream[0]!, JSON.stringify({ channel: 'trades', data: [] }), stream[3]!, stream[5]!]);
     expect(idsOf(passed)).toEqual([
@@ -238,7 +238,7 @@ describe('openStream', () => {
   });
 
   it('does not take live trades for a snapshot when the subscription is answered twice', async () => {
-    const { passed, connect, receive } = open();
+    const { passed, connect, receive } = openEth();
     await connect();
     receive([stream[0]!, stream[1]!, stream[0]!, message(208478904635303)]);
     expect(idsOf(passed).at(-1)).toEqual([208478904635303, true]);

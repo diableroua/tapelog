@@ -43,7 +43,8 @@ it('keeps valid saved filters and replaces the rest', () => {
   });
   const first = { type: 'usdm', base: 'BTC', hidden: [], chosen: {} };
   // Labels are off unless the user turned them on
-  const { labels: _, ...withoutLabels } = { ...saved, labels: true };
+  const withoutLabels: Partial<typeof saved> = { ...saved };
+  delete withoutLabels.labels;
   expect(parseFilters(JSON.stringify(withoutLabels), markets).labels).toBe(false);
   expect(parseFilters(JSON.stringify({ ...saved, labels: true }), markets).labels).toBe(true);
   for (const text of [null, 'null', '{', '[]'])

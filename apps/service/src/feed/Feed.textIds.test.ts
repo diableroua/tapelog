@@ -269,7 +269,7 @@ describe('a cut that is not a short hole together with an earlier one', () => {
   };
 
   /** As a feed that was restarted before c and at the cut would store it: built once, the tests only read it. */
-  let restarted: Storage | undefined;
+  let asRestarted: Storage | undefined;
 
   /** Trades lost by a reconnection after the cut. */
   const [lostFrom, lostTo] = [filled, filled + 60];
@@ -343,7 +343,7 @@ describe('a cut that is not a short hole together with an earlier one', () => {
 
     // As a feed that was restarted before c and at the cut.
     const endTs = all[end - 1]!.ts;
-    const expected = (restarted ??= storeAll([...all.slice(0, b), ...all.slice(c, end)]));
+    const expected = (asRestarted ??= storeAll([...all.slice(0, b), ...all.slice(c, end)]));
     const stored = (source: Storage) => source.bars.range(0, all[c]!.ts, endTs + 1);
     expect(stored(storage)).toEqual(stored(expected));
     const joins = [
@@ -450,7 +450,7 @@ it('does not cut before the first trade of the live segment, even in the millise
 describe.each([
   ['Bybit', bybitLike],
   ['Hyperliquid', hyperliquidLike],
-])('like %s', (_, venue) => {
+])('like %s', (_name, venue) => {
   it('continues without a hole after a reconnection that the snapshot shows lost nothing', () => {
     const { state, storage, starts, start, connect } = setup(venue);
     const [a, b, c] = [8.1 * DAY, 8.11 * DAY, 8.12 * DAY].map(at) as [number, number, number];

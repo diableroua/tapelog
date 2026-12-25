@@ -58,10 +58,10 @@ it('puts every column on the reference scale and joins their levels', () => {
   const columns = [column(5, 0, [101, 100]), column(7, 2, [103, 101]), column(9, null, [99])];
   const rows = alignedRows({ columns, summary }, [5, null, 7, 9], 10);
   expect(
-    rows.map(({ level, price, summary, cells }) => [
+    rows.map(({ level, price, summary: total, cells }) => [
       level,
       price,
-      summary?.level,
+      total?.level,
       cells.map((c) => c?.level),
     ]),
   ).toEqual([

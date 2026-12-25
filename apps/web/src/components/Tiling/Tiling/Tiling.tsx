@@ -125,8 +125,8 @@ export function Tiling({ root, windows, isLocked, onChange, onClose, empty }: Pr
     follow(window, move, (isDone) => {
       setDragged(null);
       setTarget(null);
-      const { root, onChange } = latest.current;
-      if (isDone && over) onChange(moveWindow(root, id, over.id, over.drop));
+      const now = latest.current;
+      if (isDone && over) now.onChange(moveWindow(now.root, id, over.id, over.drop));
     });
   };
 
@@ -145,8 +145,9 @@ export function Tiling({ root, windows, isLocked, onChange, onClose, empty }: Pr
       },
       (isDone) => {
         setDraft(undefined);
-        const { root, onChange } = latest.current;
-        if (isDone && sizes !== splitter.sizes) onChange(resizeSplit(root, splitter.path, sizes));
+        const now = latest.current;
+        if (isDone && sizes !== splitter.sizes)
+          now.onChange(resizeSplit(now.root, splitter.path, sizes));
       },
     );
   };

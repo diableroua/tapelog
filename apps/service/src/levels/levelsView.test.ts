@@ -3,7 +3,7 @@ import type { Side } from '@tapelog/core';
 import { expect, it, vi } from 'vitest';
 import { Ingest } from '../feed/Ingest.ts';
 import { openStorage, type Storage } from '../storage/index.ts';
-import { market } from '../testing/market.ts';
+import { market as template } from '../testing/market.ts';
 import { storeAll } from '../testing/storeAll.ts';
 import { makeTrades } from '../testing/trades.ts';
 import { BarCache } from './BarCache.ts';
@@ -13,7 +13,7 @@ import { levelColumn, levelsView } from './levelsView.ts';
 /** Storing a day of trades takes seconds when all test files run at once. */
 vi.setConfig({ testTimeout: 30_000 });
 
-const marketWithId = (id: number): Market => ({ ...market, id, symbol: `M${id}` });
+const marketWithId = (id: number): Market => ({ ...template, id, symbol: `M${id}` });
 const query = { fromTs: 0, toTs: 60_000, step: 10, xBps: 20, horizonMs: 60_000 };
 
 /** What LevelReader gives, without workers. Markets were connected since their last trade unless `offline` says not. */
@@ -120,8 +120,8 @@ it('gives a single market its usual rows and a summary of them', () => {
   const trades = makeTrades(1);
   const storage = storeAll(trades);
   const day = { ...query, fromTs: trades[0]!.ts, toTs: trades.at(-1)!.ts + 60_000, step: 50 };
-  const rows = levelRows(storage, new BarCache(storage), market, day);
-  const view = viewOf(storage, [market], day);
+  const rows = levelRows(storage, new BarCache(storage), template, day);
+  const view = viewOf(storage, [template], day);
   expect(view.columns).toEqual([
     { market: 0, shift: 0, offset: 0, rows, gaps: [], isIncomplete: false },
   ]);

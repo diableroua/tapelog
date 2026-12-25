@@ -6,7 +6,8 @@ export interface Store<T> {
 }
 
 /** Tells the listeners only about a value that is not the same as before. */
-export function createStore<T>(value: T): Store<T> {
+export function createStore<T>(initial: T): Store<T> {
+  let value = initial;
   const listeners = new Set<() => void>();
   return {
     get: () => value,

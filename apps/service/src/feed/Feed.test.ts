@@ -249,9 +249,9 @@ it('saves nothing after it is closed', async () => {
   send(feed, burstAt(0.99), all.length);
   expect(feed.status().loadingTs).not.toBeNull();
   feed.close();
-  const stored = dump(storage);
+  const dumped = dump(storage);
   for (let i = 0; i < 100; i++) await setImmediate(); // loading goes on between turns, as long as it is not stopped
-  expect(dump(storage)).toEqual(stored);
+  expect(dump(storage)).toEqual(dumped);
   expect(feed.status()).toMatchObject({ loadingTs: null, error: null });
 });
 

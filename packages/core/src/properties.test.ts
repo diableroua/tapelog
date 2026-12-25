@@ -183,7 +183,7 @@ describe('no lookahead', { timeout: 15_000 }, () => {
 
   /** Same series in the same order; on a difference, shows the first differing series. */
   const expectSame = (actual: Known[], expected: Known[]) => {
-    const i = actual.findIndex((s, i) => JSON.stringify(s) !== JSON.stringify(expected[i]));
+    const i = actual.findIndex((s, at) => JSON.stringify(s) !== JSON.stringify(expected[at]));
     if (i >= 0) expect(actual[i]).toEqual(expected[i]);
     expect(actual.length).toBe(expected.length);
   };
@@ -218,7 +218,7 @@ describe('no lookahead', { timeout: 15_000 }, () => {
         const barsA = barsOf([...before, ...tailA]);
         const barsB = barsOf([...before, ...tailB]);
         // Every 4th series whose 5 min retention may still depend on time near t.
-        for (const s of alone.filter((s, i) => s.knownTs > now - 310_000 && i % 4 === 0)) {
+        for (const s of alone.filter(({ knownTs }, i) => knownTs > now - 310_000 && i % 4 === 0)) {
           const a = aftermath(s, barsA, now);
           expect(aftermath(s, barsB, now)).toEqual(a);
           retentions += a.retention.filter((r) => r !== null).length;

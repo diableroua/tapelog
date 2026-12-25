@@ -209,11 +209,11 @@ it('gives one limit for a day without its archive, whatever the latest trades ar
   expect(messages[1]).toContain('only since 2026-12-21T06:59:59.000Z');
 
   vi.setSystemTime(NEXT_TS + 27 * HOUR);
-  const late = await failure(hole);
-  expect(late).toMatchObject({
+  const refusal = await failure(hole);
+  expect(refusal).toMatchObject({
     message: 'Bybit has not published the archive of BTCUSDT for 2026-12-21 yet',
   });
-  expect(late).not.toBeInstanceOf(HistoryLimit);
+  expect(refusal).not.toBeInstanceOf(HistoryLimit);
 });
 
 it('does not read a day again for a hole that starts at its last trade', async () => {

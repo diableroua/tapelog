@@ -71,7 +71,7 @@ function openStream(after?: { id: number; ts: number }) {
   const close = new OkxExchange(dir).openStream(
     BTC,
     {
-      onTrade: (trade, isNext) => got.push([trade.id, isNext]),
+      onTrade: ({ id }, isNext) => got.push([id, isNext]),
       onMissed: () => {},
       onState: () => {},
     },
