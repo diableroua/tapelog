@@ -9,8 +9,9 @@ import { Providers } from './Providers';
 
 /**
  * Asks the service for what the terminal starts with and sends it inside the page, so that the browser draws the
- * windows before any script and asks for none of it. What the service does not answer is left out: the browser asks
- * for it and says that it is connecting. Prices, levels and tapes are live, and only the browser asks for them.
+ * windows before any script. The browser asks again only for the layout, see `layoutStateOf`. What the service does not
+ * answer is left out: the browser asks for it and says that it is connecting. Prices, levels and tapes are live, and
+ * only the browser asks for them.
  */
 export default async function Page() {
   await connection(); // drawn for each request, not once at the build
