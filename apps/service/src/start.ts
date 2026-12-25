@@ -12,9 +12,9 @@ const { url, stop } = await startService({
 startInterface({
   port: PORT,
   serviceUrl: url,
+  onReady: () => console.log(`Tapelog: http://127.0.0.1:${PORT}`),
   onExit: (code) => {
     console.error(`The interface stopped (${code}), so the terminal stops too`);
     stop(1);
   },
 });
-console.log(`Tapelog: http://127.0.0.1:${PORT}`);
