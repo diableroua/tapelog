@@ -160,7 +160,8 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | New data is drawn together with the change that made it, not a frame later | `api/createQueryClient.test.ts:37` | proven (W87); the frame itself measured in Chrome |
 | The page waits at most 2 s for the service | `api/client.test.ts:14` | proven (W88) |
 | Levels of a period that ended while they were asked for are asked for once more; a failed first load of an ended period is tried again after 5 s (`levelsQuery`) | `features/levels/queries.test.ts:36,51` | proven (W82, W83) |
-| The tape is read again after a new connection and after loading; its rows stay meanwhile, those of another tape do not (`seriesQuery`) | `features/tape/queries.test.ts:30` | proven (W84–W86) |
+| The tape is read again after a new connection and after loading; its rows stay meanwhile, those of another tape do not (`seriesQuery`) | `features/tape/queries.test.ts:40` | proven (W84–W86) |
+| Series that arrive while the stored rows are loading stay in the tape, if they belong to it; each request stops listening after its answer (`seriesQuery`) | `features/tape/queries.test.ts:64` | proven (W89–W92) |
 | "Try again" does not act by itself while its button has the focus (`repeatUnless`) | `components/Failure/repeatUnless.test.ts:11` | proven (W75) |
 | Windows drawn by the server stand where the browser puts them (`fluidBoxesOf`) | `components/Tiling/helpers.test.ts:232` | proven (W76) |
 | The page opens with nothing recorded, without a coin | `features/filters/helpers.test.ts:63` | proven (W77) |
@@ -247,7 +248,7 @@ Integrated suite, 78 files, 569 tests, one run at a time: `--sequence.shuffle` w
 
 ## Mutation log
 
-Each mutation was applied alone, the named tests run, and the file restored. Phase 1 ids ran on `stage-4`; the ones that survived there and all new ids ran again on `test-audit`. IF1–IF18, ST6, ST7, S33, S34 and W57–W88 ran on `next`, on Windows. Result: the first killing test, or SURVIVED.
+Each mutation was applied alone, the named tests run, and the file restored. Phase 1 ids ran on `stage-4`; the ones that survived there and all new ids ran again on `test-audit`. IF1–IF18, ST6, ST7, S33, S34 and W57–W92 ran on `next`, on Windows. Result: the first killing test, or SURVIVED.
 
 | Id | Mutation | Result |
 |---|---|---|
@@ -523,6 +524,10 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | W86 | `seriesQuery`: rows of another tape shown while loading | KILLED: "reads the tape again after a new connection and after loading, keeping its rows meanwhile" |
 | W87 | `createQueryClient`: new data told in a later task (the default) | KILLED: "tells of changed data before the screen is drawn, not in a later task" |
 | W88 | `request`: the server waits 5 s | KILLED: "gives up on the server after 2 s without an answer, so that the page still opens" |
+| W89 | `seriesQuery`: series that arrive before the answer dropped | KILLED: "keeps the series that arrive while the stored rows are loading, then stops listening" |
+| W90 | `followTape`: minimum size ignored | KILLED: "keeps the series that arrive while the stored rows are loading, then stops listening" |
+| W91 | `followTape`: other markets let in | KILLED: "keeps the series that arrive while the stored rows are loading, then stops listening" |
+| W92 | `seriesQuery`: the listener left after the answer | KILLED: "keeps the series that arrive while the stored rows are loading, then stops listening" |
 | R1 | `Labeler`: no warm-up | KILLED: both label tests |
 | R2 | `Labeler`: reversal at 70 % lost | KILLED: "labels pushed, then reverted" |
 | R3 | `OutcomeTracker`: lag limit × 100 | KILLED: "skips a case with a hole in the data" |

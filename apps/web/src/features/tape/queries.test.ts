@@ -11,14 +11,24 @@ const row = (knownTs: number) => ({ market: 1, knownTs, side: 1, usd: 5 }) as Se
 /** What the service has stored, from the newest. */
 let stored: SeriesRow[];
 
+class FakeSource {
+  static opened: FakeSource[] = [];
+
+  onmessage = (_: { data: string }) => {};
+
+  close = vi.fn();
+
+  constructor() {
+    FakeSource.opened.push(this);
+  }
+}
+const send = (series: SeriesRow[]) =>
+  FakeSource.opened[0]!.onmessage({ data: JSON.stringify({ status: [], series }) });
+
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubGlobal(
-    'EventSource',
-    class {
-      close() {}
-    },
-  );
+  FakeSource.opened = [];
+  vi.stubGlobal('EventSource', FakeSource);
   vi.stubGlobal('fetch', async () => new Response(JSON.stringify(stored)));
 });
 afterEach(() => {
@@ -49,4 +59,21 @@ it('reads the tape again after a new connection and after loading, keeping its r
   observer.setOptions(seriesQuery({ ...choice, minUsd: 1 }, 2, false));
   expect(known()).toBe(undefined); // another tape: its rows are not known yet
   stop();
+});
+
+it('keeps the series that arrive while the stored rows are loading, then stops listening', async () => {
+  let answer = (_: Response) => {};
+  vi.stubGlobal(
+    'fetch',
+    () =>
+      new Promise<Response>((resolve) => {
+        answer = resolve;
+      }),
+  );
+  const rows = client.fetchQuery(seriesQuery({ ...choice, minUsd: 5 }, 1, false));
+  await vi.advanceTimersByTimeAsync(0);
+  send([row(2), { ...row(3), usd: 4 }, { ...row(4), market: 2 }]); // too small, of another market
+  answer(new Response(JSON.stringify([row(1)])));
+  expect((await rows).map(({ knownTs }) => knownTs)).toEqual([2, 1]);
+  expect(FakeSource.opened[0]!.close).toHaveBeenCalledOnce(); // the stream closes when nobody listens
 });
