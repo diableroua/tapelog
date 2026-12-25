@@ -1,5 +1,5 @@
 import { levelOf } from '@tapelog/core';
-import type { LevelColumn, LevelsView, Market } from '../../api';
+import type { LevelColumn, LevelsView, Market, VisitRow } from '../../api';
 import { PERIODS, bounds, signedPrice, usd, type Period } from '../../lib';
 import type { GridRow, LevelChoice, LevelQuery } from './types';
 
@@ -43,7 +43,10 @@ export function inRange<T extends { level: number }>(
   return rows.filter((row) => row.level >= range.low && row.level <= range.high);
 }
 
-/** How often to ask for the levels of a period: null for a fixed period that has ended, as its data is final. */
+/**
+ * How often to ask for the levels of a period, by the time of the last request: null when that was after a fixed
+ * period had ended, as its data was final.
+ */
 export function refreshMs(period: Period, now: number): number | null {
   const { from, to } = bounds(period, now);
   if (to <= now) return null;
@@ -91,6 +94,23 @@ export function reuseRows(previous: GridRow[], next: GridRow[]): GridRow[] {
     const before = old.get(row.level);
     return before && JSON.stringify(before) === JSON.stringify(row) ? before : row;
   });
+}
+
+/**
+ * A key for each visit of a level, given from the newest. The price can leave a level and return within one second,
+ * and visits come from 1-second bars, so several can have the same time. They are counted from the oldest: newer
+ * visits come on top and change no key.
+ */
+export function visitKeys(visits: Pick<VisitRow, 'ts'>[]): string[] {
+  const counts = new Map<number, number>();
+  return visits
+    .toReversed()
+    .map(({ ts }) => {
+      const count = counts.get(ts) ?? 0;
+      counts.set(ts, count + 1);
+      return `${ts}:${count}`;
+    })
+    .reverse();
 }
 
 /** The previous array when it holds the same numbers, so that what depends on it stays unchanged. */

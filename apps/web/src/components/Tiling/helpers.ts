@@ -230,6 +230,38 @@ export function boxesOf(
   return { windows, splitters };
 }
 
+const PROBE_PX = 10_000;
+
+/**
+ * The boxes of `boxesOf` as CSS that fits an area of any size, for a page drawn before the area can be measured. Every
+ * edge moves evenly with the size of the area, so two sizes give its share and the part made of gaps.
+ */
+export function fluidBoxesOf(
+  root: TileNode | null,
+  gap: number,
+  isShown?: (id: string) => boolean,
+) {
+  const at = (size: number) => boxesOf(root, size, size, gap, isShown).windows;
+  const near = at(PROBE_PX);
+  const far = at(2 * PROBE_PX);
+  const css = (id: string, name: keyof Box) => {
+    const share = (far[id]![name] - near[id]![name]) / PROBE_PX;
+    const rest = near[id]![name] - share * PROBE_PX;
+    // Fewer digits than the numbers have, and no "-0.00".
+    const [percent, px] = [share * 100, rest].map((value) => Number(value.toFixed(3)) + 0);
+    return `calc(${percent}% + ${px}px)`;
+  };
+  const styles: Record<string, Record<keyof Box, string>> = {};
+  for (const id of Object.keys(near))
+    styles[id] = {
+      left: css(id, 'left'),
+      top: css(id, 'top'),
+      width: css(id, 'width'),
+      height: css(id, 'height'),
+    };
+  return styles;
+}
+
 /** Sizes of a split after its splitter moved by `px`; neither side gets smaller than `minPx`. */
 export function dragSizes(splitter: Splitter, px: number, minPx: number): number[] {
   const { before, after, sizes, unit } = splitter;

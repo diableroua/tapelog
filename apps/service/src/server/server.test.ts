@@ -1,11 +1,18 @@
 import { once } from 'node:events';
 import { request, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { Layout, LevelRow, LevelsView, Status, Ticker, Venue } from '@tapelog/contracts';
+import {
+  createGuard,
+  type Layout,
+  type LevelRow,
+  type LevelsView,
+  type Status,
+  type Ticker,
+  type Venue,
+} from '@tapelog/contracts';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { openStorage } from '../storage/index.ts';
 import { market } from '../testing/market.ts';
-import { createGuard } from './createGuard.ts';
 import { startServer } from './startServer.ts';
 
 const live: Status = {
@@ -50,7 +57,7 @@ const recorder = {
   offline: (id: number) => (id === 0 ? [] : [{ fromTs: 0, toTs: 9 }]),
 };
 const layout = { read: vi.fn((): Layout | null => null), write: vi.fn() };
-const services = { levels, recorder, layout, webRoot: import.meta.dirname };
+const services = { levels, recorder, layout };
 let app: ReturnType<typeof startServer>;
 /** Picked by the system, so that test runs in other folders never meet. */
 let port: number;
@@ -238,15 +245,14 @@ it('adds a mark at the current time, not at the last trade, and deletes it', asy
   }
 });
 
-it('hides internal errors and files outside the interface', async () => {
+it('hides internal errors, and serves nothing but the API', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   levels.detail.mockRejectedValueOnce(new Error('secret'));
   const path = '/api/level?market=0&from=1&to=2&x=20&horizon=1&step=50&level=1';
   expect(await call('GET', path)).toEqual({ code: 500, body: '{"error":"Internal error"}' });
   log.mockRestore();
-  for (const file of ['/startServer.ts', '/..%2f..%2fpackage.json', '/missing.js']) {
-    expect((await call('GET', file)).code).toBe(404);
-  }
+  for (const file of ['/', '/startServer.ts', '/..%2f..%2fpackage.json'])
+    expect((await call('GET', file)).code).toBe(400);
 });
 
 it('keeps the layout of the windows', async () => {
@@ -336,13 +342,14 @@ it('sends every live update to every open page, and ends the pages when closed',
   const bodies = pages.map(async (page) => {
     let body = '';
     for await (const chunk of page) body += chunk;
-    return { type: page.headers['content-type'], body };
+    const { 'content-type': type, 'cache-control': cache } = page.headers;
+    return { type, cache, body };
   });
   started.send({ status: [live], series: [] });
   started.close();
   const sent = `: open\n\ndata: {"status":[${JSON.stringify(live)}],"series":[]}\n\n`;
   expect(await Promise.all(bodies)).toEqual([
-    { type: 'text/event-stream', body: sent },
-    { type: 'text/event-stream', body: sent },
+    { type: 'text/event-stream', cache: 'no-cache, no-transform', body: sent },
+    { type: 'text/event-stream', cache: 'no-cache, no-transform', body: sent },
   ]);
 });

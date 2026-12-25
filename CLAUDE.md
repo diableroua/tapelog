@@ -1,6 +1,6 @@
 # Tapelog
 
-A local trade-tape terminal: market orders, their size and price effect, and the history of reactions at price levels. No charts, indicators or order book.
+A trade-tape terminal: market orders, their size and price effect, and the history of reactions at price levels. No charts, indicators or order book. It runs locally today; a hosted version with sign-in is planned.
 
 - What we build, metric definitions, current stage: `docs/spec.md`. Read before any task.
 - Exchange API behaviour: `docs/exchanges.md`. Read before working with exchange data.
@@ -9,7 +9,7 @@ A local trade-tape terminal: market orders, their size and price effect, and the
 ## Structure
 
 - `packages/core/` (guide): calculations of the terminal, pure TypeScript, also used by research
-- `packages/contracts/`: markets and API types shared by the service and the interface
+- `packages/contracts/`: markets, API types and the request guard shared by the service and the interface
 - `packages/exchanges/` (guide): the `Exchange` interface and one folder per exchange that implements it
 - `apps/service/` (guide): feeds, SQLite, local API
 - `apps/research/` (guide): tests of hypotheses on history
@@ -17,8 +17,8 @@ A local trade-tape terminal: market orders, their size and price effect, and the
 
 ## Commands
 
-- `pnpm start`: build the interface and run the terminal at http://127.0.0.1:8377
-- Interface development: `TAPELOG_DEV=1 node apps/service/src/main.ts` and `pnpm exec vite apps/web`
+- `pnpm start`: build the interface and run the whole terminal at http://127.0.0.1:8377, one Ctrl+C stops it
+- Interface development at http://127.0.0.1:3000: `TAPELOG_DEV=1 node apps/service/src/main.ts` (the service alone) and `pnpm --filter @tapelog/web dev`
 - `pnpm test`, `pnpm check` (formatting, types and lint), `pnpm lint`, `pnpm format`
 - `pnpm check-history BTCUSDT`, `pnpm check-levels BTCUSDT`: test labels and levels on history. Do not add `--holdout` unless the user asks.
 

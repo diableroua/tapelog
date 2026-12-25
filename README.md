@@ -1,6 +1,8 @@
 # Tapelog
 
-A local terminal for the crypto trade tape. It shows which market orders move the price, which get absorbed, and what happened at these prices before. It has no charts, indicators or order book, and it shows facts, not trading signals.
+A terminal for the crypto trade tape. It shows which market orders move the price, which get absorbed, and what happened at these prices before. It has no charts, indicators or order book, and it shows facts, not trading signals.
+
+Today it runs on your own computer. A hosted version with sign-in is planned.
 
 ## What it does
 
@@ -19,7 +21,7 @@ pnpm install
 pnpm start
 ```
 
-Open http://127.0.0.1:8377. The service listens only on this computer. It needs no exchange keys, as it reads public market data.
+Open http://127.0.0.1:8377; Ctrl+C stops everything. For now the terminal listens only on this computer. It needs no exchange keys, as it reads public market data.
 
 ## How it is built
 
@@ -28,10 +30,10 @@ A pnpm workspace in TypeScript:
 | Folder | What is there |
 |---|---|
 | `packages/core` | Calculations: pure functions without dependencies, used for live data and history |
-| `packages/contracts` | Types shared by the service and the interface |
+| `packages/contracts` | Types and the request guard shared by the service and the interface |
 | `packages/exchanges` | One interface and a connector for each exchange |
 | `apps/service` | Node service: WebSocket feeds, SQLite, HTTP API, live updates over SSE |
-| `apps/web` | Interface in React |
+| `apps/web` | Interface in Next.js and React Query: the server draws the windows, the browser fills them with live data |
 | `apps/research` | Tests of hypotheses on exchange archives |
 
 ## Checks

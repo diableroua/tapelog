@@ -5,7 +5,15 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
-import { boxesOf, dragSizes, dropAt, moveWindow, previewOf, resizeSplit } from '../helpers';
+import {
+  boxesOf,
+  dragSizes,
+  dropAt,
+  fluidBoxesOf,
+  moveWindow,
+  previewOf,
+  resizeSplit,
+} from '../helpers';
 import { TileFrame } from '../TileFrame';
 import type { Box, Drop, Splitter, TileNode, TileWindow } from '../types';
 import styles from './Tiling.module.css';
@@ -80,7 +88,8 @@ function follow(
  */
 export function Tiling({ root, windows, isLocked, onChange, onClose, empty }: Props) {
   const area = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
+  /** Null until measured: in the page from the server, and for a moment that is never drawn. */
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   /** The layout while a splitter is dragged. */
   const [draft, setDraft] = useState<TileNode | null | undefined>(undefined);
   const [dragged, setDragged] = useState<string | null>(null);
@@ -99,7 +108,9 @@ export function Tiling({ root, windows, isLocked, onChange, onClose, empty }: Pr
     return () => observer.disconnect();
   }, []);
   const isShown = (id: string) => Object.hasOwn(windows, id);
-  const boxes = boxesOf(draft === undefined ? root : draft, size.width, size.height, GAP, isShown);
+  const { width = 0, height = 0 } = size ?? {};
+  const boxes = boxesOf(draft === undefined ? root : draft, width, height, GAP, isShown);
+  const fluid = size ? null : fluidBoxesOf(root, GAP, isShown);
 
   const grab = (id: string, down: ReactPointerEvent) => {
     if (isLocked || down.button !== 0 || (down.target as Element).closest(CONTROLS)) return;
@@ -170,7 +181,7 @@ export function Tiling({ root, windows, isLocked, onChange, onClose, empty }: Pr
           <TileFrame
             key={id}
             id={id}
-            style={px(boxes.windows[id]!)}
+            style={fluid ? fluid[id]! : px(boxes.windows[id]!)}
             title={windows[id]!.title ?? windows[id]!.name}
             onGrab={grab}
             onClose={onClose}

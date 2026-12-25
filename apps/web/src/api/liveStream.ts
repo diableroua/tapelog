@@ -11,6 +11,9 @@ export interface LiveState {
 export const statusOf = ({ status }: LiveState, market: number) =>
   status.find((item) => item.market === market);
 
+/** As long as browsers wait before they connect again by themselves. */
+const REOPEN_MS = 3000;
+
 type Listener = (state: LiveState, series: SeriesRow[]) => void;
 
 /** One connection to the service shared by everything that shows live data. */
@@ -21,12 +24,15 @@ class LiveStream {
 
   #source: EventSource | undefined;
 
+  #reopening: ReturnType<typeof setTimeout> | undefined;
+
   subscribe(listener: Listener): () => void {
     this.#listeners.add(listener);
     this.#source ??= this.#open();
     return () => {
       this.#listeners.delete(listener);
       if (this.#listeners.size) return;
+      clearTimeout(this.#reopening);
       this.#source?.close();
       this.#source = undefined;
     };
@@ -35,7 +41,15 @@ class LiveStream {
   #open(): EventSource {
     const source = new EventSource('/api/stream');
     source.onopen = () => this.#update({ online: true, connections: this.state.connections + 1 });
-    source.onerror = () => this.#update({ online: false });
+    source.onerror = () => {
+      // A browser connects again after a lost connection, but gives up after an error answer, which Next sends while
+      // the service behind it is away.
+      if (source.readyState === EventSource.CLOSED)
+        this.#reopening = setTimeout(() => {
+          this.#source = this.#open();
+        }, REOPEN_MS);
+      this.#update({ online: false });
+    };
     source.onmessage = ({ data }: MessageEvent<string>) => {
       const { status, series } = JSON.parse(data) as { status: Status[]; series: SeriesRow[] };
       this.#update({ status }, series);

@@ -1,37 +1,40 @@
-import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { request, type Mark } from '../../api';
-import { usePolling } from '../../hooks';
+import { polling } from '../../hooks';
 
 const REFRESH_MS = 10_000;
 
+const keyOf = (market: number) => ['marks', market];
+
+interface Change {
+  market: number;
+  method: 'POST' | 'DELETE';
+  params: Record<string, number>;
+}
+
 /** Marks of one market. Every change returns the new list, which replaces the polled one. */
 export function useMarks(market: number) {
-  const [changed, setChanged] = useState<{ market: number; version: number; marks: Mark[] }>();
-  const [failure, setFailure] = useState<{ market: number; text: string }>();
-  const own = changed?.market === market ? changed : undefined;
-  const { data, error } = usePolling(
-    () => request<Mark[]>('marks', { market }),
-    REFRESH_MS,
-    `${market}:${own?.version ?? 0}`,
-  );
-
-  const change = async (method: 'POST' | 'DELETE', params: Record<string, number>) => {
-    try {
-      const marks = await request<Mark[]>('marks', { market, ...params }, method);
-      setFailure(undefined);
-      setChanged((old) => ({ market, marks, version: (old?.version ?? 0) + 1 }));
-    } catch (reason) {
-      setFailure({ market, text: String(reason) });
-    }
-  };
+  const client = useQueryClient();
+  const { data, failureReason } = useQuery({
+    queryKey: keyOf(market),
+    queryFn: ({ signal }) => request<Mark[]>('marks', { market }, 'GET', signal),
+    ...polling<Mark[]>(() => REFRESH_MS),
+  });
+  const changing = useMutation({
+    mutationFn: (change: Change) =>
+      request<Mark[]>('marks', { market: change.market, ...change.params }, change.method),
+    onSuccess: async (marks, change) => {
+      // A list asked for before the change would put back the old marks.
+      await client.cancelQueries({ queryKey: keyOf(change.market) });
+      client.setQueryData(keyOf(change.market), marks);
+    },
+  });
+  const failure = changing.variables?.market === market ? changing.error : null;
   return {
-    marks: data ?? own?.marks ?? [],
-    error: (failure?.market === market ? failure.text : undefined) ?? error,
-    add: (direction: Mark['direction']) => {
-      void change('POST', { direction });
-    },
-    remove: (id: number) => {
-      void change('DELETE', { id });
-    },
+    marks: data ?? [],
+    error: failure ? String(failure) : failureReason?.message,
+    add: (direction: Mark['direction']) =>
+      changing.mutate({ market, method: 'POST', params: { direction } }),
+    remove: (id: number) => changing.mutate({ market, method: 'DELETE', params: { id } }),
   };
 }

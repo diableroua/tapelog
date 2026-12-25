@@ -3,6 +3,7 @@ import {
   boxesOf,
   dragSizes,
   dropAt,
+  fluidBoxesOf,
   insertWindow,
   keepWindows,
   leavesOf,
@@ -226,4 +227,25 @@ it('moves a splitter within the limits of its two windows', () => {
   const splitter = boxesOf(tree, 206, 106, 6).splitters[0]!;
   expect(dragSizes(splitter, 20, 10)).toEqual([0.6, 0.4]);
   expect(dragSizes(splitter, -500, 10)).toEqual([0.05, 0.95]);
+});
+
+it('places windows by shares of an area not measured yet as it does in a measured one', () => {
+  // A row of a (1/4) and a column of b and c (3/4), gaps of 6. In a width of 806, a gets (806 - 6) / 4 = 200.
+  const root = row(['a', column(['b', 'c'], [0.5, 0.5])], [0.25, 0.75]);
+  const measured = boxesOf(root, 806, 606, 6).windows;
+  expect(measured.a).toEqual({ left: 0, top: 0, width: 200, height: 606 });
+  expect(measured.c).toEqual({ left: 206, top: 306, width: 600, height: 300 });
+  const fluid = fluidBoxesOf(root, 6);
+  expect(fluid.a).toEqual({
+    left: 'calc(0% + 0px)',
+    top: 'calc(0% + 0px)',
+    width: 'calc(25% + -1.5px)', // 201.5 - 1.5 = 200
+    height: 'calc(100% + 0px)',
+  });
+  expect(fluid.c).toEqual({
+    left: 'calc(25% + 4.5px)', // 201.5 + 4.5 = 206
+    top: 'calc(50% + 3px)', // 303 + 3 = 306
+    width: 'calc(75% + -4.5px)', // 604.5 - 4.5 = 600
+    height: 'calc(50% + -3px)', // 303 - 3 = 300
+  });
 });

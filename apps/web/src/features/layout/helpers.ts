@@ -1,3 +1,4 @@
+import type { QueryObserverResult } from '@tanstack/react-query';
 import type { Layout } from '../../api';
 import {
   insertWindow,
@@ -11,7 +12,20 @@ import { SIDE, TAPE, WINDOWS } from './constants';
 
 export const tapeWindow = (exchange: string) => `${TAPE}${exchange}`;
 export const isTape = (id: string) => id.startsWith(TAPE);
-const isKnown = (id: string) => isTape(id) || (WINDOWS as readonly string[]).includes(id);
+const isKnown = (id: string) => isTape(id) || Object.hasOwn(WINDOWS, id);
+
+export const windowName = (id: string) =>
+  isTape(id) ? `Tape: ${id.slice(TAPE.length)}` : (WINDOWS[id] ?? id);
+
+/** Every window of a screen with a column for each of these exchanges, in the order of the Windows menu. */
+export const windowsOf = (exchanges: string[]) => [
+  'filters',
+  'levels',
+  ...exchanges.map(tapeWindow),
+  'status',
+  'detail',
+  'marks',
+];
 
 /** Filters on top; levels over a row of tapes; status, level detail and marks on the right. */
 export function defaultLayout(tapes: string[]): TileNode | null {
@@ -93,6 +107,27 @@ export function arrange(
   }
   return arranged;
 }
+
+/** Where the windows of the screen are: as saved, else as at first. */
+export const placeWindows = (saved: Pick<Layout, 'root' | 'closed'> | null, present: string[]) =>
+  arrange(saved ? saved.root : defaultLayout(present.filter(isTape)), saved?.closed ?? [], present);
+
+/**
+ * What the answer to `layoutQuery` means. The page may arrive with the layout already in it. It is shown at once,
+ * but nothing can change it until the service has answered this page: on a reload the server draws the new page before
+ * the old one has sent its last change, so the layout in the page can be the one before it, and a change would write
+ * that over the saved one.
+ */
+export const layoutStateOf = ({
+  data,
+  isFetchedAfterMount,
+  failureReason,
+}: Pick<QueryObserverResult<Layout | null>, 'data' | 'isFetchedAfterMount' | 'failureReason'>) => ({
+  layout: data ?? null,
+  isReady: isFetchedAfterMount,
+  /** The service could not be asked; it is asked again. */
+  isFailed: !isFetchedAfterMount && failureReason !== null,
+});
 
 /**
  * Sends the last of quick changes `delayMs` after it, or at once on `flush`. A change made before the service has

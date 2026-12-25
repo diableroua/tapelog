@@ -21,8 +21,17 @@ import {
   standingChoice,
   summaryVolume,
   toParams,
+  visitKeys,
 } from './helpers';
 import type { GridRow, LevelChoice } from './types';
+
+it('gives visits of the same second keys of their own, which newer visits do not change', () => {
+  const at = (...times: number[]) => visitKeys(times.map((ts) => ({ ts })));
+  // From the newest: 3000 was visited three times.
+  const before = at(3000, 3000, 2000);
+  expect(before).toEqual(['3000:1', '3000:0', '2000:0']);
+  expect(at(4000, 3000, 3000, 3000, 2000)).toEqual(['4000:0', '3000:2', ...before]);
+});
 
 it('keeps levels that reach into the range', () => {
   const rows = [105, 101, 100, 99, 98, 90].map((level) => ({ level }));

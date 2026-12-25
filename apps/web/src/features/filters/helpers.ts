@@ -98,8 +98,8 @@ function fromOldFilters(saved: Saved, markets: Market[]): Saved {
   };
 }
 
-/** The saved view, or the coin of the first recorded market. */
-function parseView(saved: unknown, fallback: Market): View {
+/** The saved view, or the coin of the first recorded market. No coin while nothing is recorded: the user chooses. */
+function parseView(saved: unknown, fallback: Pick<Market, 'type' | 'base'>): View {
   const view = isRecord(saved) ? saved : {};
   const type = MARKET_TYPES.find((item) => item === view.type);
   const hasCoin = type !== undefined && typeof view.base === 'string' && view.base !== '';
@@ -131,7 +131,7 @@ export function parseFilters(json: string | null, markets: Market[]): Filters {
   const saved =
     'market' in parsed && !('view' in parsed) ? fromOldFilters(parsed, markets) : parsed;
   return {
-    view: parseView(saved.view, markets[0]!),
+    view: parseView(saved.view, markets[0] ?? { type: 'usdm', base: '' }),
     markets: isRecord(saved.markets) ? (saved.markets as Filters['markets']) : {},
     period: isPeriod(saved.period) ? saved.period : DEFAULT_FILTERS.period,
     rangePct: pick(RANGES_PCT, saved.rangePct, DEFAULT_FILTERS.rangePct),
@@ -142,6 +142,9 @@ export function parseFilters(json: string | null, markets: Market[]): Filters {
     labels: typeof saved.labels === 'boolean' ? saved.labels : DEFAULT_FILTERS.labels,
   };
 }
+
+/** The view of a new user: the coin of the first recorded market. */
+export const firstView = (markets: Market[]): View => parseFilters(null, markets).view;
 
 /** Reads thousands of dollars. Empty means no limit, undefined means the text is not a size. */
 export function parseMinSize(text: string): number | undefined {

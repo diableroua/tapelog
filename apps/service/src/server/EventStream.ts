@@ -8,7 +8,11 @@ export class EventStream<T> {
   #clients = new Set<ServerResponse>();
 
   add(res: ServerResponse) {
-    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+    // no-transform: a server in between must not compress it, as that holds messages back until there are enough.
+    res.writeHead(200, {
+      'content-type': 'text/event-stream',
+      'cache-control': 'no-cache, no-transform',
+    });
     res.write(': open\n\n');
     this.#clients.add(res);
     res.on('close', () => this.#clients.delete(res));

@@ -1,4 +1,5 @@
 // What the service and the interface agree on.
+export * from './createGuard.ts';
 export * from './layout.ts';
 export * from './levels.ts';
 export * from './markets.ts';

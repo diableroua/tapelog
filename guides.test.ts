@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
-const SKIPPED = new Set(['node_modules', '.git', 'data', 'dist']);
+const SKIPPED = new Set(['node_modules', '.git', 'data', 'dist', '.next']);
 /** A folder or file in backticks: has a slash or a known extension. */
 const PATH = /`([\w.][\w./-]*(?:\/|\/[\w.-]+|\.(?:tsx?|mjs|css|md)))`/g;
 /** Kinds of files, not particular ones. */

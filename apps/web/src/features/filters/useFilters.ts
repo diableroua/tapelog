@@ -1,17 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Market } from '../../api';
 import { parseFilters } from './helpers';
+import { readFilters, saveFilters } from './savedFilters';
 import type { Filters, MarketFilters, View } from './types';
-
-const STORAGE_KEY = 'tapelog.filters';
 
 /** Filters that survive a reload. Every change builds on the latest state, so changes in a row add up. */
 export function useFilters(markets: Market[]) {
-  const [filters, setFilters] = useState(() =>
-    parseFilters(localStorage.getItem(STORAGE_KEY), markets),
-  );
+  const [filters, setFilters] = useState(() => parseFilters(readFilters(), markets));
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(filters));
+    saveFilters(filters);
   }, [filters]);
   const update = useCallback(
     (patch: Partial<Filters>) => setFilters((old) => ({ ...old, ...patch })),

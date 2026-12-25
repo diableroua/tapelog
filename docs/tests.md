@@ -14,8 +14,8 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 |---|---|---|---|---|
 | packages/core | 26 | 0 | 0 | 0 |
 | packages/exchanges | 25 | 0 | 0 | 0 |
-| apps/service | 37 | 0 | 0 | 1 |
-| apps/web | 23 | 0 | 0 | 1 |
+| apps/service | 44 | 0 | 0 | 1 |
+| apps/web | 38 | 0 | 0 | 1 |
 | apps/research | 7 | 0 | 0 | 0 |
 | Root rules | 3 | 0 | 0 | 0 |
 
@@ -113,15 +113,22 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Migrations, read-only workers, failed step keeps the old version, newer refused | `storage/Storage.test.ts:37-143` | proven (S24) |
 | Batch saved whole or not at all; save extends the given segment | `storage/Storage.test.ts:173,192` | proven |
 | `close()` saves the rest, nothing after | `feed/Feed.test.ts:171,248` | proven (S9, FD1) |
-| Stop on a signal: final save, database closed, then unlock; once, on every signal, whatever step fails, workers not awaited | `handleStop.test.ts:38-80` | proven (S29, S30, ST1–ST5) |
+| Stop on a signal: final save, database closed, then unlock; once, on every signal, whatever step fails, workers not awaited; the exit code is 0 for a signal, else the one given | `handleStop.test.ts:38-86` | proven (S29, S30, ST1–ST7) |
+| The interface listens only on 127.0.0.1 and is told the address of the service; no telemetry | `startInterface.test.ts:72` (a small script in place of Next, free port, waits on events) | proven (IF1, IF6, IF7) |
+| The interface ends with the service, and the service with code 1 when the interface ends | `startInterface.test.ts:88,102,108`, `start.test.ts:32` | proven (IF2, IF3, IF8, IF9) |
+| The address is printed once the interface listens, never when its port is taken | `startInterface.test.ts:88,96`, `start.test.ts:32` | proven (IF4, IF5, IF10); that Next runs the hook only after it listens checked by hand |
+| The service of the whole terminal takes a free port and changes only from the pages of the interface | `start.test.ts:32` | proven (IF11) |
+| A start is refused before it builds when the port or the database is in use, or the port is not one | `start.test.ts:53`, `freePort.test.ts:6,17` | proven (IF14–IF16) |
+| The interface starts only when it is built; a failed build stops the service, which saves its data | `start.test.ts:67`, `startInterface.test.ts:65` | proven (IF17, IF18) |
 | Closing the writer empties the WAL file while readers are open, waiting at most 1 s for them | `storage/Storage.test.ts:375,388` | proven (DB1–DB4; the limit as set on the connection, the wait itself is SQLite's) |
-| Every printed line starts with the UTC time | `stampLines.test.ts:16,32` | proven (LT1–LT3); its use in `main.ts` checked by hand |
+| Every printed line starts with the UTC time | `stampLines.test.ts:16,32` | proven (LT1–LT3); its use in `startService.ts` checked by hand |
 | A restarted stream starts after the last stored trade | `feed/Recorder.test.ts:164` | proven (S26) |
 | Bar cache equals a fresh read | `levels/BarCache.test.ts:40-204` | proven (sampled) |
 | Workers: one job at a time, abandoned skipped, replaced when stopped | `levels/LevelReader.test.ts:97-253` | proven (S25) |
-| Origin and Host guard on the real port; listen only on 127.0.0.1 | `server/server.test.ts:90,307,312` (free port, waits on events) | proven (S16, S17, S27) |
-| Live updates to every page; a page holding > 8 MB is dropped | `server/server.test.ts:325`, `server/EventStream.test.ts:33` | proven (S28) |
-| Layout file: unknown or broken gives none, atomic write, named after the database | `layout/layout.test.ts:19,61,80`, `layout/layoutPathOf.test.ts:6`, `server/server.test.ts:252` | proven (S18, S19) |
+| Origin and Host guard (`createGuard` in `packages/contracts`) on the real port; listen only on 127.0.0.1 | `server/server.test.ts:97,313,318` (free port, waits on events) | proven (S16, S17, S27) |
+| Nothing but the API is served; internal errors stay hidden | `server/server.test.ts:248` | proven (S34) |
+| Live updates to every page, not to be compressed on the way (`no-transform`); a page holding > 8 MB is dropped | `server/server.test.ts:331`, `server/EventStream.test.ts:33` | proven (S28, S33) |
+| Layout file: unknown or broken gives none, atomic write, named after the database | `layout/layout.test.ts:19,61,80`, `layout/layoutPathOf.test.ts:6`, `server/server.test.ts:258` | proven (S18, S19) |
 | Marks enter 1 s later, exit after the horizon | `marks/listMarks.test.ts:5` | proven (S22) |
 | `settle` reads bars from 11 s before the first series (`LEAD_MS`) | none | missing (S32 survives) |
 
@@ -130,20 +137,36 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Rule | Tests | Verdict |
 |---|---|---|
 | Unknown shown as unknown, not zero | `lib/format.test.ts:34` | proven (W3) |
-| Labels off by default | `features/filters/helpers.test.ts:24` | proven (W4) |
+| Labels off by default | `features/filters/helpers.test.ts:25` | proven (W4) |
 | Gaps of the service cut to the period, short ones kept | `features/status/helpers.test.ts:9` | proven (W1) |
-| Incomplete columns do not confirm; m counts complete aligned columns | `features/levels/helpers.test.ts:91` | proven (W2) |
-| Summary shown as "≥" when partial, incomplete exchanges named | `features/levels/helpers.test.ts:236,242` | proven (W16) |
-| Columns on the reference scale; not aligned at own prices | `features/levels/helpers.test.ts:56,83` | proven |
+| Incomplete columns do not confirm; m counts complete aligned columns | `features/levels/helpers.test.ts:100` | proven (W2) |
+| Summary shown as "≥" when partial, incomplete exchanges named | `features/levels/helpers.test.ts:245,251` | proven (W16) |
+| Columns on the reference scale; not aligned at own prices | `features/levels/helpers.test.ts:65,92` | proven |
 | Market search: recorded first, at most 50 | `features/markets/helpers.test.ts:103` | proven (W9) |
 | Stores notify only on a new value | `hooks/createStore.test.ts:4` | proven (W10) |
-| Steps offered: shared by all shown columns | `features/filters/helpers.test.ts:81` | proven (W8) |
-| Reaction sizes offered: at least one step, else "1 step"; the remembered size returns; no switching around the limit; an unknown price refuses no size | `features/filters/helpers.test.ts:102,112,121,134` | proven (W17–W26) |
+| Steps offered: shared by all shown columns | `features/filters/helpers.test.ts:92` | proven (W8) |
+| Reaction sizes offered: at least one step, else "1 step"; the remembered size returns; no switching around the limit; an unknown price refuses no size | `features/filters/helpers.test.ts:113,123,132,145` | proven (W17–W26) |
 | Tape: new rows on top, limit, fixed period not extended | `features/tape/helpers.test.ts:8,20` | proven (W5) |
 | Marks mean after fees | `features/marks/helpers.test.ts:4` | proven (W6) |
 | Tiling: split, swap, remove, resize, hidden kept | `components/Tiling/helpers.test.ts` | proven (W7) |
-| Default layout, hidden tape back in place, reopened levels above tapes | `features/layout/helpers.test.ts:22-158` | proven (W11, W12, W13) |
-| Layout not saved before the service answered; saved 0.5 s after a change, at once on hide (`createSaver`) | `features/layout/helpers.test.ts:184,192,205` | proven (W14) |
+| Default layout, hidden tape back in place, reopened levels above tapes | `features/layout/helpers.test.ts:32-168` | proven (W11, W12, W13) |
+| Layout not saved before the service answered; saved 0.5 s after a change, at once on hide (`createSaver`) | `features/layout/helpers.test.ts:226,234,247` | proven (W14) |
+| The layout that came with the page is shown, but cannot be changed before the service has answered the page, which asks whatever its clock says (`layoutStateOf`, `layoutQuery`) | `features/layout/helpers.test.ts:181` | proven (W72–W74) |
+| Only our own pages get the page, its files and the API; the API is passed on to the service with its parameters | `proxy.test.ts:22,32,37` | proven (W57–W59) |
+| The interface tells the service that it listens, and ends when the service is gone, also a killed one | `instrumentation.test.ts:15` | proven (IF12, IF13) |
+| The live stream opens again 3 s after an error answer, not when nothing shows it | `api/liveStream.test.ts:39,58` | proven (W60–W62) |
+| Polling: a while after each answer, once for a period that ended, nothing while hidden and then what is due, old key aborted and forgotten, a retry after 5 s | `hooks/polling.test.ts:38,49,65,78,100,113` | proven (W63–W69) |
+| Requests repeated in the browser until the service answers, made once on the server | `api/createQueryClient.test.ts:14,49` | proven (W70, W71) |
+| New data is drawn together with the change that made it, not a frame later | `api/createQueryClient.test.ts:37` | proven (W87); the frame itself measured in Chrome |
+| The page waits at most 2 s for the service | `api/client.test.ts:14` | proven (W88) |
+| Levels of a period that ended while they were asked for are asked for once more; a failed first load of an ended period is tried again after 5 s (`levelsQuery`) | `features/levels/queries.test.ts:36,51` | proven (W82, W83) |
+| The tape is read again after a new connection and after loading; its rows stay meanwhile, those of another tape do not (`seriesQuery`) | `features/tape/queries.test.ts:40` | proven (W84–W86) |
+| Series that arrive while the stored rows are loading stay in the tape, if they belong to it; each request stops listening after its answer (`seriesQuery`) | `features/tape/queries.test.ts:64` | proven (W89–W92) |
+| "Try again" does not act by itself while its button has the focus (`repeatUnless`) | `components/Failure/repeatUnless.test.ts:11` | proven (W75) |
+| Windows drawn by the server stand where the browser puts them (`fluidBoxesOf`) | `components/Tiling/helpers.test.ts:232` | proven (W76) |
+| The page opens with nothing recorded, without a coin | `features/filters/helpers.test.ts:63` | proven (W77) |
+| Filters work when the browser stores nothing, blocked or full | `features/filters/savedFilters.test.ts:8,19,28` | proven (W80, W81) |
+| Every visit of a level has a key of its own, also within one second, and newer ones change none (`visitKeys`) | `features/levels/helpers.test.ts:28` | proven (W78, W79) |
 | Paused tape: held rows still, newer ones counted as waiting (`pausedView`) | `features/tape/helpers.test.ts:36-62` | proven (W15) |
 | Tooltip: open while its element is entered, text follows, dismissed by a click or a key (`nextTip`) | `components/Tooltip/helpers.test.ts` | proven (W27–W30) |
 | Choosing the same level of the same market again forgets it (`chosenAfter`) | `features/levels/helpers.test.ts` | proven (W31, W32) |
@@ -192,7 +215,7 @@ All closed except the parts named in "Open items".
 | 15 | No cut at the first trade of the live segment | `Feed.textIds.test.ts:417` (S8) |
 | 16–18 | Bybit 4th decimal; short holes via REST; futures first id 1 | `bybit/archive.test.ts:60`, `sequential/loadHole.test.ts:264-277`, `BinanceExchange.test.ts:158` (E14, E4, E21) |
 | 19–20 | Retry cap 30 min; 5 attempts in `fetchJson` | `Feed.failures.test.ts:646`, `fetchJson.test.ts:99` (S7, E17) |
-| 21–23 | Listen on 127.0.0.1; server tests on a fixed port; EPERM masking in `Storage.test.ts` | `server.test.ts:307` (S27); free port and events (b13e886); handles closed first (cbe285d) |
+| 21–23 | Listen on 127.0.0.1; server tests on a fixed port; EPERM masking in `Storage.test.ts` | `server.test.ts:313` (S27); free port and events (b13e886); handles closed first (cbe285d) |
 | 24–25 | Layout saving rule; "≥" summary | `createSaver`, `summaryVolume` helpers (W14, W16); the hook wiring stays open |
 | 26–27 | Research costs, baseline, bootstrap | `costs.test.ts`, `stats.test.ts` (R4–R7) |
 | 28 | `core` purity as a test | `purity.test.ts` (P1–P8) |
@@ -202,7 +225,7 @@ All closed except the parts named in "Open items".
 ## Open items
 
 - **Pushed and absorbed thresholds in the feed:** `MarketRanker` calls core `labelOf`; the 80/20 boundaries are proven only by the core tests, the feed tests check the size class and the 99th percentile.
-- **`useLayout` and `usePause` wiring** of `createSaver` and `pausedView` needs the DOM; no component tests by project rule.
+- **`useLayout` and `usePause` wiring** of `createSaver`, `layoutStateOf` (the unlock by `isFetchedAfterMount`) and `pausedView` needs the DOM; no component tests by project rule.
 - **Sides of non-Binance candles:** OKX, Bybit and Hyperliquid candles have no volume bought, so the minute tests check volume, prices and (Hyperliquid) the count, not the aggressor side; sides are proven by the parser tests (E10, E13) only.
 - **`LEAD_MS` in `settle.ts`** (11 s of bars before the first series): S32 (1 s) survives every service test.
 - **`RANK_KEEP_MS` margins:** removing the 24 h window or the short-hole retry time fails `Feed.failures.test.ts:819` (S31, S31c), removing the extra hour does not (S31b): it is a safety margin with no boundary a test can reach without a fixture longer than the 9.8 days used.
@@ -225,7 +248,7 @@ Integrated suite, 78 files, 569 tests, one run at a time: `--sequence.shuffle` w
 
 ## Mutation log
 
-Each mutation was applied alone, the named tests run, and the file restored. Phase 1 ids ran on `stage-4`; the ones that survived there and all new ids ran again on `test-audit`. Result: the first killing test, or SURVIVED.
+Each mutation was applied alone, the named tests run, and the file restored. Phase 1 ids ran on `stage-4`; the ones that survived there and all new ids ran again on `test-audit`. IF1–IF18, ST6, ST7, S33, S34 and W57–W92 ran on `next`, on Windows. Result: the first killing test, or SURVIVED.
 
 | Id | Mutation | Result |
 |---|---|---|
@@ -368,6 +391,26 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | ST3 | `handleStop`: level workers not told to stop | KILLED: same |
 | ST4 | `handleStop`: a failing step ends the stop | KILLED: "logs a step that fails and still does the others" |
 | ST5 | `handleStop`: a failing step not logged | KILLED: same |
+| ST6 | `handleStop`: always exits with 0 | KILLED: "exits with the code given when it is not stopped by a signal" |
+| ST7 | `handleStop`: the name of the signal taken for the code | KILLED: "stops on Ctrl+C, a kill, Ctrl+Break and a closed console window" |
+| IF1 | `startInterface`: listen on 0.0.0.0 | KILLED: "starts the interface on 127.0.0.1 only…" |
+| IF2 | `startInterface`: the interface not killed at the exit | KILLED: "ends the interface itself…" ("ends the interface with the service" alone survives on Windows, which ends the children of a process that is gone) |
+| IF3 | `startInterface`: `onExit` never called | KILLED: "tells when the interface listens, and when it ends" |
+| IF4 | `startInterface`: `onReady` never called | KILLED: "tells when the interface listens, and when it ends" |
+| IF5 | `startInterface`: ready at the start | KILLED: "does not take an interface that ends at once…" |
+| IF6 | `startInterface`: address of the service not given | KILLED: "starts the interface on 127.0.0.1 only…" |
+| IF7 | `startInterface`: telemetry left on | KILLED: "starts the interface on 127.0.0.1 only…" |
+| IF8 | `start`: no `stop(1)` when the interface ends | KILLED: "gives the address once the interface listens, and stops the service…" |
+| IF9 | `start`: stops with the code of the interface | KILLED: "gives the address once the interface listens, and stops the service…" |
+| IF10 | `start`: address printed before the interface listens | KILLED: "gives the address once the interface listens, and stops the service…" |
+| IF11 | `start`: the service on a fixed port | KILLED: "gives the address once the interface listens, and stops the service…" |
+| IF12 | `instrumentation`: no exit on `disconnect` | KILLED: "tells the service that it runs, and ends when the service is gone" |
+| IF13 | `instrumentation`: `ready` not sent | KILLED: "tells the service that it runs, and ends when the service is gone" |
+| IF14 | `start`: builds before the service has the database | KILLED: "does not build over the files of a terminal that has the port or the database" |
+| IF15 | `freePort`: the port not tried | KILLED: "refuses a port that is in use, and leaves a free one free" |
+| IF16 | `freePort`: 0 accepted | KILLED: "refuses '0' as a port" |
+| IF17 | `buildInterface`: the exit code ignored | KILLED: "waits for the build of the interface, and fails when it does" |
+| IF18 | `start`: the service goes on without a built interface | KILLED: "starts the interface only when it is built, and saves the data when it cannot be" |
 | DB1 | `Database.close`: no checkpoint | KILLED: "empties the WAL file when the writer closes…" |
 | DB2 | `Database.close`: checkpoint without truncating | KILLED: same |
 | DB3 | `Database.close`: `busy_timeout` left at 5 s | KILLED: "waits at most 1 s for readers when it empties the WAL file…" |
@@ -379,6 +422,8 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | S31b | `Feed`: `RANK_KEEP_MS` without its extra hour | SURVIVED: open item |
 | S31c | `Feed`: `RANK_KEEP_MS` without the short-hole retry time | KILLED: same as S31 |
 | S32 | `settle`: `LEAD_MS` 11 s → 1 s | SURVIVED: open item |
+| S33 | `EventStream`: without `no-transform` | KILLED: "sends every live update to every open page…" |
+| S34 | `startServer`: an unknown path answered with 200 | KILLED: "hides internal errors, and serves nothing but the API" |
 | FD1 | `Feed.close()` without the final save | KILLED: "continues the stored segment after a restart whose first trade is next" |
 | FD2 | `Feed`: give up after 4 failures | KILLED: "counts an attempt once even when settling fails after loading" |
 | FD3 | `Ingest`: trades over 4.9 coins dropped | SURVIVED `Feed.test.ts`: equivalent for a one-pass reference |
@@ -447,6 +492,42 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | W54 | `scrollTo`: under the heads of a low window | KILLED: "brings a line to the middle…" |
 | W55 | `filters/constants`: following on by default | KILLED: "remembers that the levels follow the price…" |
 | W56 | `parseFilters`: the saved option dropped | KILLED: same |
+| W57 | `proxy`: no guard | KILLED: "refuses … to other hosts and other sites" |
+| W58 | `proxy`: parameters dropped | KILLED: "passes requests for the API on to the service, with their parameters" |
+| W59 | `proxy`: every path passed on | KILLED: "draws the page itself" |
+| W60 | `liveStream`: never opened again | KILLED: "connects again after an error answer…" |
+| W61 | `liveStream`: opened again also while the browser does it | KILLED: "connects again after an error answer…" |
+| W62 | `liveStream`: opened again after the last listener left | KILLED: "does not connect again when nothing shows live data any more" |
+| W63 | `polling`: repeated for ever | KILLED: "asks again a while after each answer, and no more once there is nothing to wait for" |
+| W64 | `polling`: first request also in a hidden tab | KILLED: "does not ask for a new key in a hidden tab before it is shown" |
+| W65 | `polling`: nothing asked when the tab is shown | KILLED: "asks nothing while the tab is hidden, and what is due when it is shown" |
+| W66 | `polling`: asks when shown although not due | KILLED: "asks nothing while the tab is hidden, and what is due when it is shown" |
+| W67 | `polling`: answers of old keys kept | KILLED: "aborts the request of the old key and drops its answer" |
+| W68 | `polling`: retry after 6 s | KILLED: "tries again after 5 s what is asked for only once" |
+| W69 | `polling`: retry always after 5 s | KILLED: "keeps the last answer and tells the error until a retry succeeds" |
+| W70 | `createQueryClient`: `retry: 1` | KILLED: "asks in the browser until the service answers, however often it fails" |
+| W71 | `createQueryClient`: repeated on the server too | KILLED: "asks once on the server, so that the page does not wait" |
+| W72 | `layoutStateOf`: ready with the layout of the page (as `isSuccess`) | KILLED: "shows the layout that came with the page, but is not ready before the service has answered" |
+| W73 | `layoutQuery`: without `refetchOnMount: 'always'`, so not asked for with the clock of the browser behind the server | KILLED: "shows the layout that came with the page, but is not ready before the service has answered" |
+| W74 | `layoutStateOf`: a failure not told | KILLED: "shows the layout that came with the page, but is not ready before the service has answered" |
+| W75 | `repeatUnless`: acts while held | KILLED: "does not act while held, and goes on at the next turn once let go" |
+| W76 | `fluidBoxesOf`: a gap too little | KILLED: "places windows by shares of an area not measured yet as it does in a measured one" |
+| W77 | `parseFilters`: a market expected (the old defect) | KILLED: "has no coin while nothing is recorded, and then takes the first one recorded" |
+| W78 | `visitKeys`: the time alone (the old defect) | KILLED: "gives visits of the same second keys of their own, which newer visits do not change" |
+| W79 | `visitKeys`: counted from the newest | KILLED: "gives visits of the same second keys of their own, which newer visits do not change" |
+| W80 | `saveFilters`: a refused write throws (the old defect) | KILLED: "goes on when the storage is full" |
+| W81 | `readFilters`: a refused read throws (the old defect) | KILLED: "goes on when the browser blocks the storage, which throws at its name already" |
+| W82 | `levelsQuery`: `askedAt` taken when the answer arrives | KILLED: "asks again when the period ended between a request and its answer, and then no more" |
+| W83 | `levelsQuery`: an ended period taken for a running one before its first answer (the old defect) | KILLED: "tries again after 5 s when the levels of a period that has ended do not load" |
+| W84 | `seriesQuery`: connections left out of the key | KILLED: "reads the tape again after a new connection and after loading, keeping its rows meanwhile" |
+| W85 | `seriesQuery`: loading left out of the key | KILLED: "reads the tape again after a new connection and after loading, keeping its rows meanwhile" |
+| W86 | `seriesQuery`: rows of another tape shown while loading | KILLED: "reads the tape again after a new connection and after loading, keeping its rows meanwhile" |
+| W87 | `createQueryClient`: new data told in a later task (the default) | KILLED: "tells of changed data before the screen is drawn, not in a later task" |
+| W88 | `request`: the server waits 5 s | KILLED: "gives up on the server after 2 s without an answer, so that the page still opens" |
+| W89 | `seriesQuery`: series that arrive before the answer dropped | KILLED: "keeps the series that arrive while the stored rows are loading, then stops listening" |
+| W90 | `followTape`: minimum size ignored | KILLED: "keeps the series that arrive while the stored rows are loading, then stops listening" |
+| W91 | `followTape`: other markets let in | KILLED: "keeps the series that arrive while the stored rows are loading, then stops listening" |
+| W92 | `seriesQuery`: the listener left after the answer | KILLED: "keeps the series that arrive while the stored rows are loading, then stops listening" |
 | R1 | `Labeler`: no warm-up | KILLED: both label tests |
 | R2 | `Labeler`: reversal at 70 % lost | KILLED: "labels pushed, then reverted" |
 | R3 | `OutcomeTracker`: lag limit × 100 | KILLED: "skips a case with a hole in the data" |

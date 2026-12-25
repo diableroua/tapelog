@@ -59,7 +59,7 @@ Level history is descriptive: on two months of data it did not predict the next 
 One coin of one market type. A column per exchange that offers the type. The screen is made of windows (see Windows): the level table, a tape per column, filters, status, level detail and marks.
 
 - **Market:** type (spot, USD-M, COIN-M), then a coin listed or recorded on any exchange of that type. Each column shows the coin's ticker on its exchange; where an exchange records several (BTCUSDT and BTCUSDC), the user picks one. Columns can be hidden. Only tickers quoted in dollars or dollar stablecoins are offered. A coin is its priced unit, so `1000PEPE` and `PEPE` are different coins.
-- **Recording:** a column whose exchange does not record the coin offers its most traded ticker; choosing it starts its recording, which goes on in the background until the user stops it. Stored data stays, and a ticker added again loads only what was missed.
+- **Recording:** a column whose exchange does not record the coin offers its most traded ticker; choosing it starts its recording, which goes on in the background until the user stops it. Stored data stays, and a ticker added again loads only what was missed. When nothing is recorded yet, no coin is chosen and the levels window says how to start.
 - **Filters:** period (1h, 4h, 24h, 7d, custom), price step, range around the current price, minimum size, reaction size and horizon, labels. The steps offered are those all shown columns share (else those of the first); a column without the chosen step shows no levels. The step is remembered for the first ticker shown, the minimum size for each ticker. Reaction sizes are 10, 20, 40 and 80 bps; only those of at least one step at the current price of the first shown ticker that has one are offered, or "1 step" when the step is larger than all of them or no price has been known yet. While the remembered size is not offered, the closest larger one is used and shown; the remembered one returns with a finer step. A size that became too small as the price fell is offered again when it exceeds the step by 1%. The current price only limits the choice: at an earlier, lower price one step can still exceed the size shown, and then one step counts.
 - **Labels** are off by default. Until the user turns them on, the tape and level rows show none.
 - The tape stands still while the pointer is over it and shows how many new rows are waiting.
@@ -74,18 +74,20 @@ One coin of one market type. A column per exchange that offers the type. The scr
   - **Status:** price, connection, loading and gaps of every market shown. **Level detail** opens when a level is clicked, even if it was closed; closing it forgets the level. The U and D keys add marks while the marks window is open.
   - **Highlights:** each state looks different. In the levels the line under the pointer is grey, the chosen level is blue with a bar on the left, the cell focused with the keys has an outline, and the price of the level where the price is now is shown as a light tag. Focus left by a click is not shown, whatever keys are pressed later, until the arrow keys move it. The tapes mark with a bar the series at the level pointed at (with the pointer or the keys), grey, else at the chosen one, blue; the line above the tape names that level at the market's own prices and says which of the two it is. The largest 1% of series have their size in bold.
   - **Tooltips** stay open while the pointer or the keyboard focus is on their element, and follow its text when it changes. They close on a click or a key.
-- The layout (window tree, split ratios, closed windows) is configuration kept by the service beside the database, in a file named after it (`data/tapelog.layout.json`), saved half a second after a change. A missing, broken or unknown layout gives the default. Until the service has answered, the default is shown and cannot be changed, so a saved layout is never written over; a failed save is shown at the top. Filters stay in the browser.
+- The layout (window tree, split ratios, closed windows) is configuration kept by the service beside the database, in a file named after it (`data/tapelog.layout.json`), saved half a second after a change. A missing, broken or unknown layout gives the default. The page arrives with the saved layout, or with the default when the service did not answer; it cannot be changed until the browser has the latest one, so a saved layout is never written over; a failed save is shown at the top. Filters stay in the browser.
 
 ## Architecture
 
 ```
-exchanges → packages/exchanges → feed → SQLite → local API → web
+exchanges → packages/exchanges → feed → SQLite → local API → apps/web → browser
                                   └────── apps/service ─────┘
 feed uses packages/core for every calculation
 ```
 
-- TypeScript, pnpm workspaces, Vitest. SQLite through the built-in `node:sqlite`.
-- Only the service connects to exchanges. It listens only on `127.0.0.1` and checks `Origin`.
+- TypeScript, pnpm workspaces, Vitest. SQLite through the built-in `node:sqlite`. The interface is Next.js (App Router) with React Query.
+- Only the service connects to exchanges. It and the interface listen only on `127.0.0.1` and check `Host` and `Origin`.
+- **Running:** `pnpm start` starts the service, builds the interface and starts it as a second process; it refuses before it builds when the port or the database is in use, as a build replaces the files a running terminal serves. The browser sees one address, `http://127.0.0.1:8377` (`TAPELOG_PORT`), the interface, which passes `/api/` on to the service on a free port. The service is the parent: a stop saves its data and ends both, and when the interface ends by itself, for example as its port is taken, the service stops too.
+- **Server rendering:** the page arrives with the windows in their saved places, the tickers and the venues. Trades, levels and prices are asked for by the browser only. When the service does not answer, the page opens and says that it is connecting.
 - Storage sits behind an interface so that a server can be added later.
 - **Stored:** 1-second OHLC bars, a "minute × base step" summary, large series with labels, gap intervals. Raw trades are not stored in the database; daily archives can be downloaded again.
 - **Loading:** the live stream starts at once. Behind it, the last 8 days load from daily archives and REST, as far as each exchange allows (see Exchanges below). Until that ends, live series have no efficiency or label.

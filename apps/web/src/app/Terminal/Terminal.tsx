@@ -13,7 +13,7 @@ import {
   useReaction,
   type Filters,
 } from '../../features/filters';
-import { tapeWindow, useLayout } from '../../features/layout';
+import { tapeWindow, useLayout, windowName, windowsOf } from '../../features/layout';
 import {
   chosenAfter,
   LevelDetail,
@@ -33,14 +33,12 @@ import styles from './Terminal.module.css';
 interface Props {
   markets: Market[];
   venues: Venue[];
-  onAdd: (venue: Venue, symbol: string) => Promise<Market>;
-  onStop: (market: Market) => Promise<void>;
 }
 
 const note = (text: string) => <p className={`${styles.note} dim`}>{text}</p>;
 
 /** Puts independent features together in windows. Features do not know about each other. */
-export function Terminal({ markets, venues, onAdd, onStop }: Props) {
+export function Terminal({ markets, venues }: Props) {
   const { filters, update, updateView, updateMarket } = useFilters(markets);
   const [choice, setChoice] = useState<LevelChoice | null>(null);
   /**
@@ -83,14 +81,7 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
   if (selected !== choice) setChoice(null);
   useEscape(() => setChoice(null));
 
-  const present = [
-    'filters',
-    'levels',
-    ...columns.map(({ exchange }) => tapeWindow(exchange)),
-    'status',
-    'detail',
-    'marks',
-  ];
+  const present = windowsOf(columns.map(({ exchange }) => exchange));
   const layout = useLayout(present);
 
   const change = (patch: Partial<Filters>) => {
@@ -115,7 +106,7 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 
   const windows: Record<string, TileWindow> = {
     filters: {
-      name: 'Filters',
+      name: windowName('filters'),
       content: (
         <div className={styles.filters}>
           <FilterBar
@@ -137,7 +128,7 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
       ),
     },
     levels: {
-      name: 'Levels',
+      name: windowName('levels'),
       content: (
         <LevelsBoard
           columns={columns}
@@ -154,14 +145,15 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
           onFollowPrice={(followPrice) => update({ followPrice })}
           levels={levels}
           onChoose={choose}
-          onAdd={onAdd}
-          onStop={onStop}
         />
       ),
     },
-    status: { name: 'Status', content: <StatusPanel markets={shown} period={period} /> },
+    status: {
+      name: windowName('status'),
+      content: <StatusPanel markets={shown} period={period} hasCoin={view.base !== ''} />,
+    },
     detail: {
-      name: 'Level detail',
+      name: windowName('detail'),
       content:
         selected && opened && query ? (
           <LevelDetail
@@ -178,18 +170,23 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
         ),
     },
     marks: {
-      name: 'Marks',
+      name: windowName('marks'),
       content: primary ? (
         <MarksPanel market={primary} />
       ) : (
-        note('Record a ticker of this coin to add marks.')
+        note(
+          view.base
+            ? 'Record a ticker of this coin to add marks.'
+            : 'Choose a coin and record its ticker to add marks.',
+        )
       ),
     },
   };
   for (const { exchange, market } of columns) {
     const minUsd = market ? minUsdOf(filters.markets[market.id]) : 0;
-    windows[tapeWindow(exchange)] = {
-      name: `Tape: ${exchange}`,
+    const id = tapeWindow(exchange);
+    windows[id] = {
+      name: windowName(id),
       title: (
         <TapeHead
           exchange={exchange}
@@ -222,7 +219,7 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
         <WindowMenu
           windows={present.map((id) => ({
             id,
-            name: windows[id]!.name,
+            name: windowName(id),
             isOpen: layout.isOpen(id),
           }))}
           isDisabled={!layout.isReady}

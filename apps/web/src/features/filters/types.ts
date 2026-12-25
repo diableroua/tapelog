@@ -4,7 +4,7 @@ import type { Period } from '../../lib';
 /** What the screen shows: one coin of one market type, a column per exchange. */
 export interface View {
   type: MarketType;
-  /** Market.base of the coin. */
+  /** Market.base of the coin, empty until one is chosen or recorded. */
   base: string;
   /** Exchanges whose columns are hidden. */
   hidden: string[];

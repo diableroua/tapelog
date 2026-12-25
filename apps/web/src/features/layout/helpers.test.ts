@@ -1,8 +1,18 @@
+import { QueryObserver, dehydrate, environmentManager, hydrate } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LAYOUT_VERSION, createQueryClient, type Layout } from '../../api';
 import { leavesOf, removeWindow, type TileNode } from '../../components';
 import { moveWindow } from '../../components/Tiling/helpers';
-import { SAVE_MS } from './constants';
-import { arrange, createSaver, defaultLayout, repairLayout, tapeWindow } from './helpers';
+import { RETRY_MS, SAVE_MS } from './constants';
+import {
+  arrange,
+  createSaver,
+  defaultLayout,
+  layoutStateOf,
+  repairLayout,
+  tapeWindow,
+} from './helpers';
+import { layoutQuery } from './queries';
 
 const [binance, bybit, okx] = ['Binance', 'Bybit', 'OKX'].map(tapeWindow) as [
   string,
@@ -166,8 +176,41 @@ describe('arrange', () => {
   });
 });
 
-// docs/spec.md, Screen: the layout is "saved half a second after a change"; "until the service has answered, the
-// default is shown and cannot be changed, so a saved layout is never written over".
+// docs/spec.md, Screen: the page arrives with the saved layout; "it cannot be changed until the browser has the latest
+// one, so a saved layout is never written over".
+it('shows the layout that came with the page, but is not ready before the service has answered', async () => {
+  vi.useFakeTimers();
+  // Without a window React Query takes this for a server, where nothing is repeated.
+  environmentManager.setIsServer(() => false);
+  const [old, latest] = ['levels', 'marks'].map((root): Layout => ({
+    version: LAYOUT_VERSION,
+    root,
+    closed: [],
+  })) as [Layout, Layout];
+  const server = createQueryClient();
+  // The clock of the browser is behind: the layout seems to come from the future.
+  server.setQueryData(layoutQuery.queryKey, old, { updatedAt: Date.now() + 60_000 });
+  const client = createQueryClient();
+  hydrate(client, dehydrate(server));
+  const load = vi
+    .fn(async (): Promise<Layout | null> => latest)
+    .mockRejectedValueOnce(new Error('refused'));
+  const observer = new QueryObserver(client, { ...layoutQuery, queryFn: load });
+  const stop = observer.subscribe(() => {});
+  const state = () => layoutStateOf(observer.getCurrentResult());
+
+  expect(state()).toEqual({ layout: old, isReady: false, isFailed: false });
+  await vi.advanceTimersByTimeAsync(RETRY_MS - 1);
+  expect(state()).toEqual({ layout: old, isReady: false, isFailed: true });
+  await vi.advanceTimersByTimeAsync(1);
+  expect(state()).toEqual({ layout: latest, isReady: true, isFailed: false });
+  stop();
+  client.clear();
+  server.clear();
+  vi.useRealTimers();
+});
+
+// docs/spec.md, Screen: the layout is "saved half a second after a change".
 describe('createSaver', () => {
   beforeEach(() => {
     vi.useFakeTimers();

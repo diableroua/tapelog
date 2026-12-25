@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import type { Market, Venue } from '../../api';
+import type { Market } from '../../api';
 import { useStore, type Store } from '../../hooks';
 import { TYPE_NAMES } from '../../lib';
 import type { Filters } from '../../features/filters';
@@ -35,8 +35,6 @@ interface Props {
   onFollowPrice: (followPrice: boolean) => void;
   levels: Store<LevelsState>;
   onChoose: (market: Market) => void;
-  onAdd: (venue: Venue, symbol: string) => Promise<Market>;
-  onStop: (market: Market) => Promise<void>;
 }
 
 /** The levels window: the summary on the left, then a column per exchange, its header over its levels. */
@@ -54,13 +52,16 @@ export function LevelsBoard({
   onHover,
   onFollowPrice,
   levels,
-  ...handlers
+  onChoose,
 }: Props) {
   const { data: view, error } = useStore(levels, (value) => value);
   const primary = columns.find(({ market }) => market)?.market;
   const columnOf = (market: Market) => view?.columns.find((column) => column.market === market.id);
   let nothing = `No connected exchange offers ${TYPE_NAMES[coin.type]} markets. Choose another type.`;
-  if (columns.length) {
+  if (columns.length && !coin.base) {
+    nothing =
+      'Nothing is recorded yet. Choose a coin in the filters, then start recording it in a column above.';
+  } else if (columns.length) {
     nothing = `${coin.base} is not recorded on the exchanges shown. Start recording it in a column above.`;
   } else if (hasExchanges) nothing = 'Every exchange is hidden. Tick one in the filters.';
 
@@ -81,7 +82,7 @@ export function LevelsBoard({
           column={market && columnOf(market)}
           isReference={market !== undefined && market.id === reference}
           hasLevels={levelMarkets[i] !== null}
-          {...handlers}
+          onChoose={onChoose}
         />
       ))}
       {reference === undefined || !query ? (

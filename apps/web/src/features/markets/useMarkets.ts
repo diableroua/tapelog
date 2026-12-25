@@ -1,49 +1,35 @@
-import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { request, type Market, type Venue } from '../../api';
+import { marketsQuery, venuesQuery } from './queries';
 
-const RETRY_MS = 2000;
-
-interface Recorded {
-  markets: Market[];
-  venues: Venue[];
+/** Recorded tickers and the venues of connected exchanges. Undefined until the service answers. */
+export function useMarkets() {
+  const { data: markets } = useQuery(marketsQuery);
+  const { data: venues } = useQuery(venuesQuery);
+  return { markets, venues };
 }
 
-/** Recorded tickers and the venues of connected exchanges. Both undefined until the service answers. */
-export function useMarkets() {
-  const [state, setState] = useState<Recorded>();
-  useEffect(() => {
-    let isActive = true;
-    let timer: ReturnType<typeof setTimeout>;
-    const load = () =>
-      Promise.all([request<Market[]>('markets'), request<Venue[]>('venues')]).then(
-        ([markets, venues]) => {
-          if (isActive) setState({ markets, venues });
-        },
-        () => {
-          if (isActive) timer = setTimeout(load, RETRY_MS);
-        },
-      );
-    void load();
-    return () => {
-      isActive = false;
-      clearTimeout(timer);
-    };
-  }, []);
-  const setMarkets = (change: (markets: Market[]) => Market[]) =>
-    setState((old) => old && { ...old, markets: change(old.markets) });
+/** Starts recording a ticker if needed. `onAdded` is called even when the column that asked is gone by then. */
+export function useAddMarket(onAdded: (market: Market) => void) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ venue, symbol }: { venue: Venue; symbol: string }) =>
+      request<Market>('markets', { ...venue, symbol }, 'POST'),
+    onSuccess: (added) => {
+      client.setQueryData(marketsQuery.queryKey, (old = []) => [
+        ...old.filter(({ id }) => id !== added.id),
+        added,
+      ]);
+      onAdded(added);
+    },
+  });
+}
 
-  return {
-    markets: state?.markets,
-    venues: state?.venues,
-    /** Starts recording if needed. */
-    add: async (venue: Venue, symbol: string): Promise<Market> => {
-      const added = await request<Market>('markets', { ...venue, symbol }, 'POST');
-      setMarkets((old) => [...old.filter((market) => market.id !== added.id), added]);
-      return added;
-    },
-    stop: async ({ id }: Market): Promise<void> => {
-      const left = await request<Market[]>('markets', { market: id }, 'DELETE');
-      setMarkets(() => left);
-    },
-  };
+/** Stops recording a ticker. The answer is what is left. */
+export function useStopMarket() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id }: Market) => request<Market[]>('markets', { market: id }, 'DELETE'),
+    onSuccess: (left) => client.setQueryData(marketsQuery.queryKey, left),
+  });
 }

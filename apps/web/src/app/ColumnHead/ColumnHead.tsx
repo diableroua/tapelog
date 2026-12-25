@@ -1,4 +1,4 @@
-import type { LevelColumn, Market, Venue } from '../../api';
+import type { LevelColumn, Market } from '../../api';
 import { ColumnOffset } from '../../features/levels';
 import { ColumnPicker, type Coin } from '../../features/markets';
 import styles from './ColumnHead.module.css';
@@ -14,8 +14,6 @@ interface Props {
   /** False when the market does not offer the step of the screen. */
   hasLevels: boolean;
   onChoose: (market: Market) => void;
-  onAdd: (venue: Venue, symbol: string) => Promise<Market>;
-  onStop: (market: Market) => Promise<void>;
 }
 
 /** Ticker and alignment of one exchange's levels. */
