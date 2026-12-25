@@ -98,7 +98,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Failure counting: connected, nothing stored, storing not failed | `feed/Feed.failures.test.ts:515-718` | proven (S6) |
 | Retry slows 30 s doubling to 30 min and no further | `feed/Feed.failures.test.ts:463,620` | proven (S7) |
 | A limit of the exchange is logged as one line without a stack, once until its gap is filled, with what happens to the gap; failures keep their stack; the status shows both; lines name exchange and type | `feed/Feed.failures.test.ts` | proven (LL1–LL8) |
-| A hole on Bybit is said to be filled when the archive of its last day appears, not of an earlier one; its closed days still load before (real connector over a fake server) | `feed/Feed.limits.test.ts` | proven (BY6–BY8) |
+| A hole on Bybit is said to be filled when the archive of its last day appears, not of an earlier one; its closed days still load before (real connector over a fake server) | `feed/Feed.limits.test.ts` | proven (BY6–BY9) |
 | Cut late hole: waits 3 attempts, then new warm-up; filled late keeps ranks | `feed/Feed.textIds.test.ts:336-365` | proven |
 | A short hole filled late is ranked against its full 24 h (`RANK_KEEP_MS`) | `feed/Feed.failures.test.ts:791` | proven (S31, S31c); 1 h margin open (S31b) |
 | A run is cut once | `feed/Feed.textIds.test.ts:202`, `RecentIds.test.ts:205` | proven |
@@ -319,6 +319,7 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | BY6 | `ArchiveDays`: the limit of the missing day, not of the last day of the hole | KILLED: "promises nothing for 01:10 when a hole from before yesterday ends today…" and the one from yesterday |
 | BY7 | `ArchiveDays`: always the limit of today | KILLED: "promises 01:10 for a hole that ended yesterday, and fills it then" |
 | BY8 | `BybitExchange`: closed days not loaded while today's part is missing | KILLED: "promises nothing for 01:10 when a hole from before yesterday ends today…" |
+| BY9 | `BybitExchange`: a hole judged by the start of the cursor, past the days read before, not by its last stored trade | KILLED: "promises nothing for 01:10 when a hole from before yesterday ends today…" |
 | HL1 | `HyperliquidExchange`: a list without the trade after the hole is a limit too | KILLED: "gives a limit only for trades it no longer has…" |
 | HL2 | `HyperliquidExchange`: no history is a plain error | KILLED: same |
 | HL3 | `HyperliquidExchange`: a list that ends before the hole does is a limit | KILLED: "takes an empty list, or one that ends before the hole does, for a wrong answer" |
