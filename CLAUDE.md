@@ -40,6 +40,22 @@ Each module marked above has its own `CLAUDE.md`: where to look for a task, what
 - When a guide and the code disagree, the code is right: fix the guide.
 - Update a guide in the same commit when a boundary, a rule or a location changes, not after every edit. Do not retell the code: keep a guide under 40 lines. `guides.test.ts` checks that the paths in guides exist.
 
+## Choosing a model
+
+Score a task before handing it to an agent, 0 to 2 for each question:
+
+- **Clarity:** is the solution known (0) or to be found (2)?
+- **Checks:** will a test catch a mistake (0) or only a careful reader (2)?
+- **Damage:** is a mistake easy to undo (0), or does it harm data, security or calculations (2)?
+
+| Score | Agent |
+|---|---|
+| 0-1 | `small-task` (Sonnet, high effort) |
+| 2-3 | `developer` or `test-engineer` (Opus, medium effort) |
+| 4-6, or 2 for any question | the same agents at high effort |
+
+Planning, reviews and security always stay on Opus. When Sonnet fails once, Opus takes the task over. Do not split a chain of dependent steps to give parts to a cheaper model.
+
 ## Style
 
 - Airbnb style: 2 spaces, 100 columns, rules in `eslint.config.mjs`. A rule is an error or off with a reason there. Prettier decides the layout: run `pnpm format` after editing.
