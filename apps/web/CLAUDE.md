@@ -17,7 +17,7 @@ Shows service data and calculates nothing about the market itself. React, CSS mo
 ## Rules
 
 - `components/`: universal, know nothing about trading. `features/`: one folder per independent part. `hooks/`, `lib/`, `api/`: shared code. `app/` puts features together.
-- Dependencies go one way: `app` → `features` → `components`, `hooks` → `lib`, `api`. A feature never imports another feature.
+- Dependencies go one way: `app` → `features` → `components` → `hooks` → `lib`, `api`. A feature never imports another feature.
 - One component per `.tsx` file, in a folder of its own with `index.ts` and, when needed, a CSS module with the same name.
 - Types, constants, helpers and hooks sit next to the components that share them. Helpers have tests.
 - Do not present labels or levels as signals. Show unknown values as unknown, not as zero. Labels are off until the user turns them on.
@@ -27,13 +27,13 @@ Shows service data and calculates nothing about the market itself. React, CSS mo
 ## Not visible from the code
 
 - Live data arrives twice a second. Subscribe with `useLive` in the component that shows it, not in `app/`. The exception is `useReaction` (`features/filters/useReaction.ts`), read in `Terminal`: it selects only the smallest reaction size the step allows, which rarely changes.
-- Text fields use `DraftInput`: a plain controlled input loses unfinished text when something redraws it. Tooltips use `tip()` of `components/Tooltip/`, never `title`: the browser hides a native tooltip when its text or the node under the pointer changes, and after 10 s. Windows clip their content: what opens over them (`SearchSelect`, `WindowMenu`, tooltips) is a popover placed by CSS anchors.
+- What `useLive` and `useStore` select is a value or an object already held: a new object at every call never stops redrawing. `StrictMode` runs effects twice in development, so an effect drops answers that come after its cleanup. It returns only a cleanup: put a call that returns something in braces (`scrollIntoView` gives a promise in new browsers, and React then empties the page).
+- Text fields use `DraftInput`: it keeps unfinished text until Enter or leaving the field. Tooltips use `tip()` of `components/Tooltip/`, never `title`: the browser hides a native tooltip when its text or the node under the pointer changes, and after 10 s. Windows clip their content: what opens over them (`SearchSelect`, `WindowMenu`, tooltips) is a popover placed by CSS anchors.
 - Long tables redraw often: rows use `memo`, so pass them unchanged objects and stable callbacks. The levels grid keeps unchanged rows between polls (`reuseRows`) and reads the price only as level numbers, so a price tick does not redraw it.
 - `usePolling` aborts the old request on a new key and asks nothing while the tab is hidden. Levels of long periods are polled less often, and a period that has ended only once (`refreshMs`).
 - The levels grid is a CSS subgrid of the levels window, so its columns line up with the headers. Its scrollbar is not subtracted from the last track: those cells keep room for it.
-- The layout is a file of the service (`/api/layout`), filters stay in `localStorage`. It keeps windows not shown (hidden columns, other market types) in place. Windows are one flat list by id, placed from `boxesOf`, so layout changes never mount them again. The hovered level and the levels (polled by `app/LevelsSource/LevelsSource.tsx`, open window or not) reach the windows through stores (`hooks/createStore.ts`), not through `Terminal`.
-- Saved filters can come from an older version or name a ticker that is no longer recorded.
+- The layout is a file of the service (`/api/layout`), filters stay in `localStorage` and can come from an older version or name a ticker no longer recorded. The layout keeps windows not shown (hidden columns, other market types) in place. Windows are one flat list by id, placed from `boxesOf`, so layout changes never mount them again. The hovered level and the levels (polled by `app/LevelsSource/LevelsSource.tsx`, open window or not) reach the windows through stores (`hooks/createStore.ts`), not through `Terminal`.
 
 ## After a change
 
-`pnpm check` and `pnpm test`, then look at it in a browser. There are no component tests. Use the Vite server, not a build, while the user's terminal is running.
+`pnpm check` and `pnpm test`, then look at it in a browser: no errors or React warnings in its console. There are no component tests. Use the Vite server, not a build, while the user's terminal is running.

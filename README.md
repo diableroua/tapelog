@@ -31,7 +31,7 @@ A pnpm workspace in TypeScript:
 | `packages/contracts` | Types shared by the service and the interface |
 | `packages/exchanges` | One interface and a connector for each exchange |
 | `apps/service` | Node service: WebSocket feeds, SQLite, HTTP API, live updates over SSE |
-| `apps/web` | Interface |
+| `apps/web` | Interface in React |
 | `apps/research` | Tests of hypotheses on exchange archives |
 
 ## Checks
