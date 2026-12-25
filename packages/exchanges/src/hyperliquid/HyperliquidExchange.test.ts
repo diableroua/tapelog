@@ -489,6 +489,30 @@ describe('loadHole', () => {
 		expect(broken).toBeInstanceOf(TypeError);
 	});
 
+	it('takes an empty list, or one that ends before the hole does, for a wrong answer', async () => {
+		const before = { id: 2, ts: latest[0]!.time };
+		const wrong = /^Hyperliquid gave a list of the latest trades that ends before the end of the hole$/;
+		const old = { after: { id: 1, ts: 0 }, fromTs: 0, before };
+		vi.mocked(fetch).mockResolvedValueOnce(Response.json([]));
+		await expect(load(old)).rejects.toThrow(wrong);
+		const error = await load({ ...old, before: { ...before, ts: before.ts + 1 } }).catch(
+			(reason: unknown) => reason,
+		);
+		expect(error).toMatchObject({ message: expect.stringMatching(wrong) });
+		expect(error).not.toBeInstanceOf(HistoryLimit);
+	});
+
+	it('gives the limit for a quiet coin whose only trade is the one after the hole', async () => {
+		const only = latest[0]!;
+		const before = { id: only.tid, ts: only.time };
+		// Received hours ago, and nothing has traded since: the list is short and old, but right.
+		for (const after of [undefined, { id: 1, ts: only.time - DAY }]) {
+			vi.mocked(fetch).mockResolvedValueOnce(Response.json([only]));
+			const error = await load({ after, fromTs: only.time - 8 * DAY, before }).catch((reason: unknown) => reason);
+			expect(error).toBeInstanceOf(HistoryLimit);
+		}
+	});
+
 	it('tries a failed request again, and passes on the error of the last attempt', async () => {
 		vi.useFakeTimers();
 		vi.mocked(fetch).mockResolvedValueOnce(new Response('', { status: 503 }));

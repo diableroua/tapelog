@@ -58,7 +58,7 @@ export function LevelsGrid(props: Props) {
 
 	const grid = useRef<HTMLDivElement>(null);
 	const focus = useGridFocus(grid, rows, columns.length, current);
-	const { goToPrice, userActed, pointAt } = useScrollToPrice(grid, {
+	const { goToPrice, userActed, pointAt, touch } = useScrollToPrice(grid, {
 		rangePct,
 		isLoaded: view !== undefined,
 		rows,
@@ -105,6 +105,7 @@ export function LevelsGrid(props: Props) {
 				highlight.point(null);
 				pointAt(null);
 			}}
+			onTouchStart={touch}
 			onWheel={userActed}
 			onPointerDown={() => {
 				userActed();

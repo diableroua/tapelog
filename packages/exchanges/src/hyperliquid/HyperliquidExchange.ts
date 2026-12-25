@@ -31,11 +31,17 @@ export class HyperliquidExchange implements Exchange {
 		return this.#socket.add(symbol, handlers, after);
 	}
 
-	/** Throws one HistoryLimit for every hole the latest trades do not cover, the history of a new ticker too. */
+	/**
+	 * Throws one HistoryLimit for every hole the latest trades do not cover, the history of a new ticker too. The
+	 * trade after the hole was received already, so a list that ends before it is a wrong answer, however quiet the coin.
+	 */
 	async *loadHole({ symbol }: Instrument, hole: Hole) {
 		const answer = await this.#info.post<RawTrade[]>({ type: 'recentTrades', coin: symbol });
 		// Newest first in the answer. Reversed, trades of one millisecond are in the order of the stream.
 		const latest = answer.map(parseTrade).reverse();
+		if (!latest.length || latest.at(-1)!.ts < hole.before.ts) {
+			throw new Error('Hyperliquid gave a list of the latest trades that ends before the end of the hole');
+		}
 		const cursor = new HoleCursor(hole, this.name);
 		if (!reaches(latest, cursor.position)) {
 			throw new HistoryLimit(NO_HISTORY, { limit: 'no trade history beyond the last 10 trades' });

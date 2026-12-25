@@ -19,13 +19,15 @@ const HEAD = '[role="columnheader"]';
 
 /**
  * Scrolls the grid to the line of the price: by itself when `nextScroll` says so, and when asked. `userActed` tells
- * that the user started to use the grid, `pointAt` what the pointer is over, null outside the grid. The place of the
+ * that the user started to use the grid, `pointAt` what the pointer is over, null outside the grid, `touch` that a
+ * finger is on it. The place of the
  * line is read from the page, so that following needs no state and draws nothing.
  */
 export function useScrollToPrice(grid: RefObject<HTMLElement | null>, options: Options) {
 	const { rangePct, isLoaded, rows, current, isFollowing, isByKeys } = options;
 	const state = useRef<ScrollState>({ rangePct, isFollowing, phase: 'loading' });
 	const isPointed = useRef(false);
+	const isTouched = useRef(false);
 
 	const placeOf = () => {
 		const line = grid.current?.querySelector<HTMLElement>('[aria-current]');
@@ -47,7 +49,7 @@ export function useScrollToPrice(grid: RefObject<HTMLElement | null>, options: O
 			isLoaded,
 			hasPrice: rows.some((row) => row.level === current),
 			isFollowing,
-			isHeld: isPointed.current || isByKeys,
+			isHeld: isPointed.current || isTouched.current || isByKeys,
 			isOut: place !== null && isOutOfView(place),
 		});
 		if (state.current.phase === 'go') goToPrice();
@@ -74,5 +76,18 @@ export function useScrollToPrice(grid: RefObject<HTMLElement | null>, options: O
 		isPointed.current = target !== null && !(target as Element).closest(HEAD);
 		if (wasPointed && !isPointed.current) check();
 	};
-	return { goToPrice, userActed, pointAt };
+	const touchEnd = useRef((event: TouchEvent) => {
+		isTouched.current = event.touches.length > 0;
+		latest.current();
+	}).current;
+	/**
+	 * The pointer of a finger is reported as gone when it starts to scroll. The end is reported only to the element
+	 * touched, which may have left the grid by then.
+	 */
+	const touch = ({ target }: TouchEvent) => {
+		isTouched.current = true;
+		target?.addEventListener('touchend', touchEnd as EventListener);
+		target?.addEventListener('touchcancel', touchEnd as EventListener);
+	};
+	return { goToPrice, userActed, pointAt, touch };
 }

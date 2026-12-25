@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { Mark } from '../../api';
+import { isField } from '../../lib';
 
 const KEYS: Record<string, Mark['direction']> = { KeyU: 1, KeyD: -1 };
 
@@ -9,9 +10,8 @@ export function useMarkKeys(add: (direction: Mark['direction']) => void) {
 	latest.current = add;
 	useEffect(() => {
 		const onKeyDown = ({ target, repeat, ctrlKey, metaKey, altKey, code }: KeyboardEvent) => {
-			const isTyping = target instanceof HTMLInputElement || target instanceof HTMLSelectElement;
 			const direction = KEYS[code];
-			if (direction && !isTyping && !repeat && !ctrlKey && !metaKey && !altKey) latest.current(direction);
+			if (direction && !isField(target) && !repeat && !ctrlKey && !metaKey && !altKey) latest.current(direction);
 		};
 		addEventListener('keydown', onKeyDown);
 		return () => removeEventListener('keydown', onKeyDown);

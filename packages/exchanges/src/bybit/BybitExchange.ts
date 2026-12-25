@@ -134,7 +134,7 @@ export class BybitExchange implements Exchange {
 		if (isTodayMissing && cursor.position.ts >= todayTs - DAY) throw noToday(latest, todayTs);
 		while (!cursor.isDone && !reaches(latest, cursor.position)) {
 			if (cursor.position.ts >= todayTs) throw noToday(latest, todayTs);
-			yield* this.#archive.take(cursor, symbol);
+			yield* this.#archive.take(cursor, symbol, hole.before.ts);
 		}
 		if (!cursor.isDone) yield* cursor.take(recentTrades(latest));
 	}
