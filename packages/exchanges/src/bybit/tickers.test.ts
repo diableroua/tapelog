@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { settle } from '../fakeTime.ts';
+import { settle } from '../testing/fakeTime.ts';
 import { BybitExchange } from './BybitExchange.ts';
 import { readFixture } from './fixtures/readFixture.ts';
 import type { RawInstrument, RawTicker } from './tickers.ts';

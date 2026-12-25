@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { settle } from './fakeTime.ts';
+import { settle } from './testing/fakeTime.ts';
 import { fetchJson } from './fetchJson.ts';
 import { RateLimiter } from './RateLimiter.ts';
 

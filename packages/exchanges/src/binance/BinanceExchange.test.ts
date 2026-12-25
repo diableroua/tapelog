@@ -1,6 +1,6 @@
 import { DAY } from '@tapelog/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { settle } from '../fakeTime.ts';
+import { settle } from '../testing/fakeTime.ts';
 import { BinanceExchange } from './BinanceExchange.ts';
 
 const BTC = { symbol: 'BTCUSDT', contractSize: null };

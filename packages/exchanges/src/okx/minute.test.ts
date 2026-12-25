@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { settle } from '../fakeTime.ts';
-import { asPrinted, coinsOf, minuteOf, readMinute } from '../minuteOracle.ts';
+import { settle } from '../testing/fakeTime.ts';
+import { asPrinted, coinsOf, minuteOf, readMinute } from '../testing/minuteOracle.ts';
 import type { SequentialTrade } from '../sequential/loadHole.ts';
 import { OkxRest } from './rest.ts';
 import type { RawTrade } from './trades.ts';

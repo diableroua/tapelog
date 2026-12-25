@@ -3,13 +3,7 @@ import { configs, helpers, plugins, rules } from 'eslint-config-airbnb-extended'
 import prettier from 'eslint-config-prettier/flat';
 
 const WEB = 'apps/web/**';
-const TESTS = [
-  '**/*.test.ts',
-  '**/testing/*.ts',
-  '**/fakeTime.ts',
-  '**/fixtures/*.ts',
-  'browser-test/**/*.ts',
-];
+const TESTS = ['**/*.test.ts', '**/testing/*.ts', '**/fixtures/*.ts', 'browser-test/**/*.ts'];
 const PACKAGES = [
   'apps/research',
   'apps/service',

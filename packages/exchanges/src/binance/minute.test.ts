@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { asPrinted, coinsOf, minuteOf, readMinute } from '../minuteOracle.ts';
+import { asPrinted, coinsOf, minuteOf, readMinute } from '../testing/minuteOracle.ts';
 import { parseTrade, type RawTrade } from './rest.ts';
 
 /** aggTrades of a REST answer: f and l are the first and last trade merged into one. */

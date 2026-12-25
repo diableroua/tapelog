@@ -1,6 +1,6 @@
 import { DAY, type Trade } from '@tapelog/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { settle } from '../fakeTime.ts';
+import { settle } from '../testing/fakeTime.ts';
 import { openSocket } from '../openSocket.ts';
 import { HistoryLimit } from '../HistoryLimit.ts';
 import type { Hole, TradePoint } from '../types.ts';
