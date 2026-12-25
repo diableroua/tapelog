@@ -14,8 +14,8 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 |---|---|---|---|---|
 | packages/core | 26 | 0 | 0 | 0 |
 | packages/exchanges | 25 | 0 | 0 | 0 |
-| apps/service | 42 | 0 | 0 | 1 |
-| apps/web | 34 | 0 | 0 | 1 |
+| apps/service | 44 | 0 | 0 | 1 |
+| apps/web | 38 | 0 | 0 | 1 |
 | apps/research | 7 | 0 | 0 | 0 |
 | Root rules | 3 | 0 | 0 | 0 |
 
@@ -114,10 +114,12 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Batch saved whole or not at all; save extends the given segment | `storage/Storage.test.ts:173,192` | proven |
 | `close()` saves the rest, nothing after | `feed/Feed.test.ts:171,248` | proven (S9, FD1) |
 | Stop on a signal: final save, database closed, then unlock; once, on every signal, whatever step fails, workers not awaited; the exit code is 0 for a signal, else the one given | `handleStop.test.ts:38-86` | proven (S29, S30, ST1–ST7) |
-| The interface listens only on 127.0.0.1 and is told the address of the service; no telemetry | `startInterface.test.ts:60` (a small script in place of Next, free port, waits on events) | proven (IF1, IF6, IF7) |
-| The interface ends with the service, and the service with code 1 when the interface ends | `startInterface.test.ts:76,90,96`, `start.test.ts:12` | proven (IF2, IF3, IF8, IF9) |
-| The address is printed once the interface listens, never when its port is taken | `startInterface.test.ts:76,84`, `start.test.ts:12` | proven (IF4, IF5, IF10); that Next runs the hook only after it listens checked by hand |
-| The service of the whole terminal takes a free port and changes only from the pages of the interface | `start.test.ts:12` | proven (IF11) |
+| The interface listens only on 127.0.0.1 and is told the address of the service; no telemetry | `startInterface.test.ts:72` (a small script in place of Next, free port, waits on events) | proven (IF1, IF6, IF7) |
+| The interface ends with the service, and the service with code 1 when the interface ends | `startInterface.test.ts:88,102,108`, `start.test.ts:32` | proven (IF2, IF3, IF8, IF9) |
+| The address is printed once the interface listens, never when its port is taken | `startInterface.test.ts:88,96`, `start.test.ts:32` | proven (IF4, IF5, IF10); that Next runs the hook only after it listens checked by hand |
+| The service of the whole terminal takes a free port and changes only from the pages of the interface | `start.test.ts:32` | proven (IF11) |
+| A start is refused before it builds when the port or the database is in use, or the port is not one | `start.test.ts:53`, `freePort.test.ts:6,17` | proven (IF14–IF16) |
+| The interface starts only when it is built; a failed build stops the service, which saves its data | `start.test.ts:67`, `startInterface.test.ts:65` | proven (IF17, IF18) |
 | Closing the writer empties the WAL file while readers are open, waiting at most 1 s for them | `storage/Storage.test.ts:375,388` | proven (DB1–DB4; the limit as set on the connection, the wait itself is SQLite's) |
 | Every printed line starts with the UTC time | `stampLines.test.ts:16,32` | proven (LT1–LT3); its use in `startService.ts` checked by hand |
 | A restarted stream starts after the last stored trade | `feed/Recorder.test.ts:164` | proven (S26) |
@@ -154,7 +156,11 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | The interface tells the service that it listens, and ends when the service is gone, also a killed one | `instrumentation.test.ts:15` | proven (IF12, IF13) |
 | The live stream opens again 3 s after an error answer, not when nothing shows it | `api/liveStream.test.ts:39,58` | proven (W60–W62) |
 | Polling: a while after each answer, once for a period that ended, nothing while hidden and then what is due, old key aborted and forgotten, a retry after 5 s | `hooks/polling.test.ts:38,49,65,78,100,113` | proven (W63–W69) |
-| Requests repeated in the browser until the service answers, made once on the server | `api/createQueryClient.test.ts:14,37` | proven (W70, W71) |
+| Requests repeated in the browser until the service answers, made once on the server | `api/createQueryClient.test.ts:14,49` | proven (W70, W71) |
+| New data is drawn together with the change that made it, not a frame later | `api/createQueryClient.test.ts:37` | proven (W87); the frame itself measured in Chrome |
+| The page waits at most 2 s for the service | `api/client.test.ts:14` | proven (W88) |
+| Levels of a period that ended while they were asked for are asked for once more; a failed first load of an ended period is tried again after 5 s (`levelsQuery`) | `features/levels/queries.test.ts:36,51` | proven (W82, W83) |
+| The tape is read again after a new connection and after loading; its rows stay meanwhile, those of another tape do not (`seriesQuery`) | `features/tape/queries.test.ts:30` | proven (W84–W86) |
 | "Try again" does not act by itself while its button has the focus (`repeatUnless`) | `components/Failure/repeatUnless.test.ts:11` | proven (W75) |
 | Windows drawn by the server stand where the browser puts them (`fluidBoxesOf`) | `components/Tiling/helpers.test.ts:232` | proven (W76) |
 | The page opens with nothing recorded, without a coin | `features/filters/helpers.test.ts:63` | proven (W77) |
@@ -241,7 +247,7 @@ Integrated suite, 78 files, 569 tests, one run at a time: `--sequence.shuffle` w
 
 ## Mutation log
 
-Each mutation was applied alone, the named tests run, and the file restored. Phase 1 ids ran on `stage-4`; the ones that survived there and all new ids ran again on `test-audit`. IF1–IF13, ST6, ST7, S33, S34 and W57–W81 ran on `next`, on Windows. Result: the first killing test, or SURVIVED.
+Each mutation was applied alone, the named tests run, and the file restored. Phase 1 ids ran on `stage-4`; the ones that survived there and all new ids ran again on `test-audit`. IF1–IF18, ST6, ST7, S33, S34 and W57–W88 ran on `next`, on Windows. Result: the first killing test, or SURVIVED.
 
 | Id | Mutation | Result |
 |---|---|---|
@@ -399,6 +405,11 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | IF11 | `start`: the service on a fixed port | KILLED: "gives the address once the interface listens, and stops the service…" |
 | IF12 | `instrumentation`: no exit on `disconnect` | KILLED: "tells the service that it runs, and ends when the service is gone" |
 | IF13 | `instrumentation`: `ready` not sent | KILLED: "tells the service that it runs, and ends when the service is gone" |
+| IF14 | `start`: builds before the service has the database | KILLED: "does not build over the files of a terminal that has the port or the database" |
+| IF15 | `freePort`: the port not tried | KILLED: "refuses a port that is in use, and leaves a free one free" |
+| IF16 | `freePort`: 0 accepted | KILLED: "refuses '0' as a port" |
+| IF17 | `buildInterface`: the exit code ignored | KILLED: "waits for the build of the interface, and fails when it does" |
+| IF18 | `start`: the service goes on without a built interface | KILLED: "starts the interface only when it is built, and saves the data when it cannot be" |
 | DB1 | `Database.close`: no checkpoint | KILLED: "empties the WAL file when the writer closes…" |
 | DB2 | `Database.close`: checkpoint without truncating | KILLED: same |
 | DB3 | `Database.close`: `busy_timeout` left at 5 s | KILLED: "waits at most 1 s for readers when it empties the WAL file…" |
@@ -505,6 +516,13 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | W79 | `visitKeys`: counted from the newest | KILLED: "gives visits of the same second keys of their own, which newer visits do not change" |
 | W80 | `saveFilters`: a refused write throws (the old defect) | KILLED: "goes on when the storage is full" |
 | W81 | `readFilters`: a refused read throws (the old defect) | KILLED: "goes on when the browser blocks the storage, which throws at its name already" |
+| W82 | `levelsQuery`: `askedAt` taken when the answer arrives | KILLED: "asks again when the period ended between a request and its answer, and then no more" |
+| W83 | `levelsQuery`: an ended period taken for a running one before its first answer (the old defect) | KILLED: "tries again after 5 s when the levels of a period that has ended do not load" |
+| W84 | `seriesQuery`: connections left out of the key | KILLED: "reads the tape again after a new connection and after loading, keeping its rows meanwhile" |
+| W85 | `seriesQuery`: loading left out of the key | KILLED: "reads the tape again after a new connection and after loading, keeping its rows meanwhile" |
+| W86 | `seriesQuery`: rows of another tape shown while loading | KILLED: "reads the tape again after a new connection and after loading, keeping its rows meanwhile" |
+| W87 | `createQueryClient`: new data told in a later task (the default) | KILLED: "tells of changed data before the screen is drawn, not in a later task" |
+| W88 | `request`: the server waits 5 s | KILLED: "gives up on the server after 2 s without an answer, so that the page still opens" |
 | R1 | `Labeler`: no warm-up | KILLED: both label tests |
 | R2 | `Labeler`: reversal at 70 % lost | KILLED: "labels pushed, then reverted" |
 | R3 | `OutcomeTracker`: lag limit × 100 | KILLED: "skips a case with a hole in the data" |
