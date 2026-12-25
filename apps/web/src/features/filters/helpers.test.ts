@@ -3,6 +3,7 @@ import type { Market } from '../../api';
 import { DEFAULT_FILTERS } from './constants';
 import {
   chosenKey,
+  firstView,
   minUsdOf,
   parseFilters,
   parseMinSize,
@@ -57,6 +58,16 @@ it('remembers that the levels follow the price, off for filters saved without it
   expect(follows({ view: ethView, followPrice: true })).toBe(true);
   expect(follows({ view: ethView, followPrice: false })).toBe(false);
   expect(follows({ view: ethView, followPrice: 'yes' })).toBe(false);
+});
+
+it('has no coin while nothing is recorded, and then takes the first one recorded', () => {
+  const view = { type: 'usdm', base: '', hidden: [], chosen: {} };
+  const filters = parseFilters(null, []);
+  expect(filters).toEqual({ ...DEFAULT_FILTERS, view });
+  expect(firstView([])).toEqual(view);
+  expect(parseFilters(JSON.stringify(filters), markets).view).toEqual({ ...view, base: 'BTC' });
+  // A coin the user chose stays, recorded or not.
+  expect(parseFilters(JSON.stringify({ view: ethView }), []).view).toEqual(ethView);
 });
 
 it('converts filters saved for one market into the view of its coin', () => {
