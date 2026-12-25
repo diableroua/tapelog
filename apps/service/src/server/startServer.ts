@@ -1,8 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { LiveUpdate } from '@tapelog/contracts';
+import { createGuard, type LiveUpdate } from '@tapelog/contracts';
 import { BadRequest } from './BadRequest.ts';
-import { createGuard } from './createGuard.ts';
 import { EventStream } from './EventStream.ts';
 import { createRoutes, type Services } from './routes.ts';
 import { sendFile } from './sendFile.ts';

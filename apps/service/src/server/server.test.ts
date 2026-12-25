@@ -1,11 +1,18 @@
 import { once } from 'node:events';
 import { request, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { Layout, LevelRow, LevelsView, Status, Ticker, Venue } from '@tapelog/contracts';
+import {
+  createGuard,
+  type Layout,
+  type LevelRow,
+  type LevelsView,
+  type Status,
+  type Ticker,
+  type Venue,
+} from '@tapelog/contracts';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { openStorage } from '../storage/index.ts';
 import { market } from '../testing/market.ts';
-import { createGuard } from './createGuard.ts';
 import { startServer } from './startServer.ts';
 
 const live: Status = {
