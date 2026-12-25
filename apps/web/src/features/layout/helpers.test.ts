@@ -12,7 +12,7 @@ import {
   repairLayout,
   tapeWindow,
 } from './helpers';
-import { layoutQuery, openLayoutQuery } from './queries';
+import { layoutQuery } from './queries';
 
 const [binance, bybit, okx] = ['Binance', 'Bybit', 'OKX'].map(tapeWindow) as [
   string,
@@ -194,7 +194,7 @@ it('shows the layout that came with the page, but is not ready before the servic
   const load = vi
     .fn(async (): Promise<Layout | null> => latest)
     .mockRejectedValueOnce(new Error('refused'));
-  const observer = new QueryObserver(client, { ...openLayoutQuery, queryFn: load });
+  const observer = new QueryObserver(client, { ...layoutQuery, queryFn: load });
   const stop = observer.subscribe(() => {});
   const state = () => layoutStateOf(observer.getCurrentResult());
 

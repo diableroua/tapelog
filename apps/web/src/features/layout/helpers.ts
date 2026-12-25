@@ -113,7 +113,7 @@ export const placeWindows = (saved: Pick<Layout, 'root' | 'closed'> | null, pres
   arrange(saved ? saved.root : defaultLayout(present.filter(isTape)), saved?.closed ?? [], present);
 
 /**
- * What the answer to `openLayoutQuery` means. The page may arrive with the layout already in it. It is shown at once,
+ * What the answer to `layoutQuery` means. The page may arrive with the layout already in it. It is shown at once,
  * but nothing can change it until the service has answered this page: on a reload the server draws the new page before
  * the old one has sent its last change, so the layout in the page can be the one before it, and a change would write
  * that over the saved one.

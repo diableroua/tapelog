@@ -12,7 +12,7 @@ import {
   placeWindows,
   repairLayout,
 } from './helpers';
-import { layoutQuery, openLayoutQuery } from './queries';
+import { layoutQuery } from './queries';
 
 /**
  * The window layout kept by the service, saved a moment after each change. `present` lists the windows the screen has
@@ -20,7 +20,7 @@ import { layoutQuery, openLayoutQuery } from './queries';
  */
 export function useLayout(present: string[]) {
   const client = useQueryClient();
-  const { layout, isReady, isFailed } = layoutStateOf(useQuery(openLayoutQuery));
+  const { layout, isReady, isFailed } = layoutStateOf(useQuery(layoutQuery));
   const [saveError, setSaveError] = useState<string | null>(null);
   const { mutate } = useMutation({
     mutationFn: ({ next, keepalive }: { next: Layout; keepalive: boolean }) =>
