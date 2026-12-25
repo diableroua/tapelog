@@ -37,7 +37,7 @@ A pnpm workspace in TypeScript:
 ## Checks
 
 ```sh
-pnpm check   # formatting and types
+pnpm check   # formatting, types and ESLint with the Airbnb rules
 pnpm test    # tests
 ```
 
@@ -48,3 +48,7 @@ Important rules are covered by tests that were shown to fail when the code is br
 - `docs/spec.md`: what the terminal does and how each metric is defined
 - `docs/exchanges.md`: how the exchange APIs behave
 - `docs/hypotheses.md`: ideas tested on history, including those that failed
+
+## Rights
+
+Copyright (c) 2026 diableroua. All rights reserved. The code is public to read; there is no licence to use, copy or change it in other projects.

@@ -1,37 +1,37 @@
 /* Shares the columns of the screen, so that levels line up with the column headers and tapes. */
 .grid {
-	grid-column: 1 / -1;
-	display: grid;
-	grid-template-columns: subgrid;
-	align-content: start;
-	/* The vertical scrollbar is not subtracted from the subgrid's last track: its cells make room for it. */
-	overflow: hidden auto;
-	position: relative;
-	min-height: 0;
-	background: var(--panel);
-	border: 1px solid var(--line);
-	--summary-fields: 62px minmax(0, 1fr) 30px;
-	--scrollbar: 18px;
-	--fields: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 0.6fr) minmax(0, 1.3fr);
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-content: start;
+  /* The vertical scrollbar is not subtracted from the subgrid's last track: its cells make room for it. */
+  overflow: hidden auto;
+  position: relative;
+  min-height: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  --summary-fields: 62px minmax(0, 1fr) 30px;
+  --scrollbar: 18px;
+  --fields: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 0.6fr) minmax(0, 1.3fr);
 }
 .grid.full {
-	--fields: minmax(0, 2.4fr) repeat(7, minmax(0, 1fr));
+  --fields: minmax(0, 2.4fr) repeat(7, minmax(0, 1fr));
 }
 /* Lines and the row of heads draw nothing: their cells are items of the grid. */
 .headRow {
-	display: contents;
+  display: contents;
 }
 /* The last request failed: the rows are from an earlier one. */
 .stale [role='gridcell'] {
-	opacity: 0.45;
+  opacity: 0.45;
 }
 /* The focus is shown only where the keys brought it, see useGridFocus. */
 .byKeys [role='gridcell']:focus {
-	outline: 2px solid var(--accent);
-	outline-offset: -2px;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .note {
-	grid-column: 1 / -1;
-	margin: 0;
-	padding: 6px 10px;
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 6px 10px;
 }

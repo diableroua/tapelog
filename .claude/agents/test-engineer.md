@@ -57,7 +57,7 @@ Forbidden:
 - Never open or write `data/tapelog.db`, never use port 8377 or ports the lead names as busy, and never read `.env` files.
 - Tests use temp databases and folders.
 - `core` tests follow the core rules: no Node API, timers or clock in the code under test.
-- Everything committed is in English. Indent with tabs of width 4. Run `pnpm format`, `pnpm check` and `pnpm test` before each commit.
+- Everything committed is in English. Airbnb style: 2 spaces, 100 columns, rules in `eslint.config.mjs`. Run `pnpm format`, `pnpm check` and `pnpm test` before each commit.
 - Commit messages end with the attribution line the lead gives you.
 - Never merge or push.
 - Measuring coverage is allowed, as a gap finder only, never as a goal. If `@vitest/coverage-v8` is missing, ask the lead before adding it.

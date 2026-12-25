@@ -4,61 +4,72 @@ import type { Database } from './Database.ts';
 type TradePoint = Pick<Trade, 'id' | 'ts'>;
 
 /** A stretch of time with every trade processed. */
-export type Segment = { id: number; firstId: Trade['id']; lastId: Trade['id']; fromTs: number; toTs: number };
+export interface Segment {
+  id: number;
+  firstId: Trade['id'];
+  lastId: Trade['id'];
+  fromTs: number;
+  toTs: number;
+}
 
 export class SegmentStore {
-	#db: Database;
+  #db: Database;
 
-	constructor(db: Database) {
-		this.#db = db;
-	}
+  constructor(db: Database) {
+    this.#db = db;
+  }
 
-	/** In time order. */
-	list(market: number): Segment[] {
-		return this.#db.all(
-			'SELECT id, firstId, lastId, fromTs, toTs FROM segments WHERE market = ? ORDER BY fromTs, id',
-			market,
-		);
-	}
+  /** In time order. */
+  list(market: number): Segment[] {
+    return this.#db.all(
+      'SELECT id, firstId, lastId, fromTs, toTs FROM segments WHERE market = ? ORDER BY fromTs, id',
+      market,
+    );
+  }
 
-	add(market: number, { firstId, lastId, fromTs, toTs }: Omit<Segment, 'id'>): number {
-		const { lastInsertRowid } = this.#db.run(
-			'INSERT INTO segments (market, firstId, lastId, fromTs, toTs) VALUES (?, ?, ?, ?, ?)',
-			...[market, firstId, lastId, fromTs, toTs],
-		);
-		return Number(lastInsertRowid);
-	}
+  add(market: number, { firstId, lastId, fromTs, toTs }: Omit<Segment, 'id'>): number {
+    const { lastInsertRowid } = this.#db.run(
+      'INSERT INTO segments (market, firstId, lastId, fromTs, toTs) VALUES (?, ?, ?, ?, ?)',
+      ...[market, firstId, lastId, fromTs, toTs],
+    );
+    return Number(lastInsertRowid);
+  }
 
-	extend(id: number, lastId: Trade['id'], toTs: number) {
-		this.#db.run('UPDATE segments SET lastId = ?, toTs = ? WHERE id = ?', lastId, toTs, id);
-	}
+  extend(id: number, lastId: Trade['id'], toTs: number) {
+    this.#db.run('UPDATE segments SET lastId = ?, toTs = ? WHERE id = ?', lastId, toTs, id);
+  }
 
-	/**
-	 * Cuts a segment between two of its trades, when trades between them turn out to be missing. The earlier part
-	 * keeps the id, so that a hole before it that is being filled joins it. Returns the id of the later part.
-	 */
-	split(market: number, { id, lastId, toTs }: Segment, after: TradePoint, before: TradePoint): number {
-		let laterId = id;
-		this.#db.transaction(() => {
-			laterId = this.add(market, { firstId: before.id, lastId, fromTs: before.ts, toTs });
-			this.extend(id, after.id, after.ts);
-		});
-		return laterId;
-	}
+  /**
+   * Cuts a segment between two of its trades, when trades between them turn out to be missing. The earlier part
+   * keeps the id, so that a hole before it that is being filled joins it. Returns the id of the later part.
+   */
+  split(
+    market: number,
+    { id, lastId, toTs }: Segment,
+    after: TradePoint,
+    before: TradePoint,
+  ): number {
+    let laterId = id;
+    this.#db.transaction(() => {
+      laterId = this.add(market, { firstId: before.id, lastId, fromTs: before.ts, toTs });
+      this.extend(id, after.id, after.ts);
+    });
+    return laterId;
+  }
 
-	/** Records that nothing is missing since fromTs, which may be earlier than the first trade. */
-	startFrom(id: number, fromTs: number) {
-		this.#db.run('UPDATE segments SET fromTs = ? WHERE id = ?', fromTs, id);
-	}
+  /** Records that nothing is missing since fromTs, which may be earlier than the first trade. */
+  startFrom(id: number, fromTs: number) {
+    this.#db.run('UPDATE segments SET fromTs = ? WHERE id = ?', fromTs, id);
+  }
 
-	/** Joins two segments with nothing missing between them. The right one stays: live trades may be extending it. */
-	join(leftId: number, rightId: number) {
-		this.#db.transaction(() => {
-			this.#db.run(
-				'UPDATE segments SET (firstId, fromTs) = (SELECT firstId, fromTs FROM segments WHERE id = ?) WHERE id = ?',
-				...[leftId, rightId],
-			);
-			this.#db.run('DELETE FROM segments WHERE id = ?', leftId);
-		});
-	}
+  /** Joins two segments with nothing missing between them. The right one stays: live trades may be extending it. */
+  join(leftId: number, rightId: number) {
+    this.#db.transaction(() => {
+      this.#db.run(
+        'UPDATE segments SET (firstId, fromTs) = (SELECT firstId, fromTs FROM segments WHERE id = ?) WHERE id = ?',
+        ...[leftId, rightId],
+      );
+      this.#db.run('DELETE FROM segments WHERE id = ?', leftId);
+    });
+  }
 }

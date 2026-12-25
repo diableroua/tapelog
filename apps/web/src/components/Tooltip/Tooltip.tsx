@@ -7,9 +7,9 @@ const TIPPED = '[data-tip]';
 
 /** The tooltip of an element; a grid cell reached with the keys shows those of its content. */
 function textOf(element: HTMLElement): string {
-	if (element.dataset.tip) return element.dataset.tip;
-	const inner = [...element.querySelectorAll<HTMLElement>(TIPPED)].map((item) => item.dataset.tip);
-	return [...new Set(inner)].filter(Boolean).join('\n');
+  if (element.dataset.tip) return element.dataset.tip;
+  const inner = [...element.querySelectorAll<HTMLElement>(TIPPED)].map((item) => item.dataset.tip);
+  return [...new Set(inner)].filter(Boolean).join('\n');
 }
 
 /**
@@ -17,68 +17,80 @@ function textOf(element: HTMLElement): string {
  * the pointer. Closes when the pointer or the focus leaves, on a click and on a key.
  */
 export function Tooltip() {
-	const box = useRef<HTMLDivElement>(null);
-	const [{ anchor, text, phase }, send] = useReducer<TipState<HTMLElement>, TipEvent<HTMLElement>>(nextTip, NO_TIP);
+  const box = useRef<HTMLDivElement>(null);
+  const [{ anchor, text, phase }, send] = useReducer<TipState<HTMLElement>, TipEvent<HTMLElement>>(
+    nextTip,
+    NO_TIP,
+  );
 
-	useEffect(() => {
-		const controller = new AbortController();
-		const on = <K extends keyof DocumentEventMap>(type: K, listener: (event: DocumentEventMap[K]) => void) =>
-			document.addEventListener(type, listener, { signal: controller.signal, capture: true });
-		/** A click also focuses, but the pointer is there already. */
-		let isByKey = false;
-		const enter = (by: 'pointer' | 'focus', target: HTMLElement | null) => {
-			const found = target && textOf(target);
-			send(found ? { type: 'enter', by, anchor: target, text: found } : { type: 'leave', by });
-		};
-		const tipped = (event: Event, selector: string) => (event.target as Element).closest<HTMLElement>(selector);
+  useEffect(() => {
+    const controller = new AbortController();
+    const on = <K extends keyof DocumentEventMap>(
+      type: K,
+      listener: (event: DocumentEventMap[K]) => void,
+    ) => document.addEventListener(type, listener, { signal: controller.signal, capture: true });
+    /** A click also focuses, but the pointer is there already. */
+    let isByKey = false;
+    const enter = (by: 'pointer' | 'focus', target: HTMLElement | null) => {
+      const found = target && textOf(target);
+      send(found ? { type: 'enter', by, anchor: target, text: found } : { type: 'leave', by });
+    };
+    const tipped = (event: Event, selector: string) =>
+      (event.target as Element).closest<HTMLElement>(selector);
 
-		on('pointerover', (event) => event.buttons === 0 && enter('pointer', tipped(event, TIPPED)));
-		on('pointerout', (event) => event.relatedTarget === null && send({ type: 'leave', by: 'pointer' }));
-		on('focusin', (event) => isByKey && enter('focus', tipped(event, `${TIPPED}, [role='gridcell']`)));
-		on('focusout', () => send({ type: 'leave', by: 'focus' }));
-		on('pointerdown', () => {
-			isByKey = false;
-			send({ type: 'dismiss' });
-		});
-		on('keydown', () => {
-			isByKey = true;
-			send({ type: 'dismiss' });
-		});
-		return () => controller.abort();
-	}, []);
+    on('pointerover', (event) => event.buttons === 0 && enter('pointer', tipped(event, TIPPED)));
+    on(
+      'pointerout',
+      (event) => event.relatedTarget === null && send({ type: 'leave', by: 'pointer' }),
+    );
+    on(
+      'focusin',
+      (event) => isByKey && enter('focus', tipped(event, `${TIPPED}, [role='gridcell']`)),
+    );
+    on('focusout', () => send({ type: 'leave', by: 'focus' }));
+    on('pointerdown', () => {
+      isByKey = false;
+      send({ type: 'dismiss' });
+    });
+    on('keydown', () => {
+      isByKey = true;
+      send({ type: 'dismiss' });
+    });
+    return () => controller.abort();
+  }, []);
 
-	useLayoutEffect(() => {
-		if (!anchor) return;
-		anchor.style.setProperty('anchor-name', '--tooltip');
-		// An element that went away has no text left to show.
-		const check = () => send({ type: 'text', text: anchor.isConnected ? textOf(anchor) : '' });
-		const observer = new MutationObserver(check);
-		observer.observe(document.body, {
-			subtree: true,
-			childList: true,
-			attributes: true,
-			attributeFilter: ['data-tip'],
-		});
-		return () => {
-			observer.disconnect();
-			anchor.style.removeProperty('anchor-name');
-		};
-	}, [anchor]);
+  useLayoutEffect(() => {
+    if (!anchor) return undefined;
+    anchor.style.setProperty('anchor-name', '--tooltip');
+    // An element that went away has no text left to show.
+    const check = () => send({ type: 'text', text: anchor.isConnected ? textOf(anchor) : '' });
+    const observer = new MutationObserver(check);
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['data-tip'],
+    });
+    return () => {
+      observer.disconnect();
+      anchor.style.removeProperty('anchor-name');
+    };
+  }, [anchor]);
 
-	useEffect(() => {
-		if (!anchor || phase !== 'waiting') return;
-		const timer = setTimeout(() => send({ type: 'delayed' }), DELAY_MS);
-		return () => clearTimeout(timer);
-	}, [anchor, phase]);
+  useEffect(() => {
+    if (!anchor || phase !== 'waiting') return undefined;
+    const timer = setTimeout(() => send({ type: 'delayed' }), DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [anchor, phase]);
 
-	useLayoutEffect(() => {
-		if (phase === 'open') box.current!.showPopover();
-		else box.current!.hidePopover();
-	}, [phase]);
+  useLayoutEffect(() => {
+    if (phase === 'open') box.current!.showPopover();
+    else box.current!.hidePopover();
+  }, [phase]);
 
-	return (
-		<div ref={box} popover="manual" role="tooltip" class={styles.tooltip}>
-			{text}
-		</div>
-	);
+  return (
+    <div ref={box} popover="manual" role="tooltip" class={styles.tooltip}>
+      {text}
+    </div>
+  );
 }

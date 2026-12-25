@@ -1,28 +1,28 @@
 /* Header and levels of a column share its track. Levels are a subgrid of all tracks. */
 .board {
-	flex: 1;
-	display: grid;
-	grid-template-columns: 220px repeat(var(--columns), minmax(110px, 1fr));
-	grid-template-rows: auto minmax(0, 1fr);
-	gap: 4px;
-	min-width: 0;
-	min-height: 0;
-	padding: 4px;
-	overflow-x: auto;
+  flex: 1;
+  display: grid;
+  grid-template-columns: 220px repeat(var(--columns), minmax(110px, 1fr));
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 4px;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px;
+  overflow-x: auto;
 }
 .head {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	padding: 5px 8px;
-	background: var(--panel);
-	border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
 }
 .nothing {
-	grid-column: 1 / -1;
-	margin: 0;
-	padding: 10px;
-	color: var(--dim);
-	background: var(--panel);
-	border: 1px solid var(--line);
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 10px;
+  color: var(--dim);
+  background: var(--panel);
+  border: 1px solid var(--line);
 }

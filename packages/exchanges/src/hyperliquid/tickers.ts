@@ -1,7 +1,14 @@
 import type { Ticker } from '@tapelog/contracts';
 
-export type RawAsset = { name: string; szDecimals: number; isDelisted?: boolean };
-export type RawAssetContext = { markPx: string; dayNtlVlm: string };
+export interface RawAsset {
+  name: string;
+  szDecimals: number;
+  isDelisted?: boolean;
+}
+export interface RawAssetContext {
+  markPx: string;
+  dayNtlVlm: string;
+}
 /** The answer to metaAndAssetCtxs: assets and their contexts in the same order. */
 export type RawMeta = [{ universe: RawAsset[] }, RawAssetContext[]];
 
@@ -17,8 +24,8 @@ const SIGNIFICANT_FIGURES = 5;
  * levels can only stay empty, which does not make the stored levels wrong.
  */
 export function tickSize(price: number, szDecimals: number): number {
-	const significant = Number(`1e${Math.floor(Math.log10(price)) + 1 - SIGNIFICANT_FIGURES}`);
-	return Math.max(Math.min(significant, 1), Number(`1e${szDecimals - MAX_DECIMALS}`));
+  const significant = Number(`1e${Math.floor(Math.log10(price)) + 1 - SIGNIFICANT_FIGURES}`);
+  return Math.max(Math.min(significant, 1), Number(`1e${szDecimals - MAX_DECIMALS}`));
 }
 
 /** kPEPE is priced per 1000 PEPE, which other exchanges call 1000PEPE. */
@@ -26,20 +33,20 @@ const baseOf = (name: string) => (/^k[A-Z]/.test(name) ? `1000${name.slice(1)}` 
 
 /** Every perpetual is settled in USDC, so all of them are offered except the delisted ones. */
 export function toTickers([{ universe }, contexts]: RawMeta): Ticker[] {
-	return universe
-		.flatMap(({ name, szDecimals, isDelisted }, i) => {
-			const price = Number(contexts[i]?.markPx);
-			if (isDelisted || !(price > 0)) return [];
-			return [
-				{
-					symbol: name,
-					base: baseOf(name),
-					contractSize: null,
-					tickSize: tickSize(price, szDecimals),
-					price,
-					volumeUsd: Number(contexts[i]!.dayNtlVlm),
-				},
-			];
-		})
-		.sort((a, b) => b.volumeUsd - a.volumeUsd);
+  return universe
+    .flatMap(({ name, szDecimals, isDelisted }, i) => {
+      const price = Number(contexts[i]?.markPx);
+      if (isDelisted || !(price > 0)) return [];
+      return [
+        {
+          symbol: name,
+          base: baseOf(name),
+          contractSize: null,
+          tickSize: tickSize(price, szDecimals),
+          price,
+          volumeUsd: Number(contexts[i]!.dayNtlVlm),
+        },
+      ];
+    })
+    .sort((a, b) => b.volumeUsd - a.volumeUsd);
 }

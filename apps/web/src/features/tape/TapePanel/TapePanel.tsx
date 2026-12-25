@@ -4,25 +4,25 @@ import { TapeTable } from '../TapeTable';
 import type { Highlight } from '../types';
 import { useTape } from '../useTape';
 
-type Props = {
-	market: Market;
-	minUsd: number;
-	period: Period;
-	labels: boolean;
-	highlight: Highlight | null;
-};
+interface Props {
+  market: Market;
+  minUsd: number;
+  period: Period;
+  labels: boolean;
+  highlight: Highlight | null;
+}
 
 /** Loads the tape. New filters start a new table, so a pause never outlives its rows. */
 export function TapePanel({ market: { id, tickSize }, minUsd, period, labels, highlight }: Props) {
-	const { rows, error } = useTape(id, minUsd, period);
-	return (
-		<TapeTable
-			key={JSON.stringify([id, minUsd, period])}
-			rows={rows}
-			error={error}
-			tickSize={tickSize}
-			labels={labels}
-			highlight={highlight}
-		/>
-	);
+  const { rows, error } = useTape(id, minUsd, period);
+  return (
+    <TapeTable
+      key={JSON.stringify([id, minUsd, period])}
+      rows={rows}
+      error={error}
+      tickSize={tickSize}
+      labels={labels}
+      highlight={highlight}
+    />
+  );
 }

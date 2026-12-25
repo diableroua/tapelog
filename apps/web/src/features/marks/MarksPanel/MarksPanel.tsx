@@ -8,42 +8,42 @@ import { useMarks } from '../useMarks';
 
 /** Records what the user expects and shows what happened. */
 export function MarksPanel({ market: { id, tickSize } }: { market: Market }) {
-	const { marks, error, add, remove } = useMarks(id);
-	useMarkKeys(add);
-	return (
-		<Panel
-			title={
-				<>
-					<button class="up" onClick={() => add(1)}>
-						Expect up (U)
-					</button>
-					<button class="down" onClick={() => add(-1)}>
-						Expect down (D)
-					</button>
-				</>
-			}
-			empty={!marks.length && 'Press U or D when you expect a move. The result appears here.'}
-			error={error}
-		>
-			<table>
-				<thead>
-					<tr>
-						<th>Time</th>
-						<th>Expect</th>
-						<th>Price</th>
-						{HORIZONS.map((horizon) => (
-							<th key={horizon}>{horizon}</th>
-						))}
-						<th />
-					</tr>
-					<MarksSummary marks={marks} />
-				</thead>
-				<tbody>
-					{marks.map((mark) => (
-						<MarkRow key={mark.id} mark={mark} tickSize={tickSize} onRemove={remove} />
-					))}
-				</tbody>
-			</table>
-		</Panel>
-	);
+  const { marks, error, add, remove } = useMarks(id);
+  useMarkKeys(add);
+  return (
+    <Panel
+      title={
+        <>
+          <button class="up" onClick={() => add(1)}>
+            Expect up (U)
+          </button>
+          <button class="down" onClick={() => add(-1)}>
+            Expect down (D)
+          </button>
+        </>
+      }
+      empty={!marks.length && 'Press U or D when you expect a move. The result appears here.'}
+      error={error}
+    >
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Expect</th>
+            <th>Price</th>
+            {HORIZONS.map((horizon) => (
+              <th key={horizon}>{horizon}</th>
+            ))}
+            <th />
+          </tr>
+          <MarksSummary marks={marks} />
+        </thead>
+        <tbody>
+          {marks.map((mark) => (
+            <MarkRow key={mark.id} mark={mark} tickSize={tickSize} onRemove={remove} />
+          ))}
+        </tbody>
+      </table>
+    </Panel>
+  );
 }

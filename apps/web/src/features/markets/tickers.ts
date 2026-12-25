@@ -8,12 +8,12 @@ const cache = new Map<string, { at: number; tickers: Promise<Ticker[]> }>();
 
 /** Tickers of a venue. The coin search and every column ask for them, so a list is kept for 10 min. */
 export function loadTickers(venue: Venue): Promise<Ticker[]> {
-	const key = `${venue.exchange}:${venue.type}`;
-	const cached = cache.get(key);
-	if (cached && Date.now() - cached.at < CACHE_MS) return cached.tickers;
-	const tickers = request<Ticker[]>('tickers', venue);
-	cache.set(key, { at: Date.now(), tickers });
-	// A failure is not kept: the next request tries again.
-	tickers.catch(() => cache.get(key)?.tickers === tickers && cache.delete(key));
-	return tickers;
+  const key = `${venue.exchange}:${venue.type}`;
+  const cached = cache.get(key);
+  if (cached && Date.now() - cached.at < CACHE_MS) return cached.tickers;
+  const tickers = request<Ticker[]>('tickers', { ...venue });
+  cache.set(key, { at: Date.now(), tickers });
+  // A failure is not kept: the next request tries again.
+  tickers.catch(() => cache.get(key)?.tickers === tickers && cache.delete(key));
+  return tickers;
 }

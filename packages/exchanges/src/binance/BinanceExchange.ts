@@ -10,56 +10,63 @@ import { toTickers, type RawStats, type RawSymbol } from './tickers.ts';
 
 /** One type of Binance market. Daily archives are kept in archiveDir: types share symbols, so each needs its own. */
 export class BinanceExchange implements Exchange {
-	readonly name = 'Binance';
-	readonly type: MarketType;
-	#archiveDir: string;
-	#rest: BinanceRest;
+  readonly name = 'Binance';
 
-	constructor(type: MarketType, archiveDir: string) {
-		this.type = type;
-		this.#archiveDir = archiveDir;
-		this.#rest = new BinanceRest(ENDPOINTS[type].rest, ENDPOINTS[type].intervalMs);
-	}
+  readonly type: MarketType;
 
-	async listTickers() {
-		const [{ symbols }, stats] = await Promise.all([
-			this.#rest.get<{ symbols: RawSymbol[] }>('exchangeInfo'),
-			this.#rest.get<RawStats[]>('ticker/24hr'),
-		]);
-		return toTickers(symbols, stats);
-	}
+  #archiveDir: string;
 
-	openStream({ symbol, contractSize }: Instrument, { onTrade, onState }: StreamHandlers, after?: TradePoint) {
-		const { stream, heartbeat } = ENDPOINTS[this.type];
-		const trades = `${symbol.toLowerCase()}@aggTrade`;
-		const pass = passNew(onTrade, after);
-		return openSocket(`${stream}?streams=${encodeURIComponent(trades)}/${heartbeat}`, {
-			name: `Binance ${this.type} ${symbol}`,
-			onState,
-			onMessage: (text) => {
-				const message = JSON.parse(text) as { stream: string; data: RawTrade };
-				if (message.stream === trades) pass(parseTrade(message.data, contractSize));
-			},
-		});
-	}
+  #rest: BinanceRest;
 
-	loadHole(instrument: Instrument, hole: Hole) {
-		const { restDepthMs, firstId } = ENDPOINTS[this.type];
-		return loadHole(
-			hole,
-			{
-				readDay: (day) => this.readDay(instrument, day),
-				tradesFrom: (fromId) => this.#rest.trades(instrument, { fromId }),
-				tradesSince: (startTime) => this.#rest.trades(instrument, { startTime }),
-				restDepthMs,
-				now: Date.now,
-			},
-			{ name: this.name, isFirst: (trade) => trade.id === firstId },
-		);
-	}
+  constructor(type: MarketType, archiveDir: string) {
+    this.type = type;
+    this.#archiveDir = archiveDir;
+    this.#rest = new BinanceRest(ENDPOINTS[type].rest, ENDPOINTS[type].intervalMs);
+  }
 
-	/** Trades of a closed UTC day, undefined when Binance has not published it. Research reads archives with it. */
-	readDay(instrument: Instrument, day: string) {
-		return readArchiveDay(this.#archiveDir, ENDPOINTS[this.type].archive, instrument, day);
-	}
+  async listTickers() {
+    const [{ symbols }, stats] = await Promise.all([
+      this.#rest.get<{ symbols: RawSymbol[] }>('exchangeInfo'),
+      this.#rest.get<RawStats[]>('ticker/24hr'),
+    ]);
+    return toTickers(symbols, stats);
+  }
+
+  openStream(
+    { symbol, contractSize }: Instrument,
+    { onTrade, onState }: StreamHandlers,
+    after?: TradePoint,
+  ) {
+    const { stream, heartbeat } = ENDPOINTS[this.type];
+    const trades = `${symbol.toLowerCase()}@aggTrade`;
+    const pass = passNew(onTrade, after);
+    return openSocket(`${stream}?streams=${encodeURIComponent(trades)}/${heartbeat}`, {
+      name: `Binance ${this.type} ${symbol}`,
+      onState,
+      onMessage: (text) => {
+        const message = JSON.parse(text) as { stream: string; data: RawTrade };
+        if (message.stream === trades) pass(parseTrade(message.data, contractSize));
+      },
+    });
+  }
+
+  loadHole(instrument: Instrument, hole: Hole) {
+    const { restDepthMs, firstId } = ENDPOINTS[this.type];
+    return loadHole(
+      hole,
+      {
+        readDay: (day) => this.readDay(instrument, day),
+        tradesFrom: (fromId) => this.#rest.trades(instrument, { fromId }),
+        tradesSince: (startTime) => this.#rest.trades(instrument, { startTime }),
+        restDepthMs,
+        now: Date.now,
+      },
+      { name: this.name, isFirst: (trade) => trade.id === firstId },
+    );
+  }
+
+  /** Trades of a closed UTC day, undefined when Binance has not published it. Research reads archives with it. */
+  readDay(instrument: Instrument, day: string) {
+    return readArchiveDay(this.#archiveDir, ENDPOINTS[this.type].archive, instrument, day);
+  }
 }

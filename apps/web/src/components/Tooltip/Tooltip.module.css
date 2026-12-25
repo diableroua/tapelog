@@ -1,22 +1,22 @@
 /* In the top layer, so windows do not clip it. Placed under its element, or where there is room on the screen. */
 .tooltip {
-	position-anchor: --tooltip;
-	position-area: block-end span-inline-end;
-	position-try-fallbacks:
-		flip-block,
-		flip-inline,
-		flip-block flip-inline;
-	inset: auto;
-	margin: 4px 0;
-	/* Turns to the other side rather than get narrower. */
-	width: max-content;
-	max-width: 340px;
-	padding: 4px 8px;
-	color: var(--text);
-	background: var(--bg);
-	border: 1px solid var(--dim);
-	border-radius: 3px;
-	white-space: pre-line;
-	overflow-wrap: break-word;
-	pointer-events: none;
+  position-anchor: --tooltip;
+  position-area: block-end span-inline-end;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
+  inset: auto;
+  margin: 4px 0;
+  /* Turns to the other side rather than get narrower. */
+  width: max-content;
+  max-width: 340px;
+  padding: 4px 8px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--dim);
+  border-radius: 3px;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+  pointer-events: none;
 }

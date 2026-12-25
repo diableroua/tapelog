@@ -1,10 +1,10 @@
 {
-	"name": "@tapelog/exchanges",
-	"private": true,
-	"type": "module",
-	"exports": "./src/index.ts",
-	"dependencies": {
-		"@tapelog/contracts": "workspace:*",
-		"@tapelog/core": "workspace:*"
-	}
+  "name": "@tapelog/exchanges",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@tapelog/contracts": "workspace:*",
+    "@tapelog/core": "workspace:*"
+  }
 }

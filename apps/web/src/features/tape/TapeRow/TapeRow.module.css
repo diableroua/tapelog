@@ -1,42 +1,42 @@
 /* The bar marks the series of a level; the background says which one, as in the levels window. */
 .chosen,
 .pointed {
-	background: var(--hover);
-	box-shadow: inset 2px 0 var(--accent);
+  background: var(--hover);
+  box-shadow: inset 2px 0 var(--accent);
 }
 .chosen,
 .chosen:hover {
-	background: var(--chosen);
+  background: var(--chosen);
 }
 .large {
-	font-weight: 700;
-	color: #fff;
+  font-weight: 700;
+  color: #fff;
 }
 td.labels {
-	text-align: left;
-	min-width: 112px;
+  text-align: left;
+  min-width: 112px;
 }
 .labels > span {
-	margin-right: 6px;
+  margin-right: 6px;
 }
 .pushed {
-	color: var(--accent);
+  color: var(--accent);
 }
 .absorbed {
-	color: var(--warn);
+  color: var(--warn);
 }
 /* The container is the tape table: a narrow one shows the short forms of labels. */
 .short {
-	display: none;
+  display: none;
 }
 @container tape (max-width: 520px) {
-	td.labels {
-		min-width: 0;
-	}
-	.full {
-		display: none;
-	}
-	.short {
-		display: inline;
-	}
+  td.labels {
+    min-width: 0;
+  }
+  .full {
+    display: none;
+  }
+  .short {
+    display: inline;
+  }
 }

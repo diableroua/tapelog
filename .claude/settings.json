@@ -1,21 +1,21 @@
 {
-	"$schema": "https://json.schemastore.org/claude-code-settings.json",
-	"permissions": {
-		"allow": ["Bash(pnpm test:*)", "Bash(pnpm check:*)"],
-		"deny": ["Read(./.env)", "Read(./.env.*)"]
-	},
-	"hooks": {
-		"PostToolUse": [
-			{
-				"matcher": "Edit|Write",
-				"hooks": [
-					{
-						"type": "command",
-						"command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-core.mjs\"",
-						"timeout": 10
-					}
-				]
-			}
-		]
-	}
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": ["Bash(pnpm test:*)", "Bash(pnpm check:*)"],
+    "deny": ["Read(./.env)", "Read(./.env.*)"]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-core.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
 }

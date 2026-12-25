@@ -1,60 +1,71 @@
 import { MAX_LAG_MS, toBps, type Side, type Trade } from '@tapelog/core';
 
-export type Outcome<T> = {
-	event: T;
-	horizonMs: number;
-	entryTs: number;
-	entryPrice: number;
-	exitTs: number;
-	exitPrice: number;
-	/** Price move in the direction of side, before costs. */
-	retBps: number;
-};
+export interface Outcome<T> {
+  event: T;
+  horizonMs: number;
+  entryTs: number;
+  entryPrice: number;
+  exitTs: number;
+  exitPrice: number;
+  /** Price move in the direction of side, before costs. */
+  retBps: number;
+}
 
-type Signal = { knownTs: number; side: Side };
-type Entry<T> = { event: T; ts: number; price: number };
+interface Signal {
+  knownTs: number;
+  side: Side;
+}
+interface Entry<T> {
+  event: T;
+  ts: number;
+  price: number;
+}
 
 /** Enters and exits at the first trade after the target time. Events must arrive in time order. */
 export class OutcomeTracker<T extends Signal> {
-	#waiting: T[] = [];
-	#entries: { horizonMs: number; queue: Entry<T>[] }[];
-	#delayMs: number;
-	#maxLagMs: number;
+  #waiting: T[] = [];
 
-	constructor(delayMs: number, horizonsMs: number[], maxLagMs = MAX_LAG_MS) {
-		this.#delayMs = delayMs;
-		this.#entries = horizonsMs.map((horizonMs) => ({ horizonMs, queue: [] }));
-		this.#maxLagMs = maxLagMs;
-	}
+  #entries: { horizonMs: number; queue: Entry<T>[] }[];
 
-	add(event: T) {
-		this.#waiting.push(event);
-	}
+  #delayMs: number;
 
-	/** Skips cases with no trade for longer than maxLagMs: the data has a hole. */
-	push(trade: Trade): Outcome<T>[] {
-		const done: Outcome<T>[] = [];
-		for (const { horizonMs, queue } of this.#entries) {
-			while (queue.length && queue[0]!.ts + horizonMs <= trade.ts) {
-				const { event, ts, price } = queue.shift()!;
-				if (trade.ts - ts - horizonMs > this.#maxLagMs) continue;
-				const retBps = toBps(price, trade.price, event.side);
-				done.push({
-					event,
-					horizonMs,
-					entryTs: ts,
-					entryPrice: price,
-					exitTs: trade.ts,
-					exitPrice: trade.price,
-					retBps,
-				});
-			}
-		}
-		while (this.#waiting.length && this.#waiting[0]!.knownTs + this.#delayMs <= trade.ts) {
-			const event = this.#waiting.shift()!;
-			if (trade.ts - event.knownTs - this.#delayMs > this.#maxLagMs) continue;
-			for (const { queue } of this.#entries) queue.push({ event, ts: trade.ts, price: trade.price });
-		}
-		return done;
-	}
+  #maxLagMs: number;
+
+  constructor(delayMs: number, horizonsMs: number[], maxLagMs = MAX_LAG_MS) {
+    this.#delayMs = delayMs;
+    this.#entries = horizonsMs.map((horizonMs) => ({ horizonMs, queue: [] }));
+    this.#maxLagMs = maxLagMs;
+  }
+
+  add(event: T) {
+    this.#waiting.push(event);
+  }
+
+  /** Skips cases with no trade for longer than maxLagMs: the data has a hole. */
+  push(trade: Trade): Outcome<T>[] {
+    const done: Outcome<T>[] = [];
+    for (const { horizonMs, queue } of this.#entries) {
+      while (queue.length && queue[0]!.ts + horizonMs <= trade.ts) {
+        const { event, ts, price } = queue.shift()!;
+        if (trade.ts - ts - horizonMs > this.#maxLagMs) continue;
+        const retBps = toBps(price, trade.price, event.side);
+        done.push({
+          event,
+          horizonMs,
+          entryTs: ts,
+          entryPrice: price,
+          exitTs: trade.ts,
+          exitPrice: trade.price,
+          retBps,
+        });
+      }
+    }
+    while (this.#waiting.length && this.#waiting[0]!.knownTs + this.#delayMs <= trade.ts) {
+      const event = this.#waiting.shift()!;
+      if (trade.ts - event.knownTs - this.#delayMs > this.#maxLagMs) continue;
+      for (const { queue } of this.#entries)
+        queue.push({ event, ts: trade.ts, price: trade.price });
+    }
+    return done;
+  }
 }

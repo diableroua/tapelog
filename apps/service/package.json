@@ -1,10 +1,10 @@
 {
-	"name": "@tapelog/service",
-	"private": true,
-	"type": "module",
-	"dependencies": {
-		"@tapelog/contracts": "workspace:*",
-		"@tapelog/core": "workspace:*",
-		"@tapelog/exchanges": "workspace:*"
-	}
+  "name": "@tapelog/service",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@tapelog/contracts": "workspace:*",
+    "@tapelog/core": "workspace:*",
+    "@tapelog/exchanges": "workspace:*"
+  }
 }

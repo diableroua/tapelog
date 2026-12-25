@@ -3,37 +3,40 @@ export const MARKET_TYPES = ['spot', 'usdm', 'coinm'] as const;
 export type MarketType = (typeof MARKET_TYPES)[number];
 
 /** One type of market on one exchange. GET /api/venues */
-export type Venue = { exchange: string; type: MarketType };
+export interface Venue {
+  exchange: string;
+  type: MarketType;
+}
 
 /** What has to be known about a ticker to read its trades. */
-export type Instrument = {
-	symbol: string;
-	/** Size of one contract in the exchange's own unit, null when trade sizes are in coins. Only its connector reads it. */
-	contractSize: number | null;
-};
+export interface Instrument {
+  symbol: string;
+  /** Size of one contract in the exchange's own unit, null when trade sizes are in coins. Only its connector reads it. */
+  contractSize: number | null;
+}
 
 /** A ticker offered by an exchange. GET /api/tickers */
 export type Ticker = Instrument & {
-	/**
-	 * The priced unit of the coin, with any multiplier prefix: BTC for BTCUSDT and BTCUSD_PERP, 1000PEPE on Binance
-	 * and Bybit, kPEPE on Hyperliquid normalized to 1000PEPE by its connector, PEPE on OKX. The same base means the
-	 * same priced unit on every exchange.
-	 */
-	base: string;
-	tickSize: number;
-	price: number;
-	volumeUsd: number;
+  /**
+   * The priced unit of the coin, with any multiplier prefix: BTC for BTCUSDT and BTCUSD_PERP, 1000PEPE on Binance
+   * and Bybit, kPEPE on Hyperliquid normalized to 1000PEPE by its connector, PEPE on OKX. The same base means the
+   * same priced unit on every exchange.
+   */
+  base: string;
+  tickSize: number;
+  price: number;
+  volumeUsd: number;
 };
 
 /** A recorded ticker. GET /api/markets */
 export type Market = Instrument & {
-	id: number;
-	exchange: string;
-	type: MarketType;
-	/** See Ticker.base. */
-	base: string;
-	tickSize: number;
-	/** Base level step and the steps offered by the interface, all multiples of it. */
-	baseStep: number;
-	steps: number[];
+  id: number;
+  exchange: string;
+  type: MarketType;
+  /** See Ticker.base. */
+  base: string;
+  tickSize: number;
+  /** Base level step and the steps offered by the interface, all multiples of it. */
+  baseStep: number;
+  steps: number[];
 };

@@ -8,15 +8,18 @@ const REFRESH_MS = { short: 3000, day: 10_000, long: 20_000 };
 
 /** Request parameters of a query at this moment. */
 export const toParams = ({ period, step, xBps, horizonMin }: LevelQuery, now: number) => ({
-	...bounds(period, now),
-	step,
-	x: xBps,
-	horizon: horizonMin * 60_000,
+  ...bounds(period, now),
+  step,
+  x: xBps,
+  horizon: horizonMin * 60_000,
 });
 
 /** The market of each column that has levels at the step, else null. Without a known step no column has them. */
-export const levelMarketsOf = (markets: (Pick<Market, 'id' | 'steps'> | undefined)[], step: number | undefined) =>
-	markets.map((market) => (step !== undefined && market?.steps.includes(step) ? market.id : null));
+export const levelMarketsOf = (
+  markets: (Pick<Market, 'id' | 'steps'> | undefined)[],
+  step: number | undefined,
+) =>
+  markets.map((market) => (step !== undefined && market?.steps.includes(step) ? market.id : null));
 
 /**
  * Levels to subtract from a column's own levels to reach the reference scale.
@@ -26,49 +29,56 @@ export const shiftOf = (column: Pick<LevelColumn, 'shift'> | undefined) => colum
 
 /** Lowest and highest level that reach into ±rangePct around the price. null keeps all: no range or no price. */
 export function levelRange(price: number | null, step: number, rangePct: number) {
-	if (!rangePct || price === null) return null;
-	const reach = (price * rangePct) / 100;
-	return { low: levelOf(price - reach, step), high: levelOf(price + reach, step) };
+  if (!rangePct || price === null) return null;
+  const reach = (price * rangePct) / 100;
+  return { low: levelOf(price - reach, step), high: levelOf(price + reach, step) };
 }
 
 /** Levels within the range of `levelRange`. */
-export function inRange<T extends { level: number }>(rows: T[], range: { low: number; high: number } | null): T[] {
-	if (!range) return rows;
-	return rows.filter((row) => row.level >= range.low && row.level <= range.high);
+export function inRange<T extends { level: number }>(
+  rows: T[],
+  range: { low: number; high: number } | null,
+): T[] {
+  if (!range) return rows;
+  return rows.filter((row) => row.level >= range.low && row.level <= range.high);
 }
 
 /** How often to ask for the levels of a period: null for a fixed period that has ended, as its data is final. */
 export function refreshMs(period: Period, now: number): number | null {
-	const { from, to } = bounds(period, now);
-	if (to <= now) return null;
-	// The limits lie between the named periods, so a custom period is treated like the nearest one.
-	if (to - from < PERIODS['24h'] / 2) return REFRESH_MS.short;
-	return to - from < PERIODS['7d'] / 2 ? REFRESH_MS.day : REFRESH_MS.long;
+  const { from, to } = bounds(period, now);
+  if (to <= now) return null;
+  // The limits lie between the named periods, so a custom period is treated like the nearest one.
+  if (to - from < PERIODS['24h'] / 2) return REFRESH_MS.short;
+  return to - from < PERIODS['7d'] / 2 ? REFRESH_MS.day : REFRESH_MS.long;
 }
 
 /**
  * The union of the levels of the summary and of every column on the reference scale, from the highest.
  * `shown` gives the market of each column of the screen, null for a column without levels.
  */
-export function alignedRows({ columns, summary }: LevelsView, shown: (number | null)[], step: number): GridRow[] {
-	const rows = new Map<number, GridRow>();
-	const rowAt = (level: number) => {
-		const row = rows.get(level) ?? {
-			level,
-			price: level * step,
-			summary: undefined,
-			cells: shown.map(() => undefined),
-		};
-		rows.set(level, row);
-		return row;
-	};
-	for (const total of summary) rowAt(total.level).summary = total;
-	for (const column of columns) {
-		const index = shown.indexOf(column.market);
-		if (index < 0) continue;
-		for (const cell of column.rows) rowAt(cell.level - shiftOf(column)).cells[index] = cell;
-	}
-	return [...rows.values()].sort((a, b) => b.level - a.level);
+export function alignedRows(
+  { columns, summary }: LevelsView,
+  shown: (number | null)[],
+  step: number,
+): GridRow[] {
+  const rows = new Map<number, GridRow>();
+  const rowAt = (level: number) => {
+    const row = rows.get(level) ?? {
+      level,
+      price: level * step,
+      summary: undefined,
+      cells: shown.map(() => undefined),
+    };
+    rows.set(level, row);
+    return row;
+  };
+  for (const total of summary) rowAt(total.level).summary = total;
+  for (const column of columns) {
+    const index = shown.indexOf(column.market);
+    if (index < 0) continue;
+    for (const cell of column.rows) rowAt(cell.level - shiftOf(column)).cells[index] = cell;
+  }
+  return [...rows.values()].sort((a, b) => b.level - a.level);
 }
 
 /**
@@ -76,16 +86,18 @@ export function alignedRows({ columns, summary }: LevelsView, shown: (number | n
  * Rows are compared by value: a poll gives new objects even when nothing changed.
  */
 export function reuseRows(previous: GridRow[], next: GridRow[]): GridRow[] {
-	const old = new Map(previous.map((row) => [row.level, row]));
-	return next.map((row) => {
-		const before = old.get(row.level);
-		return before && JSON.stringify(before) === JSON.stringify(row) ? before : row;
-	});
+  const old = new Map(previous.map((row) => [row.level, row]));
+  return next.map((row) => {
+    const before = old.get(row.level);
+    return before && JSON.stringify(before) === JSON.stringify(row) ? before : row;
+  });
 }
 
 /** The previous array when it holds the same numbers, so that what depends on it stays unchanged. */
 export const sameNumbers = (previous: number[], next: number[]) =>
-	previous.length === next.length && previous.every((value, i) => value === next[i]) ? previous : next;
+  previous.length === next.length && previous.every((value, i) => value === next[i])
+    ? previous
+    : next;
 
 /**
  * Which aligned columns the summary is complete for. An incomplete column, with gaps of more than 5 min in total
@@ -93,86 +105,104 @@ export const sameNumbers = (previous: number[], next: number[]) =>
  * 5 min or less in total do not count. `shown` gives the market of each column of the screen.
  */
 export function coverageOf(columns: LevelColumn[], shown: (number | null)[], exchanges: string[]) {
-	const confirming: [number, string][] = [];
-	const incomplete: string[] = [];
-	for (const { market, shift, isIncomplete } of columns) {
-		const index = shown.indexOf(market);
-		if (shift === null || index < 0) continue;
-		if (isIncomplete) incomplete.push(exchanges[index] ?? '');
-		else confirming.push([market, exchanges[index] ?? '']);
-	}
-	return { confirming, incomplete };
+  const confirming: [number, string][] = [];
+  const incomplete: string[] = [];
+  for (const { market, shift, isIncomplete } of columns) {
+    const index = shown.indexOf(market);
+    if (shift === null || index < 0) continue;
+    if (isIncomplete) incomplete.push(exchanges[index] ?? '');
+    else confirming.push([market, exchanges[index] ?? '']);
+  }
+  return { confirming, incomplete };
 }
 
 /** A volume of the summary: at least this much, when some aligned column is incomplete and the sum is partial. */
-export const summaryVolume = (total: number, isPartial: boolean) => (isPartial ? `≥${usd(total)}` : usd(total));
+export const summaryVolume = (total: number, isPartial: boolean) =>
+  isPartial ? `≥${usd(total)}` : usd(total);
 
 /** The note of the summary that names the incomplete exchanges, null when there are none. */
 export const incompleteNote = (incomplete: string[]) =>
-	incomplete.length > 0 ? `incomplete: ${incomplete.join(', ')}` : null;
+  incomplete.length > 0 ? `incomplete: ${incomplete.join(', ')}` : null;
 
 /** Why the levels of a column are missing or partial, in one line. null when there is nothing to say. */
-export function columnNote(column: LevelColumn | undefined, hasLevels: boolean, isConnected: boolean | undefined) {
-	if (!hasLevels) return 'No levels for this column';
-	if (!column) return null; // still loading: the grid says so
-	if (isConnected === false) return 'Exchange disconnected: recent trades are missing';
-	if (!column.rows.length) return 'No trades in this period';
-	if (column.shift === null) return 'Not aligned: own prices, not in the summary';
-	if (column.isIncomplete) return 'Gaps in this period: volume is partial';
-	if (column.gaps.length) return 'Short gaps in this period, 5 min or less in total';
-	return null;
+export function columnNote(
+  column: LevelColumn | undefined,
+  hasLevels: boolean,
+  isConnected: boolean | undefined,
+) {
+  if (!hasLevels) return 'No levels for this column';
+  if (!column) return null; // still loading: the grid says so
+  if (isConnected === false) return 'Exchange disconnected: recent trades are missing';
+  if (!column.rows.length) return 'No trades in this period';
+  if (column.shift === null) return 'Not aligned: own prices, not in the summary';
+  if (column.isIncomplete) return 'Gaps in this period: volume is partial';
+  if (column.gaps.length) return 'Short gaps in this period, 5 min or less in total';
+  return null;
 }
 
 /** Offset of a column from the reference, as shown in its header. */
-export function offsetText(column: LevelColumn | undefined, isReference: boolean, tickSize: number): string {
-	if (isReference) return 'reference';
-	if (!column) return '';
-	if (column.shift === null) return 'not aligned';
-	return signedPrice(column.offset ?? 0, tickSize);
+export function offsetText(
+  column: LevelColumn | undefined,
+  isReference: boolean,
+  tickSize: number,
+): string {
+  if (isReference) return 'reference';
+  if (!column) return '';
+  if (column.shift === null) return 'not aligned';
+  return signedPrice(column.offset ?? 0, tickSize);
 }
 
 /** The chosen level after a choice: choosing the same level of the same market again forgets it. */
 export const chosenAfter = (before: LevelChoice | null, choice: LevelChoice) =>
-	before?.market === choice.market && before.level === choice.level ? null : choice;
+  before?.market === choice.market && before.level === choice.level ? null : choice;
 
 /**
  * The choice while it still names the prices it was made at: with the same step and reference market, and its market
  * among those with levels. Levels and prices that are loading do not matter.
  */
 export const standingChoice = (
-	choice: LevelChoice | null,
-	reference: number | undefined,
-	step: number | undefined,
-	levelMarkets: (number | null)[],
+  choice: LevelChoice | null,
+  reference: number | undefined,
+  step: number | undefined,
+  levelMarkets: (number | null)[],
 ) =>
-	choice?.reference === reference && choice?.step === step && levelMarkets.includes(choice?.market ?? null)
-		? choice
-		: null;
+  choice?.reference === reference &&
+  choice?.step === step &&
+  levelMarkets.includes(choice?.market ?? null)
+    ? choice
+    : null;
 
 /** The line of the chosen level: its market's shift can change with new data. While that is loading, as when chosen. */
-export function lineOf({ market, level, aligned }: LevelChoice, view: Pick<LevelsView, 'columns'> | undefined) {
-	const column = view?.columns.find((item) => item.market === market);
-	return column ? level - shiftOf(column) : aligned;
+export function lineOf(
+  { market, level, aligned }: LevelChoice,
+  view: Pick<LevelsView, 'columns'> | undefined,
+) {
+  const column = view?.columns.find((item) => item.market === market);
+  return column ? level - shiftOf(column) : aligned;
 }
 
 /** `waiting`: the levels are there, but not yet the line of the price. `go`: scroll to it now. */
-export type ScrollState = { rangePct: number; isFollowing: boolean; phase: 'loading' | 'waiting' | 'go' | 'done' };
+export interface ScrollState {
+  rangePct: number;
+  isFollowing: boolean;
+  phase: 'loading' | 'waiting' | 'go' | 'done';
+}
 
 type ScrollEvent =
-	| {
-			type: 'rows';
-			rangePct: number;
-			isLoaded: boolean;
-			hasPrice: boolean;
-			/** The user wants the line of the price kept in view. */
-			isFollowing: boolean;
-			/** The user is at the lines, with the pointer or the keys. */
-			isHeld: boolean;
-			/** The line of the price is there, but not in view. */
-			isOut: boolean;
-	  }
-	/** The user scrolls, clicks or presses a key in the grid. */
-	| { type: 'user' };
+  | {
+      type: 'rows';
+      rangePct: number;
+      isLoaded: boolean;
+      hasPrice: boolean;
+      /** The user wants the line of the price kept in view. */
+      isFollowing: boolean;
+      /** The user is at the lines, with the pointer or the keys. */
+      isHeld: boolean;
+      /** The line of the price is there, but not in view. */
+      isOut: boolean;
+    }
+  /** The user scrolls, clicks or presses a key in the grid. */
+  | { type: 'user' };
 
 /**
  * When the grid scrolls to the price by itself: once after the levels have loaded and once for another range. The
@@ -183,27 +213,44 @@ type ScrollEvent =
  * for new levels neither: the line is looked for again once the user has left. Only turning it on does not wait.
  */
 export function nextScroll(state: ScrollState, event: ScrollEvent): ScrollState {
-	if (event.type === 'user') return state.phase === 'waiting' ? { ...state, phase: 'done' } : state;
-	const { rangePct, isLoaded, hasPrice, isFollowing, isHeld, isOut } = event;
-	const next = { rangePct, isFollowing };
-	if (!isLoaded) return { ...next, phase: 'loading' };
-	const isDue = state.phase === 'loading' || state.phase === 'waiting' || state.rangePct !== rangePct;
-	if (isFollowing && hasPrice) {
-		const canGo = !isHeld || !state.isFollowing;
-		return { ...next, phase: canGo && (isDue || isOut) ? 'go' : 'done' };
-	}
-	return { ...next, phase: !isDue ? 'done' : hasPrice ? 'go' : 'waiting' };
+  if (event.type === 'user') return state.phase === 'waiting' ? { ...state, phase: 'done' } : state;
+  const { rangePct, isLoaded, hasPrice, isFollowing, isHeld, isOut } = event;
+  const next = { rangePct, isFollowing };
+  if (!isLoaded) return { ...next, phase: 'loading' };
+  const isDue =
+    state.phase === 'loading' || state.phase === 'waiting' || state.rangePct !== rangePct;
+  if (isFollowing && hasPrice) {
+    const canGo = !isHeld || !state.isFollowing;
+    return { ...next, phase: canGo && (isDue || isOut) ? 'go' : 'done' };
+  }
+  if (!isDue) return { ...next, phase: 'done' };
+  return { ...next, phase: hasPrice ? 'go' : 'waiting' };
 }
 
 /** Where a line is in the scrolled content, and what the grid shows of it: the sticky heads cover its top. */
-type LinePlace = { top: number; height: number; scrollTop: number; viewHeight: number; headHeight: number };
+interface LinePlace {
+  top: number;
+  height: number;
+  scrollTop: number;
+  viewHeight: number;
+  headHeight: number;
+}
 
 /** Whether the middle of a line is not in view: one that is only cut at an edge can still be read. */
-export function isOutOfView({ top, height, scrollTop, viewHeight, headHeight }: LinePlace): boolean {
-	const middle = top + height / 2 - scrollTop;
-	return middle < headHeight || middle > viewHeight;
+export function isOutOfView({
+  top,
+  height,
+  scrollTop,
+  viewHeight,
+  headHeight,
+}: LinePlace): boolean {
+  const middle = top + height / 2 - scrollTop;
+  return middle < headHeight || middle > viewHeight;
 }
 
 /** The scroll that brings a line to the middle of the grid, but in a low window not under the heads. */
-export const scrollTo = ({ top, viewHeight, headHeight }: Omit<LinePlace, 'height' | 'scrollTop'>) =>
-	top - Math.max(viewHeight / 2, headHeight);
+export const scrollTo = ({
+  top,
+  viewHeight,
+  headHeight,
+}: Omit<LinePlace, 'height' | 'scrollTop'>) => top - Math.max(viewHeight / 2, headHeight);

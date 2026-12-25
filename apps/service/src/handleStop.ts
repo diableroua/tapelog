@@ -1,16 +1,16 @@
 /** SIGBREAK is Ctrl+Break and SIGHUP a closed console window on Windows. */
 export const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP'] as const;
 
-type Parts = {
-	timer: ReturnType<typeof setInterval>;
-	recorder: { close: () => void };
-	server: { close: () => void };
-	levels: { close: () => unknown };
-	storage: { close: () => void };
-	unlock: () => void;
-	exit: (code: number) => void;
-	on: (signal: (typeof STOP_SIGNALS)[number], stop: () => void) => void;
-};
+interface Parts {
+  timer: ReturnType<typeof setInterval>;
+  recorder: { close: () => void };
+  server: { close: () => void };
+  levels: { close: () => unknown };
+  storage: { close: () => void };
+  unlock: () => void;
+  exit: (code: number) => void;
+  on: (signal: (typeof STOP_SIGNALS)[number], stop: () => void) => void;
+}
 
 /**
  * Stops the service on any of the signals. Returns the stop function.
@@ -19,27 +19,29 @@ type Parts = {
  * told to stop, not awaited: that ends their reads, which would keep the database from emptying its WAL file.
  */
 export function handleStop({ timer, recorder, server, levels, storage, unlock, exit, on }: Parts) {
-	let isStopping = false;
-	const stop = () => {
-		if (isStopping) return;
-		isStopping = true;
-		clearInterval(timer);
-		const steps = [
-			() => recorder.close(),
-			() => server.close(),
-			() => void levels.close(),
-			() => storage.close(),
-			unlock,
-		];
-		for (const step of steps) {
-			try {
-				step();
-			} catch (error) {
-				console.error('Stopping: a step failed', error);
-			}
-		}
-		exit(0);
-	};
-	for (const signal of STOP_SIGNALS) on(signal, stop);
-	return stop;
+  let isStopping = false;
+  const stop = () => {
+    if (isStopping) return;
+    isStopping = true;
+    clearInterval(timer);
+    const steps = [
+      () => recorder.close(),
+      () => server.close(),
+      () => {
+        void levels.close();
+      },
+      () => storage.close(),
+      unlock,
+    ];
+    for (const step of steps) {
+      try {
+        step();
+      } catch (error) {
+        console.error('Stopping: a step failed', error);
+      }
+    }
+    exit(0);
+  };
+  for (const signal of STOP_SIGNALS) on(signal, stop);
+  return stop;
 }

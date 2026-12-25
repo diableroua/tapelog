@@ -1,5 +1,18 @@
-import type { Interval, LevelColumn, LevelRow, LevelsView, Market, SummaryRow } from '@tapelog/contracts';
-import { DEFAULTS, alignShift, areShortHoles, confirmThreshold, type Alignment } from '@tapelog/core';
+import type {
+  Interval,
+  LevelColumn,
+  LevelRow,
+  LevelsView,
+  Market,
+  SummaryRow,
+} from '@tapelog/contracts';
+import {
+  DEFAULTS,
+  alignShift,
+  areShortHoles,
+  confirmThreshold,
+  type Alignment,
+} from '@tapelog/core';
 import { gapsOf, type Storage } from '../storage/index.ts';
 import type { BarCache } from './BarCache.ts';
 import { levelRows } from './levelRows.ts';
@@ -11,45 +24,44 @@ const REFERENCE: Alignment = { offset: 0, shift: 0 };
 
 const volumeOf = (row: LevelRow) => row.buyUsd + row.sellUsd;
 
+/** Alignment by the close differences over the period, checked against the reference's last common price. */
+function align(
+  storage: Reader,
+  reference: number,
+  market: number,
+  { fromTs, toTs, step }: LevelQuery,
+) {
+  const diffs = storage.bars.closeDiffs(reference, market, fromTs, toTs);
+  const price = diffs.at(-1)?.refClose ?? 0; // without common seconds there is no offset to check
+  return alignShift(
+    diffs.map((row) => row.diff),
+    step,
+    price,
+    DEFAULTS.maxOffsetShare,
+  );
+}
+
 /**
  * Levels of a market, aligned to the reference market unless it is the reference itself. `offline`: spans without
  * a connection since its last stored trade, see gapsOf.
  */
 export function levelColumn(
-	storage: Reader,
-	cache: BarCache,
-	market: Market,
-	reference: number | undefined,
-	query: LevelQuery,
-	offline: Interval[],
-	nowTs: number,
+  storage: Reader,
+  cache: BarCache,
+  market: Market,
+  reference: number | undefined,
+  query: LevelQuery,
+  offline: Interval[],
+  nowTs: number,
 ): LevelColumn {
-	const gaps = gapsOf(storage.segments.list(market.id), query.fromTs, query.toTs, offline, nowTs);
-	return {
-		market: market.id,
-		...(reference === undefined ? REFERENCE : align(storage, reference, market.id, query)),
-		rows: levelRows(storage, cache, market, query),
-		gaps,
-		isIncomplete: !areShortHoles(gaps),
-	};
-}
-
-/** The columns and their sum aligned to the first column, the reference. */
-export const levelsView = (columns: LevelColumn[], step: number): LevelsView => ({
-	columns,
-	summary: summarize(columns, step),
-});
-
-/** Alignment by the close differences over the period, checked against the reference's last common price. */
-function align(storage: Reader, reference: number, market: number, { fromTs, toTs, step }: LevelQuery) {
-	const diffs = storage.bars.closeDiffs(reference, market, fromTs, toTs);
-	const price = diffs.at(-1)?.refClose ?? 0; // without common seconds there is no offset to check
-	return alignShift(
-		diffs.map((row) => row.diff),
-		step,
-		price,
-		DEFAULTS.maxOffsetShare,
-	);
+  const gaps = gapsOf(storage.segments.list(market.id), query.fromTs, query.toTs, offline, nowTs);
+  return {
+    market: market.id,
+    ...(reference === undefined ? REFERENCE : align(storage, reference, market.id, query)),
+    rows: levelRows(storage, cache, market, query),
+    gaps,
+    isIncomplete: !areShortHoles(gaps),
+  };
 }
 
 /**
@@ -58,20 +70,32 @@ function align(storage: Reader, reference: number, market: number, { fromTs, toT
  * in total lack too little to matter.
  */
 function summarize(columns: LevelColumn[], step: number): SummaryRow[] {
-	const summary = new Map<number, SummaryRow>();
-	for (const { market, shift, rows, isIncomplete } of columns) {
-		if (shift === null) continue;
-		const threshold = isIncomplete
-			? Infinity
-			: (confirmThreshold(rows.map(volumeOf), DEFAULTS.confirmPct) ?? Infinity);
-		for (const row of rows) {
-			const level = row.level - shift;
-			const total = summary.get(level) ?? { level, price: level * step, buyUsd: 0, sellUsd: 0, confirmedBy: [] };
-			summary.set(level, total);
-			total.buyUsd += row.buyUsd;
-			total.sellUsd += row.sellUsd;
-			if (volumeOf(row) >= threshold) total.confirmedBy.push(market);
-		}
-	}
-	return [...summary.values()].sort((a, b) => b.level - a.level);
+  const summary = new Map<number, SummaryRow>();
+  for (const { market, shift, rows, isIncomplete } of columns) {
+    if (shift === null) continue;
+    const threshold = isIncomplete
+      ? Infinity
+      : (confirmThreshold(rows.map(volumeOf), DEFAULTS.confirmPct) ?? Infinity);
+    for (const row of rows) {
+      const level = row.level - shift;
+      const total = summary.get(level) ?? {
+        level,
+        price: level * step,
+        buyUsd: 0,
+        sellUsd: 0,
+        confirmedBy: [],
+      };
+      summary.set(level, total);
+      total.buyUsd += row.buyUsd;
+      total.sellUsd += row.sellUsd;
+      if (volumeOf(row) >= threshold) total.confirmedBy.push(market);
+    }
+  }
+  return [...summary.values()].sort((a, b) => b.level - a.level);
 }
+
+/** The columns and their sum aligned to the first column, the reference. */
+export const levelsView = (columns: LevelColumn[], step: number): LevelsView => ({
+  columns,
+  summary: summarize(columns, step),
+});

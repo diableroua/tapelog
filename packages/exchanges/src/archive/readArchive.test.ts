@@ -1,4 +1,11 @@
-import { createReadStream, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  createReadStream,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { pipeline } from 'node:stream';
 import { createGunzip } from 'node:zlib';
 import { tmpdir } from 'node:os';
@@ -8,140 +15,149 @@ import { deleteOldDays, readArchive } from './readArchive.ts';
 
 let dir: string;
 beforeEach(() => {
-	dir = mkdtempSync(join(tmpdir(), 'tapelog-archive-'));
-	vi.spyOn(console, 'error').mockImplementation(() => {});
+  dir = mkdtempSync(join(tmpdir(), 'tapelog-archive-'));
+  vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => {
-	vi.restoreAllMocks();
-	rmSync(dir, { recursive: true, force: true });
+  vi.restoreAllMocks();
+  rmSync(dir, { recursive: true, force: true });
 });
 
 /**
  * Resolves once every pending promise reaction has run: Node empties the microtask queue before it runs an immediate.
  * Taking and handing over turns involves no timer or I/O, so a turn not handed over by then never is.
  */
-const drainMicrotasks = () => new Promise<void>((resolve) => setImmediate(resolve));
+const drainMicrotasks = () =>
+  new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
 
 async function* batches() {
-	yield [1];
-	yield [2];
+  yield [1];
+  yield [2];
 }
 
 it('downloads or reads at most two archives at once in the process', async () => {
-	const downloads: string[] = [];
-	const open = (name: string) =>
-		readArchive(
-			name,
-			async () => {
-				downloads.push(name);
-				return true;
-			},
-			batches,
-		);
-	const first = (await open('a'))![Symbol.asyncIterator]();
-	const second = (await open('b'))![Symbol.asyncIterator]();
-	expect((await first.next()).value).toEqual([1]);
-	expect((await second.next()).value).toEqual([1]);
-	let isThirdOpen = false;
-	const third = open('c').then((parts) => {
-		isThirdOpen = true;
-		return parts;
-	});
-	await drainMicrotasks();
-	expect(downloads).toEqual(['a', 'b']);
-	expect(isThirdOpen).toBe(false);
-	// Stopping a reading ends its turn as reading to the end does.
-	await first.return!(undefined);
-	const reader = (await third)![Symbol.asyncIterator]();
-	expect(downloads).toEqual(['a', 'b', 'c']);
-	const fourth = open('d');
-	expect((await second.next()).value).toEqual([2]);
-	expect((await second.next()).done).toBe(true);
-	await fourth;
-	expect(downloads).toEqual(['a', 'b', 'c', 'd']);
-	await reader.return!(undefined);
+  const downloads: string[] = [];
+  const open = (name: string) =>
+    readArchive(
+      name,
+      async () => {
+        downloads.push(name);
+        return true;
+      },
+      batches,
+    );
+  const first = (await open('a'))![Symbol.asyncIterator]();
+  const second = (await open('b'))![Symbol.asyncIterator]();
+  expect((await first.next()).value).toEqual([1]);
+  expect((await second.next()).value).toEqual([1]);
+  let isThirdOpen = false;
+  const third = open('c').then((parts) => {
+    isThirdOpen = true;
+    return parts;
+  });
+  await drainMicrotasks();
+  expect(downloads).toEqual(['a', 'b']);
+  expect(isThirdOpen).toBe(false);
+  // Stopping a reading ends its turn as reading to the end does.
+  await first.return!(undefined);
+  const reader = (await third)![Symbol.asyncIterator]();
+  expect(downloads).toEqual(['a', 'b', 'c']);
+  const fourth = open('d');
+  expect((await second.next()).value).toEqual([2]);
+  expect((await second.next()).done).toBe(true);
+  await fourth;
+  expect(downloads).toEqual(['a', 'b', 'c', 'd']);
+  await reader.return!(undefined);
 });
 
 it('ends the turn of an archive that is not published or fails to download', async () => {
-	for (let i = 0; i < 3; i++) expect(await readArchive('x', async () => false, batches)).toBeUndefined();
-	for (let i = 0; i < 3; i++) {
-		const failing = readArchive('x', () => Promise.reject(new Error('offline')), batches);
-		await expect(failing).rejects.toThrow('offline');
-	}
-	expect(await readArchive('x', async () => true, batches)).toBeDefined();
+  for (let i = 0; i < 3; i++)
+    expect(await readArchive('x', async () => false, batches)).toBeUndefined();
+  for (let i = 0; i < 3; i++) {
+    const failing = readArchive('x', () => Promise.reject(new Error('offline')), batches);
+    await expect(failing).rejects.toThrow('offline');
+  }
+  expect(await readArchive('x', async () => true, batches)).toBeDefined();
 });
 
 it('deletes an archive that fails to read, so that the next attempt downloads it again', async () => {
-	const path = join(dir, 'day.zip');
-	writeFileSync(path, 'broken');
-	const parts = await readArchive(
-		path,
-		async () => true,
-		() => {
-			throw new Error('Expected a zip with one file');
-		},
-	);
-	await expect(Array.fromAsync(parts!)).rejects.toThrow('Expected a zip');
-	expect(existsSync(path)).toBe(false);
+  const path = join(dir, 'day.zip');
+  writeFileSync(path, 'broken');
+  const parts = await readArchive(
+    path,
+    async () => true,
+    () => {
+      throw new Error('Expected a zip with one file');
+    },
+  );
+  await expect(Array.fromAsync(parts!)).rejects.toThrow('Expected a zip');
+  expect(existsSync(path)).toBe(false);
 });
 
 it('keeps an archive that fails to read because of the file system', async () => {
-	const path = join(dir, 'day.zip');
-	writeFileSync(path, 'good');
-	const busy = Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY', syscall: 'open' });
-	const parts = await readArchive(
-		path,
-		async () => true,
-		() => {
-			throw busy;
-		},
-	);
-	await expect(Array.fromAsync(parts!)).rejects.toBe(busy);
-	expect(existsSync(path)).toBe(true);
+  const path = join(dir, 'day.zip');
+  writeFileSync(path, 'good');
+  const busy = Object.assign(new Error('EBUSY: resource busy or locked'), {
+    code: 'EBUSY',
+    syscall: 'open',
+  });
+  const parts = await readArchive(
+    path,
+    async () => true,
+    () => {
+      throw busy;
+    },
+  );
+  await expect(Array.fromAsync(parts!)).rejects.toBe(busy);
+  expect(existsSync(path)).toBe(true);
 });
 
 it('deletes an archive that fails to unpack', async () => {
-	const path = join(dir, 'day.csv.gz');
-	writeFileSync(path, 'not gzip');
-	const parts = await readArchive(
-		path,
-		async () => true,
-		() => {
-			const text = pipeline(createReadStream(path), createGunzip(), () => {});
-			return (async function* () {
-				for await (const chunk of text) yield [chunk];
-			})();
-		},
-	);
-	await expect(Array.fromAsync(parts!)).rejects.toThrow('incorrect header check');
-	expect(existsSync(path)).toBe(false);
+  const path = join(dir, 'day.csv.gz');
+  writeFileSync(path, 'not gzip');
+  const parts = await readArchive(
+    path,
+    async () => true,
+    () => {
+      const text = pipeline(createReadStream(path), createGunzip(), () => {});
+      return (async function* () {
+        for await (const chunk of text) yield [chunk];
+      })();
+    },
+  );
+  await expect(Array.fromAsync(parts!)).rejects.toThrow('incorrect header check');
+  expect(existsSync(path)).toBe(false);
 });
 
 it('keeps an archive whose reader stops early', async () => {
-	const path = join(dir, 'day.zip');
-	writeFileSync(path, 'good');
-	for await (const _ of (await readArchive(path, async () => true, batches))!) break;
-	expect(existsSync(path)).toBe(true);
+  const path = join(dir, 'day.zip');
+  writeFileSync(path, 'good');
+  const rows = (await readArchive(path, async () => true, batches))![Symbol.asyncIterator]();
+  await rows.next();
+  await rows.return!(undefined);
+  expect(existsSync(path)).toBe(true);
 });
 
 it('deletes archives of days before the 9 days of history kept, and nothing else', async () => {
-	const names = [
-		'BTCUSDT2026-12-12.csv.gz',
-		'BTCUSDT2026-12-13.csv.gz',
-		'BTC-USDT-SWAP-trades-2026-12-12.zip',
-		'BTC-USDT-SWAP-trades-2026-12-13.zip',
-		'BTCUSDT2026-12-21.csv.gz',
-		'notes-2026-01-01.txt',
-	];
-	for (const name of names) writeFileSync(join(dir, name), '');
-	await deleteOldDays(dir, Date.parse('2026-12-22T15:00:00Z'));
-	expect(readdirSync(dir).sort()).toEqual(
-		[
-			'BTCUSDT2026-12-13.csv.gz',
-			'BTC-USDT-SWAP-trades-2026-12-13.zip',
-			'BTCUSDT2026-12-21.csv.gz',
-			'notes-2026-01-01.txt',
-		].sort(),
-	);
-	await deleteOldDays(join(dir, 'missing'), Date.now());
+  const names = [
+    'BTCUSDT2026-12-12.csv.gz',
+    'BTCUSDT2026-12-13.csv.gz',
+    'BTC-USDT-SWAP-trades-2026-12-12.zip',
+    'BTC-USDT-SWAP-trades-2026-12-13.zip',
+    'BTCUSDT2026-12-21.csv.gz',
+    'notes-2026-01-01.txt',
+  ];
+  for (const name of names) writeFileSync(join(dir, name), '');
+  await deleteOldDays(dir, Date.parse('2026-12-22T15:00:00Z'));
+  expect(readdirSync(dir).sort()).toEqual(
+    [
+      'BTCUSDT2026-12-13.csv.gz',
+      'BTC-USDT-SWAP-trades-2026-12-13.zip',
+      'BTCUSDT2026-12-21.csv.gz',
+      'notes-2026-01-01.txt',
+    ].sort(),
+  );
+  await deleteOldDays(join(dir, 'missing'), Date.now());
 });

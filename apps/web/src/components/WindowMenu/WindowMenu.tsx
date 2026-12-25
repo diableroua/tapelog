@@ -2,34 +2,34 @@ import styles from './WindowMenu.module.css';
 
 const ID = 'window-menu';
 
-type Props = {
-	windows: { id: string; name: string; isOpen: boolean }[];
-	/** Nothing can be changed. */
-	isDisabled: boolean;
-	onToggle: (id: string, isOpen: boolean) => void;
-	onReset: () => void;
-};
+interface Props {
+  windows: { id: string; name: string; isOpen: boolean }[];
+  /** Nothing can be changed. */
+  isDisabled: boolean;
+  onToggle: (id: string, isOpen: boolean) => void;
+  onReset: () => void;
+}
 
 /** Opens and closes windows, and puts them all back where they were at first. Closes on a click outside. */
 export function WindowMenu({ windows, isDisabled, onToggle, onReset }: Props) {
-	return (
-		<>
-			<button class={styles.button} popovertarget={ID} disabled={isDisabled}>
-				Windows
-			</button>
-			<div id={ID} popover="auto" class={styles.list}>
-				{windows.map(({ id, name, isOpen }) => (
-					<label key={id}>
-						<input
-							type="checkbox"
-							checked={isOpen}
-							onChange={(event) => onToggle(id, event.currentTarget.checked)}
-						/>
-						{name}
-					</label>
-				))}
-				<button onClick={onReset}>Reset layout</button>
-			</div>
-		</>
-	);
+  return (
+    <>
+      <button class={styles.button} popovertarget={ID} disabled={isDisabled}>
+        Windows
+      </button>
+      <div id={ID} popover="auto" class={styles.list}>
+        {windows.map(({ id, name, isOpen }) => (
+          <label key={id}>
+            <input
+              type="checkbox"
+              checked={isOpen}
+              onChange={(event) => onToggle(id, event.currentTarget.checked)}
+            />
+            {name}
+          </label>
+        ))}
+        <button onClick={onReset}>Reset layout</button>
+      </div>
+    </>
+  );
 }

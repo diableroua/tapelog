@@ -36,7 +36,7 @@ If the task contradicts the spec or a rule, or needs a decision the spec does no
 
 ## Style
 
-Tabs of width 4, Prettier decides the rest. Everything committed is in English. Follow the patterns next to the code you change.
+Airbnb: 2 spaces, 100 columns, rules in `eslint.config.mjs`. Prettier decides the layout. Everything committed is in English. Follow the patterns next to the code you change.
 
 ## Report
 
