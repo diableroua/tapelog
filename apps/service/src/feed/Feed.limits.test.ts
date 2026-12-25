@@ -88,7 +88,7 @@ it('promises nothing for 01:10 when a hole from before yesterday ends today, and
 	launchTs = TODAY - 2 * DAY + HOUR;
 	archives = { [isoDay(TODAY - 2 * DAY)]: beforeYesterday };
 	latest = [{ id: 't0', ts: first.ts - 20_000 }, first];
-	const { storage, feed, spans, tryAt } = start();
+	const { feed, spans, tryAt } = start();
 	feed.push(trade(first), false);
 	await tryAt(30 * MINUTE);
 	expect(spans()).toEqual([
@@ -96,20 +96,23 @@ it('promises nothing for 01:10 when a hole from before yesterday ends today, and
 		['t2', 't2'],
 	]);
 	expect(logged()).toEqual([LINE]);
-	feed.close();
 
-	// Yesterday's archive appears: its part loads, and the part in today is still missing. After a restart, as a
-	// connector that has read the day before yesterday starts the hole at yesterday and waits for today's archive.
+	// Yesterday's archive appears while the connector runs on: its part loads, the part in today is still missing.
 	archives[isoDay(TODAY - DAY)] = yesterday;
-	const restarted = start(storage);
-	restarted.feed.push(trade({ id: 't3', ts: first.ts + 1000 }), true);
-	await restarted.tryAt(75 * MINUTE);
+	await tryAt(75 * MINUTE);
 	expect(spans()).toEqual([
 		['a1', 'y2'],
-		['t2', 't3'],
+		['t2', 't2'],
 	]);
-	expect(logged()).toEqual([LINE, LINE]);
-	restarted.feed.close();
+	const readsOfYesterday = () =>
+		vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes(`BTCUSDT${isoDay(TODAY - DAY)}`)).length;
+	const reads = readsOfYesterday();
+
+	// Its trades are stored, so later attempts do not read the large archive again.
+	await tryAt(3 * HOUR);
+	await tryAt(5 * HOUR);
+	expect(readsOfYesterday()).toBe(reads);
+	feed.close();
 });
 
 for (const reaches of [false, true]) {

@@ -130,8 +130,10 @@ export class BybitExchange implements Exchange {
 		const isTodayMissing = hole.before.ts >= todayTs && !reaches(latest, todayFrom);
 		// The service keeps what was loaded before an error, except what it read since it last saved. So the days
 		// before yesterday are worth loading, but a hole that starts later would read yesterday's 91 MB again at every
-		// attempt: it waits for tomorrow's archive.
-		if (isTodayMissing && cursor.position.ts >= todayTs - DAY) throw noToday(latest, todayTs);
+		// attempt: it waits for tomorrow's archive. Judged by the last stored trade: the start of the cursor is already
+		// past the days read before, and yesterday would be left out when its archive appears.
+		const storedTs = hole.after?.ts ?? cursor.position.ts;
+		if (isTodayMissing && storedTs >= todayTs - DAY) throw noToday(latest, todayTs);
 		while (!cursor.isDone && !reaches(latest, cursor.position)) {
 			if (cursor.position.ts >= todayTs) throw noToday(latest, todayTs);
 			yield* this.#archive.take(cursor, symbol, hole.before.ts);
