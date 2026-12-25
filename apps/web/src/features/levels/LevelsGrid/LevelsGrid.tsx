@@ -1,7 +1,7 @@
 import { levelOf } from '@tapelog/core';
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { statusOf, type LevelsView, type LiveState } from '../../../api';
-import { useLive } from '../../../hooks';
+import { useHover, useLive } from '../../../hooks';
 import { ALL_FIELDS, COMPACT_FIELDS } from '../constants';
 import { GridLine } from '../GridLine';
 import { GroupHead } from '../GroupHead';
@@ -83,6 +83,12 @@ export function LevelsGrid(props: Props) {
   });
   const { point, focus: highlightFocus } = useHighlight(onHover);
   useLayoutEffect(() => highlightFocus(focus.byKeys), [highlightFocus, focus.byKeys]);
+  useHover(grid, {
+    onLeave: () => {
+      point(null);
+      pointAt(null);
+    },
+  });
   /** An empty cell opens nothing. A summary cell opens the level of the reference market. */
   const choose = (cell: GridCell | null) => {
     if (!cell) return;
@@ -115,10 +121,6 @@ export function LevelsGrid(props: Props) {
       onPointerOver={(event) => {
         point(cellOf(event.target)?.level ?? null);
         pointAt(event.target);
-      }}
-      onPointerLeave={() => {
-        point(null);
-        pointAt(null);
       }}
       onTouchStart={touch}
       onWheel={userActed}
