@@ -51,7 +51,7 @@ export function useTape(market: number, minUsd: number, period: Period): Tape {
       clearTimeout(timer);
       unsubscribe();
     };
-  }, [key, connections, isLoading, attempt]);
+  }, [key, market, minUsd, period, connections, isLoading, attempt]);
 
   return state?.key === key ? state : {};
 }

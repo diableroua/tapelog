@@ -26,7 +26,7 @@ export function LevelsSource({ levelMarkets, query, levels }: Props) {
     query,
   );
   // Before the screen is drawn: old levels never appear at the prices of a new step.
-  useLayoutEffect(() => levels.set({ data, error }), [data, error]);
-  useLayoutEffect(() => () => levels.set({ data: undefined, error: undefined }), []);
+  useLayoutEffect(() => levels.set({ data, error }), [levels, data, error]);
+  useLayoutEffect(() => () => levels.set({ data: undefined, error: undefined }), [levels]);
   return null;
 }

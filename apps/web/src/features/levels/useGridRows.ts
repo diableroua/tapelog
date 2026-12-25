@@ -1,37 +1,50 @@
-import { useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import type { LevelsView } from '../../api';
 import { alignedRows, inRange, reuseRows, sameNumbers } from './helpers';
-import type { GridRow } from './types';
-
-type Range = { low: number; high: number } | null;
 
 const volumeOf = (row: { buyUsd: number; sellUsd: number } | undefined) =>
   row ? row.buyUsd + row.sellUsd : 0;
 
+/** `next` with what `keep` finds equal in the last draw taken from there, so that it keeps its identity. */
+function useKept<T>(next: T, keep: (drawn: T, next: T) => T): T {
+  const drawn = useRef(next);
+  const kept = useMemo(
+    () => (drawn.current === next ? next : keep(drawn.current, next)),
+    [keep, next],
+  );
+  useLayoutEffect(() => {
+    drawn.current = kept;
+  });
+  return kept;
+}
+
 /**
  * Rows of the grid and the largest volumes their bars are measured by. Rows and maxima that did not change since the
  * last poll keep their identity, so that only the lines that changed are drawn again.
- * `all` holds every level of the period, `rows` those in the range.
+ * `all` holds every level of the period, `rows` those from `low` to `high`, all without these bounds.
  */
 export function useGridRows(
   view: LevelsView | undefined,
   columns: (number | null)[],
   step: number,
-  range: Range,
+  low: number | null,
+  high: number | null,
 ) {
-  const previous = useRef<GridRow[]>([]);
-  const all = useMemo(() => {
-    const next = view ? alignedRows(view, columns, step) : [];
-    previous.current = reuseRows(previous.current, next);
-    return previous.current;
-  }, [view, columns.join(), step]);
-  const rows = useMemo(() => inRange(all, range), [all, range?.low, range?.high]);
-
-  const maxima = useRef<number[]>([]);
-  maxima.current = sameNumbers(
-    maxima.current,
+  // By value: the screen makes a new list of columns at every draw.
+  const key = JSON.stringify(columns);
+  const aligned = useMemo(
+    () => (view ? alignedRows(view, JSON.parse(key) as (number | null)[], step) : []),
+    [view, key, step],
+  );
+  const all = useKept(aligned, reuseRows);
+  const rows = useMemo(
+    () => inRange(all, low === null || high === null ? null : { low, high }),
+    [all, low, high],
+  );
+  const maxima = useKept(
     columns.map((_, i) => Math.max(...rows.map((row) => volumeOf(row.cells[i])))),
+    sameNumbers,
   );
   const summaryMax = Math.max(...rows.map((row) => volumeOf(row.summary)));
-  return { all, rows, maxima: maxima.current, summaryMax };
+  return { all, rows, maxima, summaryMax };
 }

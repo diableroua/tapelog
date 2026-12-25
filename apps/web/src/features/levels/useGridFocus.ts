@@ -49,10 +49,10 @@ export function useGridFocus(
   const [isByKeys, setIsByKeys] = useState(false);
   /** The cell focused when the window lost the focus: it gets it back as it was. */
   const left = useRef<EventTarget | null>(null);
-  // A focused line that leaves the grid takes the focus along without an event.
+  // A focused cell that leaves the grid takes the focus along without an event.
   useLayoutEffect(() => {
     if (isByKeys && !grid.current?.contains(document.activeElement)) setIsByKeys(false);
-  });
+  }, [grid, isByKeys, rows, columnCount]);
   const has = (level: number | null | undefined) => rows.some((row) => row.level === level);
   let level = rows[0]?.level ?? null;
   if (has(focused?.level)) level = focused!.level;
