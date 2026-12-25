@@ -13,8 +13,8 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   use: {
     viewport: { width: 1920, height: 1080 },
-    // The page shows local time.
-    timezoneId: 'UTC',
+    // The page shows local time: here always 5 h after UTC, see `clock` in the tests.
+    timezoneId: 'Asia/Karachi',
     trace: 'retain-on-failure',
   },
 });

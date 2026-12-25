@@ -27,9 +27,11 @@ const MORNING = [
 /** Half an hour later, a sell of 50 000 dollars: larger than only 2 of the 4 series before it. */
 const LATER = [trade(33 * MINUTE, -1, 0.5, 100_000)];
 
+/** The time zone of the page in playwright.config.ts, which has no summer time. */
+const ZONE = 5 * 60 * MINUTE;
 /** Local time as the page shows it, with the date when that was yesterday. */
 const clock = (ms: number, length: number) =>
-  `(?:\\d\\d\\.\\d\\d )?${new Date(START + ms).toISOString().slice(11, 11 + length)}`;
+  `(?:\\d\\d\\.\\d\\d )?${new Date(START + ms + ZONE).toISOString().slice(11, 11 + length)}`;
 const tapeRow = (ms: number, values: string) =>
   new RegExp(`^${clock(ms, 8)}\\s${values.split(' ').map(RegExp.escape).join('\\s')}$`);
 
@@ -121,7 +123,12 @@ test('keeps windows moved, resized and closed after a reload', async ({ page }) 
     targetPosition: { x: 20, y: levels.height / 2 },
   });
   await expect.poll(async () => (await placeOf('Marks')).x).toBe(levels.x);
-  expect((await placeOf('Levels')).x).toBeGreaterThan(levels.x + levels.width / 3);
+  // They split the place of the levels in two; a swap would give each the whole place of the other.
+  for (const name of ['Marks', 'Levels']) {
+    const { width, height } = await placeOf(name);
+    expect(Math.abs(width - levels.width / 2), `width of ${name}`).toBeLessThan(5);
+    expect(height, `height of ${name}`).toBeCloseTo(levels.height, 0);
+  }
 
   // The line between the levels and the status goes 200 px to the left.
   const status = await placeOf('Status');
