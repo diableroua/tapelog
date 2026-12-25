@@ -12,16 +12,22 @@ interface Recorded {
 export function useMarkets() {
   const [state, setState] = useState<Recorded>();
   useEffect(() => {
+    let isActive = true;
     let timer: ReturnType<typeof setTimeout>;
     const load = () =>
       Promise.all([request<Market[]>('markets'), request<Venue[]>('venues')]).then(
-        ([markets, venues]) => setState({ markets, venues }),
+        ([markets, venues]) => {
+          if (isActive) setState({ markets, venues });
+        },
         () => {
-          timer = setTimeout(load, RETRY_MS);
+          if (isActive) timer = setTimeout(load, RETRY_MS);
         },
       );
     void load();
-    return () => clearTimeout(timer);
+    return () => {
+      isActive = false;
+      clearTimeout(timer);
+    };
   }, []);
   const setMarkets = (change: (markets: Market[]) => Market[]) =>
     setState((old) => old && { ...old, markets: change(old.markets) });

@@ -36,19 +36,25 @@ export function useLayout(present: string[]) {
   );
 
   useEffect(() => {
+    let isActive = true;
     let timer: ReturnType<typeof setTimeout>;
     const load = () =>
       request<Layout | null>('layout')
         .then((layout) => {
+          if (!isActive) return;
           setFailed(false);
           setSaved(repairLayout(layout));
         })
         .catch(() => {
+          if (!isActive) return;
           setFailed(true);
           timer = setTimeout(load, RETRY_MS);
         });
     void load();
-    return () => clearTimeout(timer);
+    return () => {
+      isActive = false;
+      clearTimeout(timer);
+    };
   }, []);
 
   useEffect(() => {
