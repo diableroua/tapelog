@@ -99,6 +99,7 @@ export function LevelsGrid(props: Props) {
   else if (!all.length) note = 'No data for this period yet';
   else if (!rows.length) note = `No trades within ±${rangePct}% of the price`;
   return (
+    // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- its cells take the focus, one of them the tab stop
     <div
       ref={grid}
       role="grid"

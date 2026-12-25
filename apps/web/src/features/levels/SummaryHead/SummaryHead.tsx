@@ -28,7 +28,9 @@ export function SummaryHead({ incomplete, error, onGoToPrice, followPrice, onFol
       kind="summary"
       action={
         <>
-          <button onClick={onGoToPrice}>Go to price</button>
+          <button type="button" onClick={onGoToPrice}>
+            Go to price
+          </button>
           <label {...tip(FOLLOW_HINT)}>
             <input
               type="checkbox"

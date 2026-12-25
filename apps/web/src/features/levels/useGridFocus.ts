@@ -51,6 +51,7 @@ export function useGridFocus(
   const left = useRef<EventTarget | null>(null);
   // A focused cell that leaves the grid takes the focus along without an event.
   useLayoutEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- only the page knows, after the lines have changed
     if (isByKeys && !grid.current?.contains(document.activeElement)) setIsByKeys(false);
   }, [grid, isByKeys, rows, columnCount]);
   const has = (level: number | null | undefined) => rows.some((row) => row.level === level);

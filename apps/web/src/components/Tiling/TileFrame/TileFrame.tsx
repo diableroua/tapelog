@@ -20,6 +20,7 @@ export function TileFrame({ id, style, title, children, onGrab, onClose }: Props
       <header className={styles.bar} onPointerDown={(event) => onGrab(id, event)}>
         <span className={styles.title}>{title}</span>
         <button
+          type="button"
           className={styles.close}
           {...tip('Close the window')}
           aria-label="Close"

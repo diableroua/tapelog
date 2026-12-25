@@ -18,6 +18,7 @@ export function ButtonGroup<T extends string | number>({
     <div className={styles.group}>
       {options.map((option) => (
         <button
+          type="button"
           key={option}
           className={option === value ? styles.active : ''}
           aria-pressed={option === value}

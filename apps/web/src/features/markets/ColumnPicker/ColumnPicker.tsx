@@ -77,6 +77,7 @@ export function ColumnPicker({ exchange, coin, markets, market, onChoose, onAdd,
       )}
       {market && markets.length > 1 && (
         <button
+          type="button"
           disabled={isBusy}
           aria-label={`Stop recording ${market.symbol}`}
           {...tip(`Stop recording ${market.symbol}. Stored data stays`)}
@@ -86,7 +87,7 @@ export function ColumnPicker({ exchange, coin, markets, market, onChoose, onAdd,
         </button>
       )}
       {offer && (
-        <button disabled={isBusy} onClick={() => choose(offer.symbol)}>
+        <button type="button" disabled={isBusy} onClick={() => choose(offer.symbol)}>
           Record {offer.symbol}
         </button>
       )}

@@ -5,6 +5,8 @@ import { LABEL_LETTERS, bps, exactPrice, time, tone, usd } from '../../../lib';
 import { DROP, LARGE_RANK } from '../constants';
 import styles from './TapeRow.module.css';
 
+const RETENTION = ['ret10', 'ret60', 'ret300'] as const;
+
 interface Props {
   row: SeriesRow;
   tickSize: number;
@@ -23,9 +25,9 @@ export const TapeRow = memo(({ row, tickSize, labels, mark }: Props) => (
     <td data-drop={DROP.efficiency}>
       {row.efficiency === null ? '·' : Math.round(row.efficiency)}
     </td>
-    {[row.ret10, row.ret60, row.ret300].map((move, i) => (
-      <td key={i} className={tone(move)} data-drop={DROP.retention[i]}>
-        {bps(move)}
+    {RETENTION.map((name, i) => (
+      <td key={name} className={tone(row[name])} data-drop={DROP.retention[i]}>
+        {bps(row[name])}
       </td>
     ))}
     {labels && (

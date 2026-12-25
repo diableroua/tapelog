@@ -38,6 +38,8 @@ export const GridLine = memo((props: Props) => {
     isPartial,
     referenceIndex,
     labels,
+    isCurrent,
+    isSelected,
     focusColumn,
   } = props;
   const cellClass = (column: number, kind: string | undefined) => {
@@ -47,8 +49,8 @@ export const GridLine = memo((props: Props) => {
   return (
     <div
       role="row"
-      className={`${styles.line} ${props.isSelected ? styles.selected : ''}`}
-      aria-selected={props.isSelected}
+      className={`${styles.line} ${isSelected ? styles.selected : ''}`}
+      aria-selected={isSelected}
       data-level={row.level}
     >
       <div
@@ -56,7 +58,7 @@ export const GridLine = memo((props: Props) => {
         className={cellClass(SUMMARY_COLUMN, styles.summary)}
         data-column={SUMMARY_COLUMN}
         tabIndex={focusColumn === SUMMARY_COLUMN ? 0 : -1}
-        aria-current={props.isCurrent || undefined}
+        aria-current={isCurrent || undefined}
       >
         <SummaryCell
           price={row.price}
@@ -65,11 +67,12 @@ export const GridLine = memo((props: Props) => {
           maxUsd={summaryMax}
           names={names}
           isPartial={isPartial}
-          isCurrent={props.isCurrent}
+          isCurrent={isCurrent}
         />
       </div>
       {row.cells.map((cell, i) => (
         <div
+          // eslint-disable-next-line react/no-array-index-key -- a cell is its place: column i of the grid
           key={i}
           role="gridcell"
           className={cellClass(i, styles.group)}

@@ -14,7 +14,7 @@ interface Props {
 export function WindowMenu({ windows, isDisabled, onToggle, onReset }: Props) {
   return (
     <>
-      <button className={styles.button} popoverTarget={ID} disabled={isDisabled}>
+      <button type="button" className={styles.button} popoverTarget={ID} disabled={isDisabled}>
         Windows
       </button>
       <div id={ID} popover="auto" className={styles.list}>
@@ -28,7 +28,9 @@ export function WindowMenu({ windows, isDisabled, onToggle, onReset }: Props) {
             {name}
           </label>
         ))}
-        <button onClick={onReset}>Reset layout</button>
+        <button type="button" onClick={onReset}>
+          Reset layout
+        </button>
       </div>
     </>
   );

@@ -9,6 +9,7 @@ const volumeOf = (row: { buyUsd: number; sellUsd: number } | undefined) =>
 function useKept<T>(next: T, keep: (drawn: T, next: T) => T): T {
   const drawn = useRef(next);
   const kept = useMemo(
+    // eslint-disable-next-line react-hooks/refs -- the values never depend on it, only which of two equal objects is taken
     () => (drawn.current === next ? next : keep(drawn.current, next)),
     [keep, next],
   );

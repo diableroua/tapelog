@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import styles from './SearchSelect.module.css';
 
 interface Option {
@@ -24,6 +24,7 @@ export function SearchSelect({ label, value, placeholder, search, empty, onChoos
   /** The typed text, null while closed. */
   const [text, setText] = useState<string | null>(null);
   const [active, setActive] = useState(0);
+  const listId = useId();
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const isOpen = text !== null;
@@ -63,6 +64,7 @@ export function SearchSelect({ label, value, placeholder, search, empty, onChoos
         role="combobox"
         aria-label={label}
         aria-expanded={isOpen}
+        aria-controls={isOpen ? listId : undefined}
         spellCheck={false}
         placeholder={isOpen && value ? value : placeholder}
         value={text ?? value}
@@ -76,12 +78,14 @@ export function SearchSelect({ label, value, placeholder, search, empty, onChoos
         // so that a click is not lost with the list.
         <ul
           ref={list}
+          id={listId}
           popover="manual"
           className={styles.list}
           role="listbox"
           onPointerDown={(event) => event.preventDefault()}
         >
           {options.map((option, i) => (
+            // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- the field keeps the focus and takes the keys
             <li
               key={option.value}
               className={`${styles.option} ${i === active ? styles.active : ''}`}
