@@ -1,10 +1,25 @@
-import { DAY, dayStart, isoDay, type Trade } from '@tapelog/core';
+import { DAY, HOUR, MINUTE, dayStart, isoDay, isoTime, type Trade } from '@tapelog/core';
+import { HistoryLimit } from '../HistoryLimit.ts';
 import type { HoleCursor, HolePosition } from '../HoleCursor.ts';
 import type { Hole } from '../types.ts';
 import { readArchiveDay } from './archive.ts';
 
 /** About this many trades are given to the cursor at once, so a day is never held in memory. */
 const PART = 20_000;
+/** The archive of a day appears about 01:10 UTC the next day. */
+const PUBLISHED_AFTER_MS = DAY + 70 * MINUTE;
+/** From then on a missing archive is no longer just late. */
+const LATE_AFTER_MS = DAY + 3 * HOUR;
+
+/** The limit of a day whose archive does not exist yet. */
+export function notPublished(dayTs: number, message: string) {
+	const availableTs = dayTs + PUBLISHED_AFTER_MS;
+	const time = isoTime(availableTs).slice(0, 16).replace('T', ' ');
+	return new HistoryLimit(message, {
+		limit: `no archive of ${isoDay(dayTs)} yet, it appears about ${time} UTC`,
+		availableTs,
+	});
+}
 
 /**
  * Batches of at least PART trades that end where a millisecond ends, the last one with the rest. Every part then
@@ -56,7 +71,10 @@ export class ArchiveDays {
 	async *take(cursor: HoleCursor, symbol: string): AsyncGenerator<Trade[]> {
 		const dayTs = dayStart(cursor.position.ts);
 		const parts = await readArchiveDay(this.#dir, symbol, dayTs);
-		if (!parts) throw new Error(`Bybit has not published the archive of ${symbol} for ${isoDay(dayTs)} yet`);
+		if (!parts) {
+			const message = `Bybit has not published the archive of ${symbol} for ${isoDay(dayTs)} yet`;
+			throw Date.now() < dayTs + LATE_AFTER_MS ? notPublished(dayTs, message) : new Error(message);
+		}
 
 		let fromTs = dayTs;
 		/** The part read last, given to the cursor once the next one shows where its time ends. */

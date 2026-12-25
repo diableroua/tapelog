@@ -44,6 +44,9 @@ export interface Exchange {
 	 * that nothing was missed since `after` (consecutive ids, or a list of latest trades that reaches back past it).
 	 */
 	openStream(instrument: Instrument, handlers: StreamHandlers, after?: TradePoint): () => void;
-	/** All trades of the hole in order, in batches. Throws when any of them cannot be loaded. */
+	/**
+	 * All trades of the hole in order, in batches. Throws when any of them cannot be loaded: a HistoryLimit when the
+	 * exchange does not offer them by its own rules, any other error when something failed.
+	 */
 	loadHole(instrument: Instrument, hole: Hole): AsyncIterable<Trade[]>;
 }

@@ -2,6 +2,7 @@ import { DAY, type Trade } from '@tapelog/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { settle } from '../fakeTime.ts';
 import { openSocket } from '../openSocket.ts';
+import { HistoryLimit } from '../HistoryLimit.ts';
 import type { Hole, TradePoint } from '../types.ts';
 import { readFixture } from './fixtures/readFixture.ts';
 import { HyperliquidExchange } from './HyperliquidExchange.ts';
@@ -471,6 +472,21 @@ describe('loadHole', () => {
 		const first = between(0, 0).before;
 		const hole = { after: undefined, fromTs: first.ts - 8 * DAY, before: first };
 		await expect(load(hole)).rejects.toThrow(/^Hyperliquid keeps no trade history$/);
+	});
+
+	it('gives a limit only for trades it no longer has, and a plain error for a wrong answer', async () => {
+		const failure = (hole: Hole) => load(hole).catch((error: unknown) => error);
+		const old = { ...between(0, 0), after: { id: 1, ts: 0 } };
+		const limit = await failure(old);
+		expect(limit).toBeInstanceOf(HistoryLimit);
+		expect(limit).toMatchObject({ limit: 'no trade history beyond the last 10 trades', availableTs: undefined });
+		// The list has the trade before the hole, but not the one after it.
+		const lagging = await failure({ ...between(8, 1), before: { id: 2, ts: latest[0]!.time } });
+		expect(lagging).toMatchObject({ message: 'Hyperliquid has no trade 2 after the hole' });
+		expect(lagging).not.toBeInstanceOf(HistoryLimit);
+		vi.mocked(fetch).mockResolvedValueOnce(Response.json([null]));
+		const broken = await failure(old);
+		expect(broken).toBeInstanceOf(TypeError);
 	});
 
 	it('tries a failed request again, and passes on the error of the last attempt', async () => {

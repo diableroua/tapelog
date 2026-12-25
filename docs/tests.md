@@ -13,8 +13,8 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 | Module | Proven | Weak | Flaky risk | Missing |
 |---|---|---|---|---|
 | packages/core | 26 | 0 | 0 | 0 |
-| packages/exchanges | 24 | 0 | 0 | 0 |
-| apps/service | 35 | 0 | 0 | 1 |
+| packages/exchanges | 25 | 0 | 0 | 0 |
+| apps/service | 36 | 0 | 0 | 1 |
 | apps/web | 23 | 0 | 0 | 1 |
 | apps/research | 7 | 0 | 0 | 0 |
 | Root rules | 3 | 0 | 0 | 0 |
@@ -67,6 +67,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | A recorded minute of trades sums to the exchange's own 1-minute candle | `binance/minute.test.ts:19,30`, `okx/minute.test.ts:46`, `bybit/minute.test.ts:18`, `hyperliquid/minute.test.ts:17` | proven (E22–E25) |
 | Bybit archive time: 4th decimal dropped | `bybit/archive.test.ts:40-56` | proven (E14) |
 | Bybit day read in parts that end where a ms ends | `bybit/loadHole.test.ts:192` | proven (BY1, BY2) |
+| A limit of the exchange is told from a failure by its type (`HistoryLimit`): Bybit days without an archive until 3 h after them, Hyperliquid trades beyond the last 10 | `bybit/loadHole.test.ts`, `hyperliquid/HyperliquidExchange.test.ts` | proven (BY3–BY5, HL1, HL2) |
 | Hyperliquid `B`/`A` aggressor side | `hyperliquid/HyperliquidExchange.test.ts:123` | proven (E13) |
 | `kPEPE` is `1000PEPE` | `hyperliquid/tickers.test.ts:5` | proven (E15) |
 | Unordered ids: snapshot past the last trade continues as next | `RecentIds.test.ts:108-170`, `bybit/...:165`, `hyperliquid/...:145` | proven (E6) |
@@ -96,6 +97,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Long hole: permanent after 1 h, ≥ 5 failures and 24 h stored | `feed/Feed.failures.test.ts:134,167,392`, `feed/Feed.test.ts:263` | proven (S5, FD2) |
 | Failure counting: connected, nothing stored, storing not failed | `feed/Feed.failures.test.ts:515-718` | proven (S6) |
 | Retry slows 30 s doubling to 30 min and no further | `feed/Feed.failures.test.ts:463,620` | proven (S7) |
+| A limit of the exchange is logged as one line without a stack, once until its gap is filled, with what happens to the gap; failures keep their stack; the status shows both; lines name exchange and type | `feed/Feed.failures.test.ts` | proven (LL1–LL8) |
 | Cut late hole: waits 3 attempts, then new warm-up; filled late keeps ranks | `feed/Feed.textIds.test.ts:336-365` | proven |
 | A short hole filled late is ranked against its full 24 h (`RANK_KEEP_MS`) | `feed/Feed.failures.test.ts:791` | proven (S31, S31c); 1 h margin open (S31b) |
 | A run is cut once | `feed/Feed.textIds.test.ts:202`, `RecentIds.test.ts:205` | proven |
@@ -310,6 +312,11 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | E25 | `hyperliquid/trades`: size × 1.0001 | KILLED: Hyperliquid minute candle test |
 | BY1 | `ArchiveDays`: part cut anywhere, not at a ms end | KILLED: "reads a large day in parts that end where a millisecond does" |
 | BY2 | `ArchiveDays`: cut one trade early | KILLED: same |
+| BY3 | `notPublished`: the limit has the message with its changing time | KILLED: "gives one limit for a day without its archive…" |
+| BY4 | `ArchiveDays`: a missing archive is a limit for ever | KILLED: same |
+| BY5 | `notPublished`: available at midnight, not at 01:10 | KILLED: same |
+| HL1 | `HyperliquidExchange`: a list without the trade after the hole is a limit too | KILLED: "gives a limit only for trades it no longer has…" |
+| HL2 | `HyperliquidExchange`: no history is a plain error | KILLED: same |
 | UZ1 | `unzipRows`: chunks not cut at a line end | KILLED: "gives the rows of a large file in batches that never cut a row" |
 | DL1 | `downloadFile`: 3 attempts | KILLED: "tries again after a server error, then gives up" |
 | DL2 | `downloadFile`: data does not reset the stall timer | KILLED: "waits for a slow download as long as data keeps coming" |
@@ -367,6 +374,14 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | FD2 | `Feed`: give up after 4 failures | KILLED: "counts an attempt once even when settling fails after loading" |
 | FD3 | `Ingest`: trades over 4.9 coins dropped | SURVIVED `Feed.test.ts`: equivalent for a one-pass reference |
 | FD4 | `Feed.push`: a break only before the first trade | KILLED: "gives the same data as one pass when the stream starts late and breaks" |
+| LL1 | `Feed`: a limit logged at every attempt | KILLED: "logs a limit of the exchange once without a stack…" |
+| LL2 | `Feed`: a limit logged also as a failure, with its stack | KILLED: same |
+| LL3 | `Feed`: the limits of filled holes remembered | KILLED: same |
+| LL4 | `Feed`: the line has the message, whose time changes | KILLED: same |
+| LL5 | `Feed`: a gap said to be filled without the 30 min between attempts | KILLED: "says that a gap is filled only when it is still tried 30 min after…" |
+| LL6 | `Feed`: a failure of a later hole hidden behind a limit | KILLED: "logs a failure of one hole in full beside the limit of another" |
+| LL7 | `Feed`: only the symbol in the log | KILLED: "logs a limit of the exchange once without a stack…" |
+| LL8 | `Feed`: a limit not shown in the status | KILLED: same |
 | W1 | `status/helpers`: keep empty gaps | KILLED: "cuts the gaps of the service to the period" |
 | W2 | `levels/helpers`: incomplete columns not listed | KILLED: "counts only aligned columns without long gaps…" |
 | W3 | `format`: unknown shown as 0.0 | KILLED: "bps has no sign for zero and a dot for unknown" |

@@ -1,7 +1,7 @@
 import { setImmediate } from 'node:timers/promises';
 import type { Interval, Market, SeriesRow, Status } from '@tapelog/contracts';
 import { DAY, DEFAULTS, HOUR, MINUTE, SECOND, dayStart, type Trade } from '@tapelog/core';
-import type { Exchange, TradePoint } from '@tapelog/exchanges';
+import { HistoryLimit, type Exchange, type TradePoint } from '@tapelog/exchanges';
 import { gapsOf, type Segment, type Storage } from '../storage/index.ts';
 import { HistoryLoader, type HoleFailure } from './HistoryLoader.ts';
 import { Ingest } from './Ingest.ts';
@@ -42,6 +42,12 @@ export function statusGaps(segments: Segment[], offline: Interval[]) {
 	return gapsOf(segments, 0, now, offline, now);
 }
 
+const LOAD_FAILED = 'Cannot load history';
+
+/** What the interface shows of an error. */
+const messageOf = (what: string, error: unknown) =>
+	`${what}: ${error instanceof Error ? error.message : String(error)}`;
+
 /** The code or message of an error's cause, when it says more than the error itself. */
 function reasonOf(error: unknown): string | undefined {
 	const cause: unknown = error instanceof Error ? error.cause : undefined;
@@ -50,6 +56,18 @@ function reasonOf(error: unknown): string | undefined {
 	const reason = code ?? message;
 	if (reason === undefined || (error instanceof Error && reason === error.message)) return undefined;
 	return String(reason);
+}
+
+/**
+ * What is said once about a hole the exchange has no trades for, and what happens next. Every hole is tried until 24 h
+ * after it are stored, the last times up to 30 min apart.
+ */
+function limitLine({ limit, availableTs }: HistoryLimit, { right }: FoundHole): string {
+	const line = `History is incomplete: ${limit}`;
+	if (availableTs === undefined) return `${line}; the gap stays`;
+	return right.fromTs + SHORT_RETRY_MS >= availableTs + MAX_RETRY_MS
+		? `${line}; the gap is filled then`
+		: `${line}; the gap may stay, as it is tried only until 24 h after it are stored`;
 }
 
 /** A short or late hole that failed with an error of the exchange shows as a gap. A failure to store never does. */
@@ -122,6 +140,8 @@ export class Feed {
 	#cutBefore = new Map<Trade['id'], number>();
 	/** Messages of the errors logged in full, as a known one that an exchange gives at every attempt. */
 	#logged = new Set<string>();
+	/** The limit of the exchange last met by each hole still to fill, by the first trade after it. */
+	#limits = new Map<Segment['firstId'], string>();
 	/** Stored segments for the status: read again when they change other than by live trades extending the last. */
 	#segments: Segment[] = [];
 
@@ -136,6 +156,12 @@ export class Feed {
 		this.after = stored && { id: stored.lastId, ts: stored.toTs };
 		this.#offlineSince = stored?.toTs;
 		this.#live = this.#startLive(stored);
+	}
+
+	/** In the log: several markets can have the same symbol. */
+	get #name() {
+		const { exchange, type, symbol } = this.market;
+		return `${exchange} ${type} ${symbol}`;
 	}
 
 	get isConnected() {
@@ -175,7 +201,7 @@ export class Feed {
 	cut(after: TradePoint, before: TradePoint) {
 		for (const [id, ts] of this.#cutBefore) if (ts < before.ts - CUT_KEEP_MS) this.#cutBefore.delete(id);
 		if (this.#cutBefore.has(before.id)) {
-			console.error(this.market.symbol, `Trades before ${before.id} were cut already: not cut again`);
+			console.error(this.#name, `Trades before ${before.id} were cut already: not cut again`);
 			return;
 		}
 		const live = this.#live;
@@ -184,10 +210,7 @@ export class Feed {
 		try {
 			const segment = this.#storage.segments.list(this.market.id).at(-1);
 			if (!segment || segment.id !== live.segmentId || !holds(segment, after, before)) {
-				console.error(
-					this.market.symbol,
-					`Missing trades before ${before.id} are not in the live data: not cut`,
-				);
+				console.error(this.#name, `Missing trades before ${before.id} are not in the live data: not cut`);
 				return;
 			}
 			live.segmentId = this.#storage.segments.split(this.market.id, segment, after, before);
@@ -400,6 +423,7 @@ export class Feed {
 		const holes = this.#loader.holes(startTs);
 		const ids = new Set(holes.map((hole) => hole.right.firstId));
 		for (const id of this.#attempts.keys()) if (!ids.has(id)) this.#attempts.delete(id);
+		for (const id of this.#limits.keys()) if (!ids.has(id)) this.#limits.delete(id);
 		for (const id of this.#cutHoles) if (!ids.has(id)) this.#cutHoles.delete(id);
 		if (!failures.length) return;
 		for (const failure of failures) {
@@ -410,8 +434,11 @@ export class Feed {
 		}
 		// A short hole that is tried again is not an error: it shows as a gap.
 		const shown = failures.find((failure) => !isQuiet(failure));
-		const message = this.#report('Cannot load history', (shown ?? failures[0]!).error);
-		if (shown) this.#loadError = message;
+		if (shown) this.#loadError = messageOf(LOAD_FAILED, shown.error);
+		this.#logLimits(failures);
+		const unexpected = failures.filter(({ error }) => !(error instanceof HistoryLimit));
+		const logged = unexpected.find((failure) => !isQuiet(failure)) ?? unexpected[0];
+		if (logged) this.#report(LOAD_FAILED, logged.error);
 		const waiting = holes.filter((hole) => this.#isWaitedFor(hole) && !this.#canPass(hole));
 		const counts = (waiting.length ? waiting : holes).map(
 			({ right }) => this.#attempts.get(right.firstId)?.failures,
@@ -511,21 +538,31 @@ export class Feed {
 		this.#prunedTs = now;
 	}
 
+	/** One line for each limit of the exchange, and again only after no hole still to fill had it. */
+	#logLimits(failures: HoleFailure[]) {
+		for (const { hole, error } of failures) {
+			if (!(error instanceof HistoryLimit)) continue;
+			const line = limitLine(error, hole);
+			if (![...this.#limits.values()].includes(line)) console.error(this.#name, line);
+			this.#limits.set(hole.right.firstId, line);
+		}
+	}
+
 	/**
 	 * Logs an error in full the first time, and as one line when the same one repeats. Its cause is part of it:
 	 * `fetch failed` hides whether the name was not found or the connection was reset.
 	 */
 	#report(what: string, error: unknown): string {
-		const message = `${what}: ${error instanceof Error ? error.message : String(error)}`;
+		const message = messageOf(what, error);
 		const reason = reasonOf(error);
 		const line = reason === undefined ? message : `${message} (${reason})`;
 		if (this.#logged.has(line)) {
-			console.error(this.market.symbol, line);
+			console.error(this.#name, line);
 			return message;
 		}
 		if (this.#logged.size >= LOGGED_KEEP) this.#logged.clear();
 		this.#logged.add(line);
-		console.error(this.market.symbol, what, error);
+		console.error(this.#name, what, error);
 		return message;
 	}
 }

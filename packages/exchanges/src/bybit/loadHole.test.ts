@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { DAY, HOUR, type Trade } from '@tapelog/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { HistoryLimit } from '../HistoryLimit.ts';
 import type { Hole } from '../types.ts';
 import { BybitExchange } from './BybitExchange.ts';
 import { readFixture, readText } from './fixtures/readFixture.ts';
@@ -148,6 +149,40 @@ it('fails when the archive of a closed day is not published yet', async () => {
 		before: { id: 'b', ts: NEXT_TS + DAY + 60_000 },
 	};
 	await expect(load(hole)).rejects.toThrow('Bybit has not published the archive of BTCUSDT for 2026-12-21 yet');
+});
+
+/** The error of loading the hole. */
+const failure = (hole: Hole) =>
+	load(hole).then(
+		() => undefined,
+		(error: unknown) => error,
+	);
+
+it('gives one limit for a day without its archive, whatever the latest trades are, until 3 h after the day', async () => {
+	delete archives['2026-12-21'];
+	const hole = { after: { id: 'x', ts: NEXT_TS + HOUR }, fromTs: 0, before: { id: 'b', ts: NEXT_TS + 5 * HOUR } };
+	// 2026-12-22 01:10 UTC, by the publication time in docs/exchanges.md.
+	const limit = {
+		limit: 'no archive of 2026-12-21 yet, it appears about 2026-12-22 01:10 UTC',
+		availableTs: Date.UTC(2026, 11, 22, 1, 10),
+	};
+	const messages = [];
+	// Twice on the day itself, then after its end.
+	for (const hours of [6, 7, 24.5, 26.9]) {
+		vi.setSystemTime(NEXT_TS + hours * HOUR);
+		latest = [restTrade('later', NEXT_TS + hours * HOUR - 1000)];
+		const error = await failure(hole);
+		expect(error).toBeInstanceOf(HistoryLimit);
+		expect(error).toMatchObject(limit);
+		messages.push((error as Error).message);
+	}
+	expect(messages[0]).toContain('only since 2026-12-21T05:59:59.000Z');
+	expect(messages[1]).toContain('only since 2026-12-21T06:59:59.000Z');
+
+	vi.setSystemTime(NEXT_TS + 27 * HOUR);
+	const late = await failure(hole);
+	expect(late).toMatchObject({ message: 'Bybit has not published the archive of BTCUSDT for 2026-12-21 yet' });
+	expect(late).not.toBeInstanceOf(HistoryLimit);
 });
 
 it('does not read a day again for a hole that starts at its last trade', async () => {

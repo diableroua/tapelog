@@ -1,6 +1,6 @@
 import type { Instrument } from '@tapelog/contracts';
-import type { Trade } from '@tapelog/core';
-import { HoleCursor, recentTrades } from '../HoleCursor.ts';
+import { HistoryLimit } from '../HistoryLimit.ts';
+import { HoleCursor, reaches, recentTrades } from '../HoleCursor.ts';
 import type { Exchange, Hole, StreamHandlers, TradePoint } from '../types.ts';
 import { HyperliquidInfo } from './info.ts';
 import { toTickers, type RawMeta } from './tickers.ts';
@@ -31,17 +31,16 @@ export class HyperliquidExchange implements Exchange {
 		return this.#socket.add(symbol, handlers, after);
 	}
 
-	/** Throws one error for every hole the latest trades do not cover, the history of a new ticker too. */
+	/** Throws one HistoryLimit for every hole the latest trades do not cover, the history of a new ticker too. */
 	async *loadHole({ symbol }: Instrument, hole: Hole) {
-		const latest = await this.#info.post<RawTrade[]>({ type: 'recentTrades', coin: symbol });
+		const answer = await this.#info.post<RawTrade[]>({ type: 'recentTrades', coin: symbol });
+		// Newest first in the answer. Reversed, trades of one millisecond are in the order of the stream.
+		const latest = answer.map(parseTrade).reverse();
 		const cursor = new HoleCursor(hole, this.name);
-		let batches: Trade[][];
-		try {
-			// Newest first in the answer. Reversed, trades of one millisecond are in the order of the stream.
-			batches = [...cursor.take(recentTrades(latest.map(parseTrade).reverse()))];
-		} catch (cause) {
-			throw new Error(NO_HISTORY, { cause });
+		if (!reaches(latest, cursor.position)) {
+			throw new HistoryLimit(NO_HISTORY, { limit: 'no trade history beyond the last 10 trades' });
 		}
-		yield* batches;
+		// All or nothing: when the list lacks the trade after the hole, it throws before a part is given.
+		yield* [...cursor.take(recentTrades(latest))];
 	}
 }

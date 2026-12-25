@@ -1,10 +1,10 @@
 import type { Instrument } from '@tapelog/contracts';
 import { DAY, dayStart, isoTime, type Trade } from '@tapelog/core';
-import { HoleCursor, recentTrades, type HolePosition } from '../HoleCursor.ts';
+import { HoleCursor, reaches, recentTrades } from '../HoleCursor.ts';
 import { openSocket } from '../openSocket.ts';
 import { RecentIds } from '../RecentIds.ts';
 import type { Exchange, Hole, StreamHandlers, TradePoint } from '../types.ts';
-import { ArchiveDays } from './ArchiveDays.ts';
+import { ArchiveDays, notPublished } from './ArchiveDays.ts';
 import { BybitRest } from './rest.ts';
 import { toTickers } from './tickers.ts';
 import { streamTrades, type RawStreamTrade } from './trades.ts';
@@ -22,14 +22,11 @@ const isSubscribed = (text: string) => {
 };
 
 /** The error of a hole whose part in today the latest trades do not reach. */
-const noToday = (latest: Trade[]) =>
-	new Error(
+const noToday = (latest: Trade[], todayTs: number) =>
+	notPublished(
+		todayTs,
 		`Bybit has trades of today only since ${latest[0] ? isoTime(latest[0].ts) : 'never'}, and no archive of today yet`,
 	);
-
-/** True when the latest trades, oldest first, have every trade after the position. Their oldest ms may be cut. */
-const reaches = (latest: Trade[], { id, ts }: HolePosition) =>
-	id === undefined ? latest.length > 0 && latest[0]!.ts + 1 <= ts : latest.some((trade) => trade.id === id);
 
 /**
  * True when the latest trades reach the first live trade, so that no trade between them can be missing. A list
@@ -134,9 +131,9 @@ export class BybitExchange implements Exchange {
 		// The service keeps what was loaded before an error, except what it read since it last saved. So the days
 		// before yesterday are worth loading, but a hole that starts later would read yesterday's 91 MB again at every
 		// attempt: it waits for tomorrow's archive.
-		if (isTodayMissing && cursor.position.ts >= todayTs - DAY) throw noToday(latest);
+		if (isTodayMissing && cursor.position.ts >= todayTs - DAY) throw noToday(latest, todayTs);
 		while (!cursor.isDone && !reaches(latest, cursor.position)) {
-			if (cursor.position.ts >= todayTs) throw noToday(latest);
+			if (cursor.position.ts >= todayTs) throw noToday(latest, todayTs);
 			yield* this.#archive.take(cursor, symbol);
 		}
 		if (!cursor.isDone) yield* cursor.take(recentTrades(latest));
