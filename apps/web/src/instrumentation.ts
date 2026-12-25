@@ -4,7 +4,9 @@
  * terminal.
  */
 export function register() {
-  if (process.env.NEXT_RUNTIME !== 'nodejs') return;
-  process.on('disconnect', () => process.exit());
-  process.send?.('ready');
+  // In a block of its own: Next leaves it out of the build for its other runtime, which has no processes.
+  if (process.env.NEXT_RUNTIME === 'nodejs') {
+    process.on('disconnect', () => process.exit());
+    process.send?.('ready');
+  }
 }
