@@ -7,6 +7,7 @@ import {
 	coverageOf,
 	incompleteNote,
 	inRange,
+	isOutOfView,
 	levelMarketsOf,
 	levelRange,
 	lineOf,
@@ -16,6 +17,7 @@ import {
 	refreshMs,
 	reuseRows,
 	sameNumbers,
+	scrollTo,
 	standingChoice,
 	summaryVolume,
 	toParams,
@@ -219,12 +221,14 @@ it('names every incomplete exchange in the summary, and says nothing when there 
 });
 
 describe('the scroll to the price', () => {
-	const rows = (hasPrice: boolean, rangePct = 0) => ({ type: 'rows', rangePct, isLoaded: true, hasPrice }) as const;
-	const loading = { type: 'rows', rangePct: 0, isLoaded: false, hasPrice: false } as const;
+	const off = { isFollowing: false, isHeld: false, isOut: false };
+	const rows = (hasPrice: boolean, rangePct = 0) =>
+		({ type: 'rows', rangePct, isLoaded: true, hasPrice, ...off }) as const;
+	const loading = { type: 'rows', rangePct: 0, isLoaded: false, hasPrice: false, ...off } as const;
 	const user = { type: 'user' } as const;
 	/** The phase after each event, from an opened grid. */
 	const phases = (...events: Parameters<typeof nextScroll>[1][]) => {
-		let state: ScrollState = { rangePct: 0, phase: 'loading' };
+		let state: ScrollState = { rangePct: 0, isFollowing: false, phase: 'loading' };
 		return events.map((event) => (state = nextScroll(state, event)).phase);
 	};
 
@@ -252,4 +256,61 @@ describe('the scroll to the price', () => {
 	it('is not given up when the user acts while the levels load', () => {
 		expect(phases(loading, user, rows(true))).toEqual(['loading', 'loading', 'go']);
 	});
+
+	describe('while it follows the price', () => {
+		const line = { ...rows(true), isFollowing: true };
+		const out = { ...line, isOut: true };
+		const held = { ...line, isHeld: true };
+		const heldOut = { ...out, isHeld: true };
+		const noLine = { ...line, hasPrice: false };
+
+		it('comes each time the line is out of view, and not while it is in view', () => {
+			expect(phases(line, line, out, line, out)).toEqual(['go', 'done', 'go', 'done', 'go']);
+		});
+
+		it('does not come when following is off, wherever the line is', () => {
+			expect(phases(rows(true), { ...rows(true), isOut: true })).toEqual(['go', 'done']);
+		});
+
+		it('waits while the user is at the lines and comes once they have left', () => {
+			expect(phases(line, heldOut, user, heldOut, out)).toEqual(['go', 'done', 'done', 'done', 'go']);
+			expect(phases(line, heldOut, held, line)).toEqual(['go', 'done', 'done', 'done']);
+		});
+
+		it('does not come under the user for new levels or another range either', () => {
+			expect(phases(line, { ...loading, isFollowing: true }, heldOut, out)).toEqual([
+				'go',
+				'loading',
+				'done',
+				'go',
+			]);
+			expect(phases(line, { ...heldOut, rangePct: 1 })).toEqual(['go', 'done']);
+		});
+
+		it('comes at once when turned on, even under the user, if the line is out of view', () => {
+			expect(phases(rows(true), rows(true), heldOut, heldOut)).toEqual(['go', 'done', 'go', 'done']);
+			expect(phases(rows(true), rows(true), held)).toEqual(['go', 'done', 'done']);
+		});
+
+		it('does nothing while the price has no line, then comes if it is out of view', () => {
+			expect(phases(line, noLine, noLine, out)).toEqual(['go', 'done', 'done', 'go']);
+			// The scroll for new levels still waits for the line.
+			expect(phases(noLine, noLine, line)).toEqual(['waiting', 'waiting', 'go']);
+		});
+	});
+});
+
+// A grid 400 high whose heads cover the first 60: lines are in view from 60 to 400.
+it('finds a line out of view when its middle is under the heads or below the window', () => {
+	const isOut = (top: number, scrollTop = 0) =>
+		isOutOfView({ top, height: 20, scrollTop, viewHeight: 400, headHeight: 60 });
+	expect([60, 390].map((top) => isOut(top))).toEqual([false, false]);
+	expect([49, 391].map((top) => isOut(top))).toEqual([true, true]);
+	// Scrolled by 1000, lines from 1060 to 1400 are in view.
+	expect([1049, 1050, 1390, 1391].map((top) => isOut(top, 1000))).toEqual([true, false, false, true]);
+});
+
+it('brings a line to the middle, and below the heads of a low window', () => {
+	expect(scrollTo({ top: 1000, viewHeight: 400, headHeight: 60 })).toBe(800);
+	expect(scrollTo({ top: 1000, viewHeight: 100, headHeight: 60 })).toBe(940);
 });

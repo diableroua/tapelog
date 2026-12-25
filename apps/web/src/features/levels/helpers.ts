@@ -156,10 +156,21 @@ export function lineOf({ market, level, aligned }: LevelChoice, view: Pick<Level
 }
 
 /** `waiting`: the levels are there, but not yet the line of the price. `go`: scroll to it now. */
-export type ScrollState = { rangePct: number; phase: 'loading' | 'waiting' | 'go' | 'done' };
+export type ScrollState = { rangePct: number; isFollowing: boolean; phase: 'loading' | 'waiting' | 'go' | 'done' };
 
 type ScrollEvent =
-	| { type: 'rows'; rangePct: number; isLoaded: boolean; hasPrice: boolean }
+	| {
+			type: 'rows';
+			rangePct: number;
+			isLoaded: boolean;
+			hasPrice: boolean;
+			/** The user wants the line of the price kept in view. */
+			isFollowing: boolean;
+			/** The user is at the lines, with the pointer or the keys. */
+			isHeld: boolean;
+			/** The line of the price is there, but not in view. */
+			isOut: boolean;
+	  }
 	/** The user scrolls, clicks or presses a key in the grid. */
 	| { type: 'user' };
 
@@ -168,11 +179,31 @@ type ScrollEvent =
  * price arrives with the live stream, the rows with the poll, so the line can come later than the levels, unless the
  * user has started to use the grid. New levels are always loading first: a change that asks for them is first drawn
  * with the old ones, and a scroll made then does not count.
+ * While following, also whenever the line is out of view. Then no scroll comes while the user is at the lines, the one
+ * for new levels neither: the line is looked for again once the user has left. Only turning it on does not wait.
  */
 export function nextScroll(state: ScrollState, event: ScrollEvent): ScrollState {
 	if (event.type === 'user') return state.phase === 'waiting' ? { ...state, phase: 'done' } : state;
-	const { rangePct, isLoaded, hasPrice } = event;
-	if (!isLoaded) return { rangePct, phase: 'loading' };
+	const { rangePct, isLoaded, hasPrice, isFollowing, isHeld, isOut } = event;
+	const next = { rangePct, isFollowing };
+	if (!isLoaded) return { ...next, phase: 'loading' };
 	const isDue = state.phase === 'loading' || state.phase === 'waiting' || state.rangePct !== rangePct;
-	return { rangePct, phase: !isDue ? 'done' : hasPrice ? 'go' : 'waiting' };
+	if (isFollowing && hasPrice) {
+		const canGo = !isHeld || !state.isFollowing;
+		return { ...next, phase: canGo && (isDue || isOut) ? 'go' : 'done' };
+	}
+	return { ...next, phase: !isDue ? 'done' : hasPrice ? 'go' : 'waiting' };
 }
+
+/** Where a line is in the scrolled content, and what the grid shows of it: the sticky heads cover its top. */
+type LinePlace = { top: number; height: number; scrollTop: number; viewHeight: number; headHeight: number };
+
+/** Whether the middle of a line is not in view: one that is only cut at an edge can still be read. */
+export function isOutOfView({ top, height, scrollTop, viewHeight, headHeight }: LinePlace): boolean {
+	const middle = top + height / 2 - scrollTop;
+	return middle < headHeight || middle > viewHeight;
+}
+
+/** The scroll that brings a line to the middle of the grid, but in a low window not under the heads. */
+export const scrollTo = ({ top, viewHeight, headHeight }: Omit<LinePlace, 'height' | 'scrollTop'>) =>
+	top - Math.max(viewHeight / 2, headHeight);

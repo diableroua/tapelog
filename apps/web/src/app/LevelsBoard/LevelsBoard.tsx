@@ -28,6 +28,7 @@ type Props = {
 	selected: LevelChoice | null;
 	onSelect: (choice: LevelChoice) => void;
 	onHover: (level: number | null) => void;
+	onFollowPrice: (followPrice: boolean) => void;
 	levels: Store<LevelsState>;
 	onChoose: (market: Market) => void;
 	onAdd: (venue: Venue, symbol: string) => Promise<Market>;
@@ -47,6 +48,7 @@ export function LevelsBoard({
 	selected,
 	onSelect,
 	onHover,
+	onFollowPrice,
 	levels,
 	...handlers
 }: Props) {
@@ -92,6 +94,8 @@ export function LevelsBoard({
 					reference={reference}
 					step={query.step}
 					rangePct={filters.rangePct}
+					followPrice={filters.followPrice}
+					onFollowPrice={onFollowPrice}
 					labels={filters.labels}
 					selected={selected && lineOf(selected, view)}
 					onHover={onHover}

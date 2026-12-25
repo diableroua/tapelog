@@ -147,6 +147,7 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 					selected={selected}
 					onSelect={select}
 					onHover={hovered.set}
+					onFollowPrice={(followPrice) => update({ followPrice })}
 					levels={levels}
 					onChoose={choose}
 					onAdd={onAdd}

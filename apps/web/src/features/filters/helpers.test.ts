@@ -50,6 +50,14 @@ it('keeps valid saved filters and replaces the rest', () => {
 		expect(parseFilters(text, markets)).toEqual({ ...DEFAULT_FILTERS, view: first });
 });
 
+it('remembers that the levels follow the price, off for filters saved without it', () => {
+	const follows = (saved: object) => parseFilters(JSON.stringify(saved), markets).followPrice;
+	expect(follows({ view: ethView, rangePct: 1 })).toBe(false);
+	expect(follows({ view: ethView, followPrice: true })).toBe(true);
+	expect(follows({ view: ethView, followPrice: false })).toBe(false);
+	expect(follows({ view: ethView, followPrice: 'yes' })).toBe(false);
+});
+
 it('converts filters saved for one market into the view of its coin', () => {
 	const old = { market: 1, step: 5, minUsd: 9000, others: { 0: { step: 100, minUsd: 0 } }, xBps: 40 };
 	expect(parseFilters(JSON.stringify(old), markets)).toEqual({

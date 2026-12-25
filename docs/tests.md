@@ -15,7 +15,7 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 | packages/core | 26 | 0 | 0 | 0 |
 | packages/exchanges | 24 | 0 | 0 | 0 |
 | apps/service | 35 | 0 | 0 | 1 |
-| apps/web | 22 | 0 | 0 | 1 |
+| apps/web | 23 | 0 | 0 | 1 |
 | apps/research | 7 | 0 | 0 | 0 |
 | Root rules | 3 | 0 | 0 | 0 |
 
@@ -148,7 +148,8 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | A chosen level is gone with another step, reference or without its market, and stays while levels load (`standingChoice`) | `features/levels/helpers.test.ts` | proven (W35–W37) |
 | The line of the chosen level follows the shift of its market (`lineOf`) | `features/levels/helpers.test.ts` | proven (W38, W39) |
 | The levels grid scrolls to the price once for new levels and once for another range, waits for its line, never after the user acted (`nextScroll`) | `features/levels/helpers.test.ts` | proven (W40–W45) |
-| `useLayout`, `usePause` and `useReaction` call the helpers above; `Terminal` drops a choice that no longer stands; the listeners of `Tooltip` (pointer, focus, keys, changed text); the focus of the levels grid (`useGridFocus`: outline and level pointed at only for focus moved by keys) and `useHighlight`; Escape (`useEscape`, taken by a drag in `Tiling`); `useScrollToPrice` and the events of `LevelsGrid` that feed `nextScroll`; the list of `SearchSelect` (top layer, place, focus and keys) | none: needs the DOM, and the web has no component tests by project rule | missing |
+| Follow price: off by default and remembered; scrolls only when the line is out of the uncovered view, never under the user, at once when turned on, not without a line (`nextScroll`, `isOutOfView`, `scrollTo`) | `features/levels/helpers.test.ts`, `features/filters/helpers.test.ts` | proven (W46–W56) |
+| `useLayout`, `usePause` and `useReaction` call the helpers above; `Terminal` drops a choice that no longer stands; the listeners of `Tooltip` (pointer, focus, keys, changed text); the focus of the levels grid (`useGridFocus`: outline and level pointed at only for focus moved by keys) and `useHighlight`; Escape (`useEscape`, taken by a drag in `Tiling`); `useScrollToPrice` and the events of `LevelsGrid` that feed `nextScroll` (pointer over the lines or the heads, focus by keys, the place of the line, the observer of the height); the list of `SearchSelect` (top layer, place, focus and keys) | none: needs the DOM, and the web has no component tests by project rule | missing |
 
 ## apps/research
 
@@ -411,6 +412,17 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | W43 | `nextScroll`: the user ignored | KILLED: "is given up when the user acts before the line comes…" |
 | W44 | `nextScroll`: given up also while the levels load | KILLED: "is not given up when the user acts while the levels load" |
 | W45 | `nextScroll`: scrolls whenever the price has a line | KILLED: "comes once for the levels, whatever the price does later" |
+| W46 | `nextScroll`: following does not look at the view | KILLED: "comes each time the line is out of view…" |
+| W47 | `nextScroll`: following scrolls also with the line in view | KILLED: same |
+| W48 | `nextScroll`: a line out of view is followed with the option off | KILLED: "does not come when following is off…" |
+| W49 | `nextScroll`: following moves the table under the user | KILLED: "waits while the user is at the lines…" |
+| W50 | `nextScroll`: the scroll for new levels comes under the user while following | KILLED: "does not come under the user for new levels or another range either" |
+| W51 | `nextScroll`: turning it on waits for the user to leave | KILLED: "comes at once when turned on, even under the user…" |
+| W52 | `nextScroll`: following scrolls without a line of the price | KILLED: "does nothing while the price has no line…" |
+| W53 | `isOutOfView`: a line under the heads counts as in view | KILLED: "finds a line out of view…" |
+| W54 | `scrollTo`: under the heads of a low window | KILLED: "brings a line to the middle…" |
+| W55 | `filters/constants`: following on by default | KILLED: "remembers that the levels follow the price…" |
+| W56 | `parseFilters`: the saved option dropped | KILLED: same |
 | R1 | `Labeler`: no warm-up | KILLED: both label tests |
 | R2 | `Labeler`: reversal at 70 % lost | KILLED: "labels pushed, then reverted" |
 | R3 | `OutcomeTracker`: lag limit × 100 | KILLED: "skips a case with a hole in the data" |
