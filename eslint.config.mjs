@@ -20,6 +20,7 @@ export default defineConfig(
   { linterOptions: { reportUnusedDisableDirectives: 'error' } },
   plugins.stylistic,
   plugins.importX,
+  // The React, hooks and accessibility rules of Airbnb come with the move from Preact to React.
   configs.base.recommended,
   plugins.typescriptEslint,
   configs.base.typescript,

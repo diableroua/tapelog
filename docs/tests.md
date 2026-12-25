@@ -50,7 +50,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Confirmation: nearest-rank 80th percentile | `levels/align.test.ts:52` | proven (C23) |
 | Short holes: total ≤ 5 min | `params.test.ts:4` | proven (C24) |
 | Batch equals trade by trade; volume conserved (bars, cells, series) | `properties.test.ts:41,100,120,136,157` (seeds 1–3) | proven (C26–C29) |
-| No lookahead: series, ranks, labels and aftermath at t ignore trades after t | `properties.test.ts:179` (seeds 1–3) | proven (LA1–LA4) |
+| No lookahead: series, ranks, labels and aftermath at t ignore trades after t | `properties.test.ts:197` (seeds 1–3) | proven (LA1–LA4) |
 
 ## packages/exchanges
 
@@ -80,7 +80,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Archives: two at once, 9 days kept, broken file deleted | `archive/readArchive.test.ts:40-143` (promise reactions drained, no real waits) | proven (E18, E19) |
 | Archive download: stall restarts, 4 attempts, part file removed, checksum | `archive/downloadFile.test.ts:45-204` | proven (DL1–DL4) |
 | Zip rows in batches that never cut a row | `archive/unzipRows.test.ts:22` | proven (UZ1) |
-| Hyperliquid: listed coins only, one socket, answer timeout restarts | `hyperliquid/HyperliquidExchange.test.ts:247-426` | proven (sampled) |
+| Hyperliquid: listed coins only, one socket, answer timeout restarts | `hyperliquid/HyperliquidExchange.test.ts:247-463` | proven (sampled) |
 
 ## apps/service
 
@@ -186,7 +186,7 @@ All closed except the parts named in "Open items".
 | 6 | Reversal only for pushed series in `settle` | `settle.test.ts:60` (S2) |
 | 7–8 | Retention at 1 and 5 min, 10 s lag bound, reversal within 1 min | `bars.test.ts:72,86,93` (C12, C13, C15) |
 | 9 | `sizeBin`, `effectBin` | `bins.test.ts` (C16) |
-| 10–11 | Reaction at exactly X; high and low order in a bar | `levels.test.ts:108`, `levelHistory.test.ts:29` (C19, C21) |
+| 10–11 | Reaction at exactly X; high and low order in a bar | `levels.test.ts:110`, `levelHistory.test.ts:29` (C19, C21) |
 | 12–13 | No lookahead and batch equals trade by trade in core | `properties.test.ts` (LA1–LA4, C26–C29) |
 | 14 | Warm-up boundary | `MarketRanker.test.ts:122` (S3b) |
 | 15 | No cut at the first trade of the live segment | `Feed.textIds.test.ts:417` (S8) |
