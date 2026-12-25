@@ -8,3 +8,6 @@ export const layoutQuery = queryOptions({
   queryFn: ({ signal }) => request<Layout | null>('layout', {}, 'GET', signal),
   retryDelay: RETRY_MS,
 });
+
+/** The open page asks also when the layout came with it: see `layoutStateOf`. */
+export const openLayoutQuery = queryOptions({ ...layoutQuery, refetchOnMount: 'always' });

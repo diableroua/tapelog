@@ -3,24 +3,24 @@ import { useEffect, useMemo, useState } from 'react';
 import { LAYOUT_VERSION, request, type Layout } from '../../api';
 import { leavesOf, removeWindow, type TileNode } from '../../components';
 import { SAVE_MS } from './constants';
-import { arrange, createSaver, defaultLayout, isTape, placeWindows, repairLayout } from './helpers';
-import { layoutQuery } from './queries';
+import {
+  arrange,
+  createSaver,
+  defaultLayout,
+  isTape,
+  layoutStateOf,
+  placeWindows,
+  repairLayout,
+} from './helpers';
+import { layoutQuery, openLayoutQuery } from './queries';
 
 /**
  * The window layout kept by the service, saved a moment after each change. `present` lists the windows the screen has
  * now, in its order; the layout also keeps the places of the others.
- *
- * The page may arrive with the layout already in it. It is shown at once, but nothing can change it until the service
- * has answered this page: on a reload the server draws the new page before the old one has sent its last change, so
- * the layout in the page can be the one before it, and a change would write that over the saved one.
  */
 export function useLayout(present: string[]) {
   const client = useQueryClient();
-  const {
-    data: layout,
-    isFetchedAfterMount: isReady,
-    failureReason,
-  } = useQuery({ ...layoutQuery, refetchOnMount: 'always' });
+  const { layout, isReady, isFailed } = layoutStateOf(useQuery(openLayoutQuery));
   const [saveError, setSaveError] = useState<string | null>(null);
   const { mutate } = useMutation({
     mutationFn: ({ next, keepalive }: { next: Layout; keepalive: boolean }) =>
@@ -41,7 +41,7 @@ export function useLayout(present: string[]) {
     };
   }, [saver]);
 
-  const saved = useMemo(() => repairLayout(layout ?? null), [layout]);
+  const saved = useMemo(() => repairLayout(layout), [layout]);
   const key = present.join('\n');
   const closed = saved?.closed ?? [];
   const root = useMemo(() => placeWindows(saved, key.split('\n')), [saved, key]);
@@ -52,8 +52,7 @@ export function useLayout(present: string[]) {
   const shown = leavesOf(root).filter((id) => present.includes(id));
   return {
     isReady,
-    /** The service could not be asked; it is asked again. */
-    isFailed: !isReady && failureReason !== null,
+    isFailed,
     saveError,
     root,
     isOpen: (id: string) => shown.includes(id),

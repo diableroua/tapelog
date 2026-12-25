@@ -1,3 +1,4 @@
+import type { QueryObserverResult } from '@tanstack/react-query';
 import type { Layout } from '../../api';
 import {
   insertWindow,
@@ -110,6 +111,23 @@ export function arrange(
 /** Where the windows of the screen are: as saved, else as at first. */
 export const placeWindows = (saved: Pick<Layout, 'root' | 'closed'> | null, present: string[]) =>
   arrange(saved ? saved.root : defaultLayout(present.filter(isTape)), saved?.closed ?? [], present);
+
+/**
+ * What the answer to `openLayoutQuery` means. The page may arrive with the layout already in it. It is shown at once,
+ * but nothing can change it until the service has answered this page: on a reload the server draws the new page before
+ * the old one has sent its last change, so the layout in the page can be the one before it, and a change would write
+ * that over the saved one.
+ */
+export const layoutStateOf = ({
+  data,
+  isFetchedAfterMount,
+  failureReason,
+}: Pick<QueryObserverResult<Layout | null>, 'data' | 'isFetchedAfterMount' | 'failureReason'>) => ({
+  layout: data ?? null,
+  isReady: isFetchedAfterMount,
+  /** The service could not be asked; it is asked again. */
+  isFailed: !isFetchedAfterMount && failureReason !== null,
+});
 
 /**
  * Sends the last of quick changes `delayMs` after it, or at once on `flush`. A change made before the service has
