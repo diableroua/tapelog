@@ -20,8 +20,7 @@ const HEAD = '[role="columnheader"]';
 /**
  * Scrolls the grid to the line of the price: by itself when `nextScroll` says so, and when asked. `userActed` tells
  * that the user started to use the grid, `pointAt` what the pointer is over, null outside the grid, `touch` that a
- * finger is on it. The place of the
- * line is read from the page, so that following needs no state and draws nothing.
+ * finger is on it. The place of the line is read from the page, so that following needs no state and draws nothing.
  */
 export function useScrollToPrice(grid: RefObject<HTMLElement | null>, options: Options) {
 	const { rangePct, isLoaded, rows, current, isFollowing, isByKeys } = options;
@@ -77,7 +76,8 @@ export function useScrollToPrice(grid: RefObject<HTMLElement | null>, options: O
 		if (wasPointed && !isPointed.current) check();
 	};
 	const touchEnd = useRef((event: TouchEvent) => {
-		isTouched.current = event.touches.length > 0;
+		// A finger outside the grid reports its end elsewhere, so it must not hold the lines.
+		isTouched.current = [...event.touches].some(({ target }) => grid.current?.contains(target as Node));
 		latest.current();
 	}).current;
 	/**
