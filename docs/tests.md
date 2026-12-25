@@ -192,11 +192,11 @@ All closed except the parts named in "Open items".
 | 15 | No cut at the first trade of the live segment | `Feed.textIds.test.ts:390` (S8) |
 | 16–18 | Bybit 4th decimal; short holes via REST; futures first id 1 | `bybit/archive.test.ts:56`, `sequential/loadHole.test.ts:248-261`, `BinanceExchange.test.ts:142` (E14, E4, E21) |
 | 19–20 | Retry cap 30 min; 5 attempts in `fetchJson` | `Feed.failures.test.ts:620`, `fetchJson.test.ts:85` (S7, E17) |
-| 21–23 | Listen on 127.0.0.1; server tests on a fixed port; EPERM masking in `Storage.test.ts` | `server.test.ts:261` (S27); free port and events (b2cc6f0); handles closed first (7b787dd) |
+| 21–23 | Listen on 127.0.0.1; server tests on a fixed port; EPERM masking in `Storage.test.ts` | `server.test.ts:261` (S27); free port and events (b13e886); handles closed first (cbe285d) |
 | 24–25 | Layout saving rule; "≥" summary | `createSaver`, `summaryVolume` helpers (W14, W16); the hook wiring stays open |
 | 26–27 | Research costs, baseline, bootstrap | `costs.test.ts`, `stats.test.ts` (R4–R7) |
 | 28 | `core` purity as a test | `purity.test.ts` (P1–P8) |
-| 29 | "Nothing yet" after real 10 ms waits | promise reactions drained (e4ca534) |
+| 29 | "Nothing yet" after real 10 ms waits | promise reactions drained (baac31d) |
 | 30 | Minute volumes equal exchange candles | `*/minute.test.ts` (E22–E25) |
 
 ## Open items
@@ -219,7 +219,7 @@ All closed except the parts named in "Open items".
 
 ## Load and determinism
 
-Tests near their limit in a full parallel run (durations from the vitest JSON reporter) were made robust in 7ec30cf without weakening them: a 10 000-trade head for the core lookahead property (LA1–LA4 still killed), 40 000 lines for `unzipRows` (UZ1), 2 s fake-time steps and 5 ms polls in `downloadFile` (DL1–DL4), an explicit 20 s limit for the Bybit large day, whose 60 000 trades follow from `PART` in `ArchiveDays.ts` (BY1, BY2), and the Feed one-pass reference built in `beforeAll` (FD1, FD2, FD4). The core lookahead property still reached 39 % of the 5 s default in shuffled runs and got an explicit 15 s limit (64b4591). In the shuffled and serial runs, every other test stayed under 30 % of its limit.
+Tests near their limit in a full parallel run (durations from the vitest JSON reporter) were made robust in ee9b2d8 without weakening them: a 10 000-trade head for the core lookahead property (LA1–LA4 still killed), 40 000 lines for `unzipRows` (UZ1), 2 s fake-time steps and 5 ms polls in `downloadFile` (DL1–DL4), an explicit 20 s limit for the Bybit large day, whose 60 000 trades follow from `PART` in `ArchiveDays.ts` (BY1, BY2), and the Feed one-pass reference built in `beforeAll` (FD1, FD2, FD4). The core lookahead property still reached 39 % of the 5 s default in shuffled runs and got an explicit 15 s limit (fd841da). In the shuffled and serial runs, every other test stayed under 30 % of its limit.
 
 Integrated suite, 78 files, 569 tests, one run at a time: `--sequence.shuffle` with seeds 1001, 2002 and 3003, and serially with `--pool=forks --maxWorkers=1 --no-file-parallelism` (no files overlapped): all passed, none skipped, no result changed.
 
@@ -264,7 +264,7 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | C33 | `ReactionTracker`: one step at the price of the visit | KILLED: "takes the step at the price of the entry, not of the visit…" |
 | C34 | `levelHistory`: step not passed on | KILLED: "does not count a move inside the level as a reaction" |
 | C35 | `ReactionTracker`: quiet range of twice X | KILLED: "never reacts to less than one step…" and others |
-| C36 | `ReactionTracker`: rounding allowance on the step only, not on a chosen X equal to it (the code of b74bbae) | KILLED: "counts a move of exactly X when X equals the step", levelHistory "ends a reaction at exactly one step…" |
+| C36 | `ReactionTracker`: rounding allowance on the step only, not on a chosen X equal to it (the code of a03cab1) | KILLED: "counts a move of exactly X when X equals the step", levelHistory "ends a reaction at exactly one step…" |
 | C37 | `ReactionTracker`: quiet range wider than X by 3 millionths of it | KILLED: "counts a move of exactly X when X equals the step" and others |
 | LA1 | `aftermath`: retention before its time | KILLED: "series, ranks, labels and aftermath at t ignore trades after t" |
 | LA2 | `aftermath`: reversal window not cut at now | KILLED: same |
@@ -281,7 +281,7 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | E5 | `loadHole`: `id >= endId` → `>` | KILLED: four loadHole tests |
 | E6 | `RecentIds`: snapshot with the last trade not connected | KILLED: snapshot tests |
 | E7 | `RecentIds`: ignore a lost trade for `isNext` | KILLED: "marks the next trade after an older trade…" |
-| E8 | `HoleCursor`: never throw when `before` is missing | KILLED (hung before 71ff630): "refuses a list of the latest trades without the trade after the hole" |
+| E8 | `HoleCursor`: never throw when `before` is missing | KILLED (hung before 3e418cd): "refuses a list of the latest trades without the trade after the hole" |
 | E9 | `HoleCursor`: ignore `isCut` | KILLED: "starts the history at a time from the latest trades…" |
 | E10 | `binance/rest`: `m` side inverted | KILLED: "reads the same spot trade from REST and the archive" |
 | E11 | `parseAggTrades`: keep microseconds | KILLED: same |
@@ -402,7 +402,7 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | W9 | `markets/helpers`: 51 options | KILLED: "finds coins… at most 50" |
 | W10 | `createStore`: notify unchanged values | KILLED: "tells its listeners about new values only" |
 | W11 | `layout/helpers`: reopened levels above shown tapes only | KILLED: "puts reopened levels above hidden tapes too" |
-| W12 | `layout/helpers`: new tape never right of the one before | KILLED (after a447be5): "puts a new tape beside the tapes in the order of the columns" |
+| W12 | `layout/helpers`: new tape never right of the one before | KILLED (after f7a7ee1): "puts a new tape beside the tapes in the order of the columns" |
 | W13 | `layout/helpers`: closed windows reopened | KILLED: three arrange tests |
 | W14 | `createSaver`: changes accepted before the service answered | KILLED: "refuses a change before the service has answered and never sends it" |
 | W15 | `pausedView`: same-ms rows not counted | KILLED: "counts a new series known in the same millisecond as the newest held row" |
@@ -414,7 +414,7 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | W21 | `reactionOptions`: 80 bps instead of "1 step" | KILLED: same |
 | W22 | `reactionOf`: always the smallest size | KILLED: "uses the smallest size offered while the remembered one is too small…" |
 | W23 | `reactionOptions`: every size offered before the first status | KILLED: same |
-| W24 | `smallestReaction`: an unknown price kept as "every size too small" (the behaviour of b74bbae) | KILLED: "offers one step while no price is known, and then every size that fits without a margin" |
+| W24 | `smallestReaction`: an unknown price kept as "every size too small" (the behaviour of a03cab1) | KILLED: "offers one step while no price is known, and then every size that fits without a margin" |
 | W25 | `smallestReaction`: an unknown price forgets the last limit | KILLED: same |
 | W26 | `reactionOptions`: the remembered size while no price is known | KILLED: same |
 | W27 | `nextTip`: a new text starts the delay again | KILLED: "stays open and follows the text while its element is entered" |

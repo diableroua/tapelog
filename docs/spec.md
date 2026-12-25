@@ -1,6 +1,6 @@
 # Tapelog specification
 
-**Current stage: 3, more exchanges.** Built and waiting for its acceptance run, see Stages. Stage 4 is built. Stage 1 is done, see `docs/hypotheses.md`.
+**Stages 1 to 4 are done**, see Stages. The results of stage 1 are in `docs/hypotheses.md`.
 
 ## Goal
 
@@ -116,11 +116,11 @@ feed uses packages/core for every calculation
 
 1. **Test the idea (done).** Binance BTCUSDT and ETHUSDT archive for 3 months → series → labels → command-line result.
    Done when: a hand-checked example matches the calculation, and conclusions for pushed, absorbed and reverted are recorded at 5, 15 and 60 min.
-2. **Binance terminal (built).** Service, tape, level table, marks, any spot, USD-M or COIN-M ticker.
+2. **Binance terminal (done).** Service, tape, level table, marks, any spot, USD-M or COIN-M ticker.
    Done when: a full day has no unexplained gaps; the same stream gives identical results in a batch and trade by trade. Checked in the stage 3 run, which includes Binance.
-3. **More exchanges (current: built, waiting for the acceptance run).** Connectors for OKX, Bybit and Hyperliquid; one coin across exchanges with aligned level columns and a summary; short holes and cuts.
+3. **More exchanges (done, accepted by a 24 h run on live data).** Connectors for OKX, Bybit and Hyperliquid; one coin across exchanges with aligned level columns and a summary; short holes and cuts.
    Done when: a 1 h run, then a 24 h run, recording one coin on all four exchanges: every gap is explained, minute volumes match the exchange's 1-minute candles, memory use does not keep growing, and the same stream gives identical results in a batch and trade by trade.
-4. **Convenience (built).** Tiled windows, see Screen.
+4. **Convenience (done).** Tiled windows, see Screen.
    Done when: on a terminal recording two exchanges, dragging to an edge (left, top, bottom) and to the middle, a drop preview, resizing and cancelling it, closing, reopening, reset and reloading keep the layout as expected, and no other window is mounted again (its element and scroll stay); a hidden tape comes back in its place after other changes; reopened levels go above the tapes; tape titles mark gaps and loading; hovering redraws neither filters nor detail nor marks; a failed save is shown and leaves the file alone; the layout file survives a restart, and a broken one gives the default. Checked in headless Chrome driven over its debugging protocol, with the service on its own database.
 5. **Trading (not started).** Needs its own specification before any code.
 
