@@ -2,8 +2,9 @@ import type { Interval, Market } from '@tapelog/contracts';
 import type { Side } from '@tapelog/core';
 import { expect, it, vi } from 'vitest';
 import { Ingest } from '../feed/Ingest.ts';
-import { openStorage, type Storage } from '../storage/index.ts';
+import type { Storage } from '../storage/index.ts';
 import { market as template } from '../testing/market.ts';
+import { openMemory } from '../testing/openMemory.ts';
 import { storeAll } from '../testing/storeAll.ts';
 import { makeTrades } from '../testing/trades.ts';
 import { BarCache } from './BarCache.ts';
@@ -58,7 +59,7 @@ function store(
 
 /** The reference market, and market 1 priced 7.3 higher in the same seconds. */
 function twoMarkets() {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   // Levels 5000, 5001 and 5002 with 1, 2 and 3 coins
   store(storage, 0, 1, 0, [50_005, 50_015, 50_025], [1, 2, 3]);
   // Levels 5001, 5002 and 5003, aligned to 5000, 5001 and 5002, with 4, 1 and 1 coins

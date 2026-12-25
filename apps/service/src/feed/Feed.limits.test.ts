@@ -6,9 +6,9 @@ import { DAY, HOUR, MINUTE, isoDay } from '@tapelog/core';
 import { BybitExchange } from '@tapelog/exchanges';
 import { archiveFolder } from '@tapelog/exchanges/node';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { openStorage } from '../storage/index.ts';
 import { CLOCK_START, clock, freezeClock, idle } from '../testing/clock.ts';
 import { market } from '../testing/market.ts';
+import { openMemory } from '../testing/openMemory.ts';
 import { Feed } from './Feed.ts';
 
 /** What the log promises about a gap on Bybit, checked with the real connector over a fake server. */
@@ -84,7 +84,7 @@ const yesterday = [
 const early = { id: 't1', ts: TODAY + 5 * MINUTE };
 const first = { id: 't2', ts: TODAY + 30 * MINUTE };
 
-function start(storage = openStorage(':memory:')) {
+function start(storage = openMemory()) {
   const feed = new Feed({
     storage,
     market: bybit,

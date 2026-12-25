@@ -14,7 +14,7 @@ import { LayoutFile, layoutPathOf } from './layout/index.ts';
 import { LevelReader } from './levels/index.ts';
 import { startServer } from './server/index.ts';
 import { stampLines } from './stampLines.ts';
-import { lockDatabase, openStorage } from './storage/index.ts';
+import { lockDatabase, openDatabase } from './storage/index.ts';
 
 const DB = process.env.TAPELOG_DB ?? 'data/tapelog.db';
 const FLUSH_MS = 500;
@@ -38,7 +38,7 @@ export async function startService({ port, origins }: Options) {
 
   mkdirSync('data', { recursive: true });
   const unlock = lockDatabase(DB);
-  const storage = openStorage(DB);
+  const storage = openDatabase(DB);
   const levels = new LevelReader(DB);
   const recorder = new Recorder({
     storage,

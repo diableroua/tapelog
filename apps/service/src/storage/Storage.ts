@@ -1,6 +1,7 @@
 import type { SeriesRow } from '@tapelog/contracts';
 import type { Bar, Cell } from '@tapelog/core';
 import { BarStore, type Join } from './BarStore.ts';
+import type { Connection } from './Connection.ts';
 import { Database } from './Database.ts';
 import { MarketStore } from './MarketStore.ts';
 import { MarkStore } from './MarkStore.ts';
@@ -36,9 +37,9 @@ export interface Storage {
   close: () => void;
 }
 
-/** A read-only storage, as the level workers use, neither migrates nor writes. */
-export function openStorage(path: string, { isReadOnly = false } = {}): Storage {
-  const db = new Database(path, isReadOnly);
+/** A read-only storage neither migrates nor writes. When this throws, the connection is still open. */
+export function openStorage(connection: Connection, { isReadOnly = false } = {}): Storage {
+  const db = new Database(connection, isReadOnly);
   const segments = new SegmentStore(db);
   const bars = new BarStore(db);
   const series = new SeriesStore(db);

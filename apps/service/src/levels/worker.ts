@@ -1,11 +1,11 @@
 import { parentPort, workerData } from 'node:worker_threads';
-import { openStorage } from '../storage/index.ts';
+import { openDatabase } from '../storage/index.ts';
 import { BarCache } from './BarCache.ts';
 import { levelDetail } from './levelDetail.ts';
 import { levelColumn } from './levelsView.ts';
-import type { Answer, Job } from './types.ts';
+import type { Answer, Job } from './jobs.ts';
 
-const storage = openStorage(workerData as string, { isReadOnly: true });
+const storage = openDatabase(workerData as string, { isReadOnly: true });
 const cache = new BarCache(storage);
 
 function run(job: Job) {
