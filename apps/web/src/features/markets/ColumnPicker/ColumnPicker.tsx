@@ -46,7 +46,8 @@ export function ColumnPicker({ exchange, coin, markets, market, onChoose }: Prop
   };
   const isListed = ofCoin.length > 0 || recorded.length > 0;
   let absence = 'Loading…';
-  if (tickers) absence = 'Not listed';
+  if (!coin.base) absence = 'No coin chosen';
+  else if (tickers) absence = 'Not listed';
   else if (failureReason) absence = 'Cannot load tickers';
 
   return (
