@@ -1,4 +1,4 @@
-import { QueryObserver, environmentManager } from '@tanstack/react-query';
+import { QueryObserver, environmentManager, notifyManager } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createQueryClient } from './createQueryClient';
 
@@ -38,7 +38,7 @@ it('tells of changed data before the screen is drawn, not in a later task', asyn
   const client = createQueryClient();
   const onChange = vi.fn();
   const observer = new QueryObserver(client, { queryKey: ['b'], enabled: false });
-  const stop = observer.subscribe(onChange);
+  const stop = observer.subscribe(notifyManager.batchCalls(onChange)); // as `useQuery` does
   client.setQueryData(['b'], 1);
   await Promise.resolve(); // no timer runs
   expect(onChange).toHaveBeenCalledTimes(1);
