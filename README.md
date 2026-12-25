@@ -41,6 +41,9 @@ A pnpm workspace in TypeScript:
 ```sh
 pnpm check   # formatting, types and ESLint with the Airbnb rules
 pnpm test    # tests
+
+pnpm exec playwright install chromium   # once
+pnpm test:browser                       # the main scenario in a real browser, without a network
 ```
 
 GitHub runs them for every pull request, and also looks for keys and passwords in the history and for known vulnerabilities in the libraries.

@@ -4,7 +4,7 @@ Takes trades, stores results in SQLite, answers the interface. Path of a trade: 
 
 ## Where to look
 
-- Creating and connecting everything: `src/startService.ts`, the only file that names an exchange. `src/start.ts` runs the whole terminal: this service on a free port and the interface as its child process (`src/startInterface.ts`); `src/main.ts` runs the service alone; stopping on a signal: `src/handleStop.ts`; the time on every printed line: `src/stampLines.ts`, so no message adds it
+- Creating and connecting everything: `src/startService.ts`, the only file that names an exchange (the browser test puts `browser-test/terminal/fakeExchanges.ts` in their place: a new one is added there too). `src/start.ts` runs the whole terminal: this service on a free port and the interface as its child process (`src/startInterface.ts`); `src/main.ts` runs the service alone; stopping on a signal: `src/handleStop.ts`; the time on every printed line: `src/stampLines.ts`, so no message adds it
 - Starting and stopping tickers: `feed/Recorder.ts`
 - Live trades, retries, the order of loading and ranking: `feed/Feed.ts`
 - Finding and filling holes: `feed/findHole.ts`, `feed/HistoryLoader.ts`, `feed/HoleWriter.ts`

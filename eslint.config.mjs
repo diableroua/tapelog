@@ -3,7 +3,13 @@ import { configs, helpers, plugins, rules } from 'eslint-config-airbnb-extended'
 import prettier from 'eslint-config-prettier/flat';
 
 const WEB = 'apps/web/**';
-const TESTS = ['**/*.test.ts', '**/testing/*.ts', '**/fakeTime.ts', '**/fixtures/*.ts'];
+const TESTS = [
+  '**/*.test.ts',
+  '**/testing/*.ts',
+  '**/fakeTime.ts',
+  '**/fixtures/*.ts',
+  'browser-test/**/*.ts',
+];
 const PACKAGES = [
   'apps/research',
   'apps/service',
@@ -17,7 +23,14 @@ const [, ...restrictedSyntax] = rules.base.style.rules['no-restricted-syntax'];
 const [, labelledControls] = rules.react.jsxA11y.rules['jsx-a11y/control-has-associated-label'];
 
 export default defineConfig(
-  globalIgnores(['**/dist/', '**/.next/', '**/next-env.d.ts', 'data/', '.claude/worktrees/']),
+  globalIgnores([
+    '**/dist/',
+    '**/.next/',
+    '**/next-env.d.ts',
+    'data/',
+    '**/test-results/',
+    '.claude/worktrees/',
+  ]),
   { linterOptions: { reportUnusedDisableDirectives: 'error' } },
   plugins.stylistic,
   plugins.importX,
@@ -158,5 +171,11 @@ export default defineConfig(
       // Tests may reach inside another package, whose index.ts does not export its internals.
       'import-x/no-relative-packages': 'off',
     },
+  },
+  {
+    name: 'tapelog/browser-test',
+    files: ['browser-test/**/*.ts'],
+    // Only development tools, listed in the root.
+    rules: { 'import-x/no-extraneous-dependencies': ['error', { devDependencies: true }] },
   },
 );

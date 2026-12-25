@@ -4,6 +4,7 @@ dist/
 next-env.d.ts
 coverage/
 data/
+test-results/
 *.log
 .env
 .env.*

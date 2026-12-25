@@ -10,12 +10,14 @@
     "start": "node apps/service/src/start.ts",
     "format": "prettier --write .",
     "test": "vitest run --exclude '.claude/**'",
+    "test:browser": "pnpm --filter @tapelog/web build && playwright test -c browser-test",
     "check": "prettier --check . && tsc && tsc -p apps/web && pnpm lint",
     "lint": "eslint --max-warnings 0 .",
     "check-history": "node apps/research/src/check-history.ts",
     "check-levels": "node apps/research/src/check-levels.ts"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "@typescript/native": "npm:typescript@^7.1.2",
     "eslint": "^9.39.5",

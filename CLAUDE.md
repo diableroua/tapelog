@@ -14,12 +14,14 @@ A trade-tape terminal: market orders, their size and price effect, and the histo
 - `apps/service/` (guide): feeds, SQLite, local API
 - `apps/research/` (guide): tests of hypotheses on history
 - `apps/web/` (guide): interface, only displays service data
+- `browser-test/`: the main scenario in a real browser. All it knows about the service is in `browser-test/terminal/`
 
 ## Commands
 
 - `pnpm start`: build the interface and run the whole terminal at http://127.0.0.1:8377, one Ctrl+C stops it
 - Interface development at http://127.0.0.1:3000: `TAPELOG_DEV=1 node apps/service/src/main.ts` (the service alone) and `pnpm --filter @tapelog/web dev`
 - `pnpm test`, `pnpm check` (formatting, types and lint), `pnpm lint`, `pnpm format`
+- `pnpm test:browser`: build the interface and test the main scenario in Chromium, with a fake exchange and a temporary database. Once before: `pnpm exec playwright install chromium`. Not in a folder a terminal is running from: the build replaces its files
 - `pnpm check-history BTCUSDT`, `pnpm check-levels BTCUSDT`: test labels and levels on history. Do not add `--holdout` unless the user asks.
 
 ## Rules

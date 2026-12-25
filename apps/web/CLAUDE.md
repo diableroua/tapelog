@@ -36,4 +36,4 @@ Shows service data and calculates nothing about the market itself. Next.js (App 
 
 ## After a change
 
-`pnpm check` and `pnpm test`, then look at it in a browser: no errors, React or hydration warnings in its console. There are no component tests. Use the development server (see the root `CLAUDE.md`), not a build, while the user's terminal is running.
+`pnpm check` and `pnpm test`, then look at it in a browser: no errors, React or hydration warnings in its console. There are no component tests; `pnpm test:browser` (`browser-test/`) checks the main scenario on a build: numbers, a live trade, a filter and windows after a reload, a gap, errors in the console. Use the development server (see the root `CLAUDE.md`), not a build, while the user's terminal is running.
