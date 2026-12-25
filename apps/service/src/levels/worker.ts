@@ -30,6 +30,8 @@ function run(job: Job) {
         job.offline,
         job.nowTs,
       );
+    default:
+      return job satisfies never;
   }
 }
 

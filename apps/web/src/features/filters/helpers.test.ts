@@ -119,9 +119,10 @@ it('uses the smallest size offered while the remembered one is too small, and th
 // A step of $50 is 10 bps at $50 000. The size of 10 bps goes at once below that price and returns 1% above it.
 it('does not switch the size back and forth while the price moves around the limit', () => {
   let last: number | null = null;
-  const seen = [50_000, 49_999, 50_001, 50_499, 50_501, 50_001, 49_999].map(
-    (price) => (last = smallestReaction(50, price, last)),
-  );
+  const seen = [50_000, 49_999, 50_001, 50_499, 50_501, 50_001, 49_999].map((price) => {
+    last = smallestReaction(50, price, last);
+    return last;
+  });
   expect(seen).toEqual([10, 20, 20, 20, 10, 10, 20]);
   // The same above every size: $400 is 80 bps at $50 000
   expect(smallestReaction(400, 50_001, Infinity)).toBe(Infinity);

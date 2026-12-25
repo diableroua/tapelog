@@ -67,26 +67,34 @@ export function startServer({ webRoot, port, origins = [], ...services }: Option
         (abandoned.signal.aborted && error === abandoned.signal.reason)
       )
         return; // nobody waits for it
-      if (error instanceof BadRequest) return reply(400, { error: error.message });
+      if (error instanceof BadRequest) {
+        reply(400, { error: error.message });
+        return;
+      }
       console.error(error);
       reply(500, { error: 'Internal error' });
     }
   };
 
   const server = createServer((req, res) => {
-    if (!isAllowed(req)) return void res.writeHead(403).end();
+    if (!isAllowed(req)) {
+      res.writeHead(403).end();
+      return;
+    }
     const url = URL.parse(req.url ?? '/', `http://${req.headers.host}`);
-    if (!url) return void res.writeHead(400).end();
+    if (!url) {
+      res.writeHead(400).end();
+      return;
+    }
     const { pathname, searchParams } = url;
     if (pathname === '/api/stream') stream.add(res);
     else if (pathname.startsWith('/api/'))
       void answer(req, `${req.method} ${pathname}`, searchParams, res);
     else void sendFile(webRoot, pathname, res);
   });
-  server.once(
-    'listening',
-    () => (isAllowed = createGuard((server.address() as AddressInfo).port, origins)),
-  );
+  server.once('listening', () => {
+    isAllowed = createGuard((server.address() as AddressInfo).port, origins);
+  });
   server.listen(port, '127.0.0.1');
 
   return {

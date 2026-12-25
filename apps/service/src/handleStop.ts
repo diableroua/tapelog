@@ -27,7 +27,9 @@ export function handleStop({ timer, recorder, server, levels, storage, unlock, e
     const steps = [
       () => recorder.close(),
       () => server.close(),
-      () => void levels.close(),
+      () => {
+        void levels.close();
+      },
       () => storage.close(),
       unlock,
     ];

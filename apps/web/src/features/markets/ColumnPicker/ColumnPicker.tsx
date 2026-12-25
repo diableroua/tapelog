@@ -42,10 +42,11 @@ export function ColumnPicker({ exchange, coin, markets, market, onChoose, onAdd,
       setIsBusy(false);
     }
   };
-  const choose = (symbol: string) =>
+  const choose = (symbol: string) => {
     void run(async () =>
       onChoose(recorded.find((item) => item.symbol === symbol) ?? (await onAdd(venue, symbol))),
     );
+  };
   const stop = (market: Market) => {
     const message = `Stop recording ${market.symbol} on ${exchange}? Stored data stays.`;
     if (window.confirm(message)) void run(() => onStop(market));

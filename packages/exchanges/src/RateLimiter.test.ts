@@ -7,7 +7,10 @@ afterEach(() => vi.useRealTimers());
 it('spaces requests and respects a pause', async () => {
   const limiter = new RateLimiter(600);
   const times: number[] = [];
-  const wait = () => limiter.wait().then(() => void times.push(Date.now() - 1_000_000));
+  const wait = () =>
+    limiter.wait().then(() => {
+      times.push(Date.now() - 1_000_000);
+    });
   const first = Promise.all([wait(), wait(), wait()]);
   await vi.advanceTimersByTimeAsync(1200);
   await first;

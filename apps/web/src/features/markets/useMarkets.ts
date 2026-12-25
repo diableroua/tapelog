@@ -16,7 +16,9 @@ export function useMarkets() {
     const load = () =>
       Promise.all([request<Market[]>('markets'), request<Venue[]>('venues')]).then(
         ([markets, venues]) => setState({ markets, venues }),
-        () => void (timer = setTimeout(load, RETRY_MS)),
+        () => {
+          timer = setTimeout(load, RETRY_MS);
+        },
       );
     void load();
     return () => clearTimeout(timer);

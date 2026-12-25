@@ -60,7 +60,7 @@ export function Tooltip() {
   }, []);
 
   useLayoutEffect(() => {
-    if (!anchor) return;
+    if (!anchor) return undefined;
     anchor.style.setProperty('anchor-name', '--tooltip');
     // An element that went away has no text left to show.
     const check = () => send({ type: 'text', text: anchor.isConnected ? textOf(anchor) : '' });
@@ -78,7 +78,7 @@ export function Tooltip() {
   }, [anchor]);
 
   useEffect(() => {
-    if (!anchor || phase !== 'waiting') return;
+    if (!anchor || phase !== 'waiting') return undefined;
     const timer = setTimeout(() => send({ type: 'delayed' }), DELAY_MS);
     return () => clearTimeout(timer);
   }, [anchor, phase]);

@@ -16,7 +16,10 @@ export async function sendFile(root: string, pathname: string, res: ServerRespon
     type && !path.includes('..')
       ? await readFile(join(root, path)).catch(() => undefined)
       : undefined;
-  if (!body) return void res.writeHead(404).end('Not found');
+  if (!body) {
+    res.writeHead(404).end('Not found');
+    return;
+  }
   res
     .writeHead(200, { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-cache' })
     .end(body);

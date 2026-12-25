@@ -128,7 +128,9 @@ export class TradeSocket {
       state.isListed = false;
     }
     clearTimeout(state.timer);
-    state.timer = setTimeout(() => void this.#check(coin, state), LIST_MS);
+    state.timer = setTimeout(() => {
+      void this.#check(coin, state);
+    }, LIST_MS);
   }
 
   /**
@@ -139,9 +141,14 @@ export class TradeSocket {
     if (!isFresh && this.#listed?.has(coin)) return true;
     if (!this.#isListRecent) {
       this.#isListRecent = true;
-      setTimeout(() => (this.#isListRecent = false), LIST_MS).unref();
+      setTimeout(() => {
+        this.#isListRecent = false;
+      }, LIST_MS).unref();
       this.#listing = this.#listCoins().then(
-        (coins) => (this.#listed = new Set(coins)),
+        (coins) => {
+          this.#listed = new Set(coins);
+          return this.#listed;
+        },
         (error: unknown) => {
           if (!this.#listed) throw error;
           console.error('Hyperliquid: no new list of coins, the last one is used', error);
@@ -174,9 +181,14 @@ export class TradeSocket {
     console.error(
       `Hyperliquid ${coin}: no answer to the subscription in 10 s, ${state.timeouts} times in a row`,
     );
-    if (state.timeouts === 1) return this.#restart?.();
+    if (state.timeouts === 1) {
+      this.#restart?.();
+      return;
+    }
     const delay = Math.min(MAX_DELAY_MS, ANSWER_MS * 2 ** (state.timeouts - 1));
-    state.timer = setTimeout(() => void this.#check(coin, state, true), delay);
+    state.timer = setTimeout(() => {
+      void this.#check(coin, state, true);
+    }, delay);
   }
 
   #onMessage(text: string) {
@@ -184,7 +196,10 @@ export class TradeSocket {
     if (subscribed !== undefined) {
       const state = this.#coins.get(subscribed);
       // A late answer for a closed stream: the subscription lives on the server.
-      if (!state) return this.#send?.(request('unsubscribe', subscribed));
+      if (!state) {
+        this.#send?.(request('unsubscribe', subscribed));
+        return;
+      }
       this.#isAnswerless = false;
       // A late answer still counts: the subscription is there.
       if (state.isAnswered) return;

@@ -39,6 +39,8 @@ export function nextTip<E>(state: TipState<E>, event: TipEvent<E>): TipState<E> 
       return state.anchor && state.phase === 'waiting' ? { ...state, phase: 'open' } : state;
     case 'dismiss':
       return state.anchor ? { ...state, phase: 'dismissed' } : state;
+    default:
+      return event satisfies never;
   }
 }
 

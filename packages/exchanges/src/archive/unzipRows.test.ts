@@ -6,7 +6,9 @@ import { zipSingle } from './fixtures/zipSingle.ts';
 import { unzipRows } from './unzipRows.ts';
 
 let dir: string;
-beforeEach(() => void (dir = mkdtempSync(join(tmpdir(), 'tapelog-zip-'))));
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'tapelog-zip-'));
+});
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const save = (zip: Buffer) => {

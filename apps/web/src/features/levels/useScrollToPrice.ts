@@ -59,7 +59,7 @@ export function useScrollToPrice(grid: RefObject<HTMLElement | null>, options: O
   latest.current = check;
   // The window or the heads get another height without the grid being drawn.
   useEffect(() => {
-    if (!isFollowing || !grid.current) return;
+    if (!isFollowing || !grid.current) return undefined;
     const observer = new ResizeObserver(() => latest.current());
     observer.observe(grid.current);
     observer.observe(grid.current.querySelector(HEAD)!);

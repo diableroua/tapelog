@@ -27,7 +27,11 @@ export function useMarks(market: number) {
   return {
     marks: data ?? own?.marks ?? [],
     error: (failure?.market === market ? failure.text : undefined) ?? error,
-    add: (direction: Mark['direction']) => void change('POST', { direction }),
-    remove: (id: number) => void change('DELETE', { id }),
+    add: (direction: Mark['direction']) => {
+      void change('POST', { direction });
+    },
+    remove: (id: number) => {
+      void change('DELETE', { id });
+    },
   };
 }

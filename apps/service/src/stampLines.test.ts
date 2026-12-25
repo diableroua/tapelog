@@ -6,7 +6,10 @@ function output() {
   const written: string[] = [];
   const stream = { write: (chunk: string | Uint8Array) => written.push(String(chunk)) > 0 };
   let ts = Date.UTC(2026, 11, 24, 9, 30);
-  stampLines(stream, () => new Date((ts += 1000)));
+  stampLines(stream, () => {
+    ts += 1000;
+    return new Date(ts);
+  });
   return { stream, text: () => written.join('') };
 }
 

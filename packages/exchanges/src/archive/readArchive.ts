@@ -19,7 +19,10 @@ const waiting: (() => void)[] = [];
 async function takeTurn(): Promise<() => void> {
   if (taken < TURNS) taken++;
   // The ending turn is handed over, so the count stays.
-  else await new Promise<void>((resolve) => waiting.push(resolve));
+  else
+    await new Promise<void>((resolve) => {
+      waiting.push(resolve);
+    });
   return () => {
     const next = waiting.shift();
     if (next) next();

@@ -31,7 +31,7 @@ export class SeriesRanker {
     const sizeRank = this.#sizes.rank(knownTs, size);
     if (sizeRank === undefined) {
       this.#sizes.add(knownTs, size);
-      return;
+      return undefined;
     }
     const sizeClass = this.#bounds.filter((bound) => sizeRank >= bound).length;
     const efficiency = this.#effects[sizeClass]!.rank(knownTs, effect);

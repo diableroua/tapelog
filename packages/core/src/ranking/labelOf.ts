@@ -7,7 +7,7 @@ export function labelOf(
   effectBps: number,
   { labelMinSizeRank, pushedMin, absorbedMax }: Params = DEFAULTS,
 ): 'pushed' | 'absorbed' | undefined {
-  if (efficiency === undefined || sizeRank < labelMinSizeRank) return;
+  if (efficiency === undefined || sizeRank < labelMinSizeRank) return undefined;
   if (efficiency >= pushedMin && effectBps > 0) return 'pushed';
-  if (efficiency <= absorbedMax) return 'absorbed';
+  return efficiency <= absorbedMax ? 'absorbed' : undefined;
 }

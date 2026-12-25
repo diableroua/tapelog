@@ -87,7 +87,9 @@ it('tries again after a server error, then gives up', async () => {
   fetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
   fetch.mockResolvedValueOnce(new Response(BODY));
   let isSaved: boolean | undefined;
-  void downloadFile(URL, path, { name: 'Test' }).then((result) => (isSaved = result));
+  void downloadFile(URL, path, { name: 'Test' }).then((result) => {
+    isSaved = result;
+  });
   await until(() => expect(isSaved).toBe(true));
   expect(readFileSync(path, 'utf8')).toBe(BODY);
 });
@@ -96,7 +98,9 @@ it('tries again after a server error, then gives up', async () => {
 function controlledBody() {
   let control!: ReadableStreamDefaultController<Uint8Array>;
   const body = new ReadableStream<Uint8Array>({
-    start: (controller) => void (control = controller),
+    start: (controller) => {
+      control = controller;
+    },
   });
   return {
     body,
@@ -155,9 +159,9 @@ it('gives up a download that keeps stalling, with the reason', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   vi.stubGlobal('fetch', async () => new Response(controlledBody().body));
   let error: unknown;
-  downloadFile(URL, path, { name: 'Test', stallMs: 10_000 }).catch(
-    (reason: unknown) => (error = reason),
-  );
+  downloadFile(URL, path, { name: 'Test', stallMs: 10_000 }).catch((reason: unknown) => {
+    error = reason;
+  });
   await until(() => expect(error).toBeDefined());
   expect(String(error)).toContain('Test sent nothing for 10 s');
   expect(existsSync(path)).toBe(false);
@@ -172,9 +176,9 @@ it('removes the part file when the last attempt fails', async () => {
   });
   vi.stubGlobal('fetch', fetch);
   let error: unknown;
-  downloadFile(URL, path, { name: 'Test', stallMs: 10_000 }).catch(
-    (reason: unknown) => (error = reason),
-  );
+  downloadFile(URL, path, { name: 'Test', stallMs: 10_000 }).catch((reason: unknown) => {
+    error = reason;
+  });
   await vi.waitFor(() => expect(readFileSync(`${path}.part`, 'utf8')).toBe('trades'));
   await until(() => expect(error).toBeDefined());
   expect(fetch).toHaveBeenCalledTimes(4);

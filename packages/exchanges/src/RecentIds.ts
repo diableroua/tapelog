@@ -77,7 +77,10 @@ export class RecentIds {
       if (!this.#isConnected) return;
       const isRecent = trade.ts > this.#sinceTs && trade.ts >= this.#last.ts - KEEP_MS;
       const around = isRecent ? this.#around(trade.ts) : undefined;
-      if (!around) return this.#lose(trade, 'came after a later trade');
+      if (!around) {
+        this.#lose(trade, 'came after a later trade');
+        return;
+      }
       this.#reportRun(around[0], around[1], [trade]);
       return;
     }

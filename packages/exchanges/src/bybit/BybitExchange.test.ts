@@ -30,7 +30,12 @@ beforeEach(() => {
   };
   vi.stubGlobal(
     'fetch',
-    vi.fn(() => new Promise((resolve) => answers.push((list) => resolve(answer(list))))),
+    vi.fn(
+      () =>
+        new Promise((resolve) => {
+          answers.push((list) => resolve(answer(list)));
+        }),
+    ),
   );
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -53,7 +58,9 @@ function open(after?: TradePoint, failOn?: Trade['id']) {
         passed.push([trade.id, isNext]);
         if (trade.id === failOn) throw new Error('storage failed');
       },
-      onMissed: (before, next) => void missed.push([before.id, next.id]),
+      onMissed: (before, next) => {
+        missed.push([before.id, next.id]);
+      },
       onState: () => {},
     },
     after,
@@ -85,9 +92,15 @@ async function answerToTheEnd(list: RawRestTrade[]) {
   const response = Response.json({ retCode: 0, retMsg: 'OK', result: { list } });
   const json = response.json.bind(response);
   let parsed: Promise<unknown> | undefined;
-  vi.spyOn(response, 'json').mockImplementation(() => (parsed = json()));
+  vi.spyOn(response, 'json').mockImplementation(() => {
+    parsed = json();
+    return parsed;
+  });
   answers.shift()!(response);
-  const drain = () => new Promise<void>((resolve) => setImmediate(resolve));
+  const drain = () =>
+    new Promise<void>((resolve) => {
+      setImmediate(resolve);
+    });
   await drain();
   expect(parsed, 'the answer was read').toBeDefined();
   await parsed;

@@ -63,11 +63,21 @@ function exchange() {
     const passed: [Trade, boolean][] = [];
     const missed: [TradePoint, TradePoint][] = [];
     const states: boolean[] = [];
-    const onTrade = (trade: Trade, isNext: boolean) => void passed.push([trade, isNext]);
-    const onMissed = (before: TradePoint, next: TradePoint) => void missed.push([before, next]);
+    const onTrade = (trade: Trade, isNext: boolean) => {
+      passed.push([trade, isNext]);
+    };
+    const onMissed = (before: TradePoint, next: TradePoint) => {
+      missed.push([before, next]);
+    };
     const close = instance.openStream(
       { symbol: coin, contractSize: null },
-      { onTrade, onMissed, onState: (isConnected) => void states.push(isConnected) },
+      {
+        onTrade,
+        onMissed,
+        onState: (isConnected) => {
+          states.push(isConnected);
+        },
+      },
       after,
     );
     return { passed, missed, states, close };
@@ -377,7 +387,12 @@ describe('openStream', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     await shared.connect();
     let list = (_: Response) => {};
-    vi.mocked(fetch).mockImplementationOnce(() => new Promise((resolve) => (list = resolve)));
+    vi.mocked(fetch).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          list = resolve;
+        }),
+    );
     await vi.advanceTimersByTimeAsync(30_000);
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(shared.sent).toEqual([request('ETH'), request('ETH')]);

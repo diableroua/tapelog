@@ -41,7 +41,9 @@ function start(storage: Storage, loadHole = exchange.loadHole) {
 const push = (feed: Feed, from: number, to: number) => {
   for (let i = from; i < to; i++) feed.push(all[i]!, i > from);
 };
-const passHours = (hours: number) => void (clock.passedMs += hours * 3600_000);
+const passHours = (hours: number) => {
+  clock.passedMs += hours * 3600_000;
+};
 
 /** Enough failed attempts to give up a hole. */
 async function keepTrying(feed: Feed) {
@@ -71,7 +73,9 @@ let stored: Storage;
  * same in it, as nothing is calculated from later trades. Built before the tests, as it takes seconds, so that it
  * does not count against the limit of whichever test needs it first; nothing in it reads the clock.
  */
-beforeAll(() => void (stored = storeAll(all)), 60_000);
+beforeAll(() => {
+  stored = storeAll(all);
+}, 60_000);
 const onePass = () => stored;
 
 /** The first series after a join is not recorded, which can shift a percentile a little. */
@@ -322,7 +326,10 @@ function withShortHoles(storage: Storage, ...before: number[]) {
   };
   const feed = start(storage, async function* (instrument, hole) {
     const index = before.find((i) => Number(hole.before.id) === all[i]!.id);
-    if (index === undefined) return yield* exchange.loadHole(instrument, hole);
+    if (index === undefined) {
+      yield* exchange.loadHole(instrument, hole);
+      return;
+    }
     state.asks.push({ index, ms: clock.passedMs });
     state.onAsk();
     if (state.isPartial) {

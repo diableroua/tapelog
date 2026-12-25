@@ -169,7 +169,9 @@ export class LevelReader {
       else running.resolve(answer.result);
       this.#sendNext(index);
     });
-    worker.on('error', (error) => (failure = error));
+    worker.on('error', (error) => {
+      failure = error;
+    });
     // 'exit' follows 'error' too, and also comes when a worker stops without one.
     worker.on('exit', () => {
       if (slot.worker !== worker) return;

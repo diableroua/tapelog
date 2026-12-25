@@ -20,7 +20,9 @@ function setup(after?: TradePoint) {
 }
 
 let log: ReturnType<typeof vi.spyOn>;
-beforeEach(() => void (log = vi.spyOn(console, 'error').mockImplementation(() => {})));
+beforeEach(() => {
+  log = vi.spyOn(console, 'error').mockImplementation(() => {});
+});
 afterEach(() => vi.restoreAllMocks());
 
 describe('push', () => {

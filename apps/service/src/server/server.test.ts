@@ -70,7 +70,10 @@ beforeAll(async () => {
 afterAll(() => app.close());
 
 /** Lets every pending promise callback run: they all run before the next turn of the event loop. */
-const settle = () => new Promise((resolve) => setImmediate(resolve));
+const settle = () =>
+  new Promise((resolve) => {
+    setImmediate(resolve);
+  });
 
 /** Plain http: fetch does not allow changing Host and Origin. */
 const call = (method: string, path: string, headers: Record<string, string> = {}, sent?: string) =>
@@ -167,12 +170,12 @@ async function leave(failure: (signal: AbortSignal) => unknown) {
   levels.detail.mockImplementationOnce((...args: unknown[]) => {
     const signal = args[3] as AbortSignal;
     asked.resolve(signal);
-    return new Promise((_, reject) =>
+    return new Promise((_, reject) => {
       signal.addEventListener('abort', () => {
         reject(failure(signal));
         failed.resolve();
-      }),
-    );
+      });
+    });
   });
   const req = request({
     host: '127.0.0.1',
@@ -292,7 +295,9 @@ it('says nothing about a layout whose sender went away', async () => {
   req.write('{"version":1,');
   const [received] = await arrived;
   req.destroy();
-  await new Promise((resolve) => received.once('close', resolve)); // not once(): it fails on the abort error
+  await new Promise((resolve) => {
+    received.once('close', resolve);
+  }); // not once(): it fails on the abort error
   await settle(); // the server has given up reading the body
   expect(log).not.toHaveBeenCalled();
   expect(layout.write).not.toHaveBeenCalled();
@@ -321,11 +326,11 @@ it('sends every live update to every open page, and ends the pages when closed',
   const { started } = await start();
   const { port: streamPort } = started.server.address() as AddressInfo;
   const open = () =>
-    new Promise<IncomingMessage>((resolve, reject) =>
+    new Promise<IncomingMessage>((resolve, reject) => {
       request({ host: '127.0.0.1', port: streamPort, path: '/api/stream' }, resolve)
         .on('error', reject)
-        .end(),
-    );
+        .end();
+    });
   // The answer has begun, so the server has added the page.
   const pages = [await open(), await open()];
   const bodies = pages.map(async (page) => {

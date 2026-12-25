@@ -204,7 +204,9 @@ it('gives onOpen a restart that replaces only its own connection', async () => {
     name: 'Test BTC',
     onMessage: () => {},
     onState: () => {},
-    onOpen: (_, restartThis) => void (restart = restartThis),
+    onOpen: (_, restartThis) => {
+      restart = restartThis;
+    },
   });
   const first = latest();
   first.onopen!();
@@ -329,7 +331,9 @@ it('says that the connector restarted a working connection', () => {
     name: 'Test BTC',
     onMessage: () => {},
     onState: () => {},
-    onOpen: (_, restartThis) => void (restart = restartThis),
+    onOpen: (_, restartThis) => {
+      restart = restartThis;
+    },
   });
   answer();
   restart();

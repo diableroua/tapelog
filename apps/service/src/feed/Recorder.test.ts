@@ -34,7 +34,9 @@ function setup(
         const stream = `${key}:${instrument.symbol}`;
         streams.set(stream, handlers);
         afters.set(stream, after);
-        return () => void streams.delete(stream);
+        return () => {
+          streams.delete(stream);
+        };
       },
       async *loadHole() {},
     };

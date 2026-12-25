@@ -55,7 +55,8 @@ export class Labeler {
   #classify(series: Series): LabelEvent | undefined {
     const { knownTs, effectBps } = series;
     const ranks = this.#ranker.rank(knownTs, sizeBin(series.usd), effectBin(effectBps));
-    if (ranks?.efficiency === undefined || knownTs - this.#startTs! < this.#params.windowMs) return;
+    if (ranks?.efficiency === undefined || knownTs - this.#startTs! < this.#params.windowMs)
+      return undefined;
     const label = labelOf(ranks, effectBps, this.#params);
     return (
       label && { label, knownTs, series, sizeRank: ranks.sizeRank, efficiency: ranks.efficiency }

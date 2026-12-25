@@ -267,7 +267,10 @@ export class Feed {
     this.#cutBefore.set(before.id, before.ts);
     this.#attempts.delete(before.id);
     this.#cutHoles.add(before.id);
-    if (!live.ranker || isShortHole(segments, segments.length - 1)) return this.#newHole();
+    if (!live.ranker || isShortHole(segments, segments.length - 1)) {
+      this.#newHole();
+      return;
+    }
     const stored = this.#save(() => {
       live.commit(true);
       return this.#storage.segments.list(this.market.id).at(-1);
@@ -341,7 +344,10 @@ export class Feed {
     const last = this.#segments.at(-1);
     const { segmentId } = this.#live;
     if (segmentId === undefined || !this.#last) return;
-    if (last?.id !== segmentId) return this.#readSegments();
+    if (last?.id !== segmentId) {
+      this.#readSegments();
+      return;
+    }
     if (this.#last.ts > last.toTs) this.#dropOffline();
     Object.assign(last, { lastId: this.#last.id, toTs: this.#last.ts });
   }

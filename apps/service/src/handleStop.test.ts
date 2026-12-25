@@ -28,7 +28,9 @@ function service(failing?: string) {
     storage: { close: step('database') },
     unlock: step('unlock'),
     exit: (code: number) => steps.push(`exit ${code}`),
-    on: (signal: string, stop: () => void) => void handlers.set(signal, stop),
+    on: (signal: string, stop: () => void) => {
+      handlers.set(signal, stop);
+    },
   };
   return { steps, handlers, parts };
 }

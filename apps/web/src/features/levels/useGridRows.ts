@@ -22,7 +22,8 @@ export function useGridRows(
   const previous = useRef<GridRow[]>([]);
   const all = useMemo(() => {
     const next = view ? alignedRows(view, columns, step) : [];
-    return (previous.current = reuseRows(previous.current, next));
+    previous.current = reuseRows(previous.current, next);
+    return previous.current;
   }, [view, columns.join(), step]);
   const rows = useMemo(() => inRange(all, range), [all, range?.low, range?.high]);
 

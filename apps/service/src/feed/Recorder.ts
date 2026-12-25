@@ -129,7 +129,9 @@ export class Recorder {
     const handlers: StreamHandlers = {
       onTrade: (trade, isNext) => feed.push(trade, isNext),
       onMissed: (after, before) => feed.cut(after, before),
-      onState: (isConnected) => void (feed.isConnected = isConnected),
+      onState: (isConnected) => {
+        feed.isConnected = isConnected;
+      },
     };
     // A stream that starts with past trades must not pass the stored ones again: volumes would double.
     const closeStream = exchange.openStream(market, handlers, feed.after);

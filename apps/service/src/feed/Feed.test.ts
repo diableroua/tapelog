@@ -69,7 +69,9 @@ let stored: Storage;
  * All trades stored in one pass: the tests only read it. Built before the tests, as it takes seconds, so that it does
  * not count against the limit of whichever test needs it first; nothing in it reads the clock.
  */
-beforeAll(() => void (stored = storeAll(all)), 60_000);
+beforeAll(() => {
+  stored = storeAll(all);
+}, 60_000);
 const onePass = () => stored;
 beforeEach(() => {
   freezeClock();
@@ -447,7 +449,10 @@ it('saves the second shared with live trades once, even when loading is slow', a
     side: 1 as const,
   }));
   let now = CLOCK_START;
-  vi.spyOn(Date, 'now').mockImplementation(() => (now += 2000)); // every batch is due for saving
+  vi.spyOn(Date, 'now').mockImplementation(() => {
+    now += 2000; // every batch is due for saving
+    return now;
+  });
   const storage = openStorage(':memory:');
   const loadHole: Exchange['loadHole'] = async function* () {
     for (const trade of trades.slice(0, 3)) yield [trade];

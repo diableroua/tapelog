@@ -254,7 +254,10 @@ describe('the scroll to the price', () => {
   /** The phase after each event, from an opened grid. */
   const phases = (...events: Parameters<typeof nextScroll>[1][]) => {
     let state: ScrollState = { rangePct: 0, isFollowing: false, phase: 'loading' };
-    return events.map((event) => (state = nextScroll(state, event)).phase);
+    return events.map((event) => {
+      state = nextScroll(state, event);
+      return state.phase;
+    });
   };
 
   it('comes once for the levels, whatever the price does later', () => {

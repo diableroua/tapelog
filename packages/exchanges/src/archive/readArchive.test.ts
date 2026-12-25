@@ -27,7 +27,10 @@ afterEach(() => {
  * Resolves once every pending promise reaction has run: Node empties the microtask queue before it runs an immediate.
  * Taking and handing over turns involves no timer or I/O, so a turn not handed over by then never is.
  */
-const drainMicrotasks = () => new Promise<void>((resolve) => setImmediate(resolve));
+const drainMicrotasks = () =>
+  new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
 
 async function* batches() {
   yield [1];
