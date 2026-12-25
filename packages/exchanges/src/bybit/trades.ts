@@ -7,11 +7,11 @@ export type RawStreamTrade = { T: number; S: RawSide; v: string; p: string; i: s
 
 /** A trade of REST recent-trade, the same trade as in the stream under other names. */
 export type RawRestTrade = {
-	execId: string;
-	time: string;
-	side: RawSide;
-	size: string;
-	price: string;
+  execId: string;
+  time: string;
+  side: RawSide;
+  size: string;
+  price: string;
 };
 
 /** Every side in Bybit data is the taker's. */
@@ -22,16 +22,22 @@ export const sideOf = (side: string): Side => (side === 'Buy' ? 1 : -1);
  * BT column, so history could not drop them, and history and live data must give the same result.
  */
 export const streamTrades = (data: RawStreamTrade[]): Trade[] =>
-	data.map(({ T, S, v, p, i }) => ({ id: i, ts: T, price: Number(p), qty: Number(v), side: sideOf(S) }));
+  data.map(({ T, S, v, p, i }) => ({
+    id: i,
+    ts: T,
+    price: Number(p),
+    qty: Number(v),
+    side: sideOf(S),
+  }));
 
 /** REST lists the newest trade first. Reversed, trades of one millisecond are in the order of the stream. */
 export const restTrades = (list: RawRestTrade[]): Trade[] =>
-	list
-		.map(({ execId, time, side, size, price }) => ({
-			id: execId,
-			ts: Number(time),
-			price: Number(price),
-			qty: Number(size),
-			side: sideOf(side),
-		}))
-		.reverse();
+  list
+    .map(({ execId, time, side, size, price }) => ({
+      id: execId,
+      ts: Number(time),
+      price: Number(price),
+      qty: Number(size),
+      side: sideOf(side),
+    }))
+    .reverse();

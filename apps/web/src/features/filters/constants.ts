@@ -12,12 +12,12 @@ export const DEFAULT_STEP_INDEX = 2;
 
 /** Everything but the view, which depends on what is recorded. */
 export const DEFAULT_FILTERS: Omit<Filters, 'view'> = {
-	markets: {},
-	period: { name: '24h' },
-	rangePct: 0,
-	xBps: 20,
-	horizonMin: 60,
-	followPrice: false,
-	/** Labels are an optional tool the user turns on. */
-	labels: false,
+  markets: {},
+  period: { name: '24h' },
+  rangePct: 0,
+  xBps: 20,
+  horizonMin: 60,
+  followPrice: false,
+  /** Labels are an optional tool the user turns on. */
+  labels: false,
 };

@@ -1,12 +1,12 @@
 {
-	"extends": "../../tsconfig.json",
-	"compilerOptions": {
-		"module": "esnext",
-		"moduleResolution": "bundler",
-		"lib": ["esnext", "dom", "dom.iterable"],
-		"types": ["vite/client"],
-		"jsx": "react-jsx",
-		"jsxImportSource": "preact"
-	},
-	"include": ["src"]
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "types": ["vite/client"],
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact"
+  },
+  "include": ["src"]
 }

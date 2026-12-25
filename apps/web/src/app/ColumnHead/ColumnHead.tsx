@@ -4,31 +4,31 @@ import { ColumnPicker, type Coin } from '../../features/markets';
 import styles from './ColumnHead.module.css';
 
 type Props = {
-	exchange: string;
-	coin: Coin;
-	markets: Market[];
-	market: Market | undefined;
-	/** Levels of the market, undefined while they load. */
-	column: LevelColumn | undefined;
-	isReference: boolean;
-	/** False when the market does not offer the step of the screen. */
-	hasLevels: boolean;
-	onChoose: (market: Market) => void;
-	onAdd: (venue: Venue, symbol: string) => Promise<Market>;
-	onStop: (market: Market) => Promise<void>;
+  exchange: string;
+  coin: Coin;
+  markets: Market[];
+  market: Market | undefined;
+  /** Levels of the market, undefined while they load. */
+  column: LevelColumn | undefined;
+  isReference: boolean;
+  /** False when the market does not offer the step of the screen. */
+  hasLevels: boolean;
+  onChoose: (market: Market) => void;
+  onAdd: (venue: Venue, symbol: string) => Promise<Market>;
+  onStop: (market: Market) => Promise<void>;
 };
 
 /** Ticker and alignment of one exchange's levels. */
 export function ColumnHead({ market, column, isReference, hasLevels, ...picker }: Props) {
-	return (
-		<div class={styles.head}>
-			<ColumnPicker market={market} {...picker} />
-			{market &&
-				(hasLevels ? (
-					<ColumnOffset column={column} isReference={isReference} tickSize={market.tickSize} />
-				) : (
-					<span class="warn">No level step in common with the first column</span>
-				))}
-		</div>
-	);
+  return (
+    <div class={styles.head}>
+      <ColumnPicker market={market} {...picker} />
+      {market &&
+        (hasLevels ? (
+          <ColumnOffset column={column} isReference={isReference} tickSize={market.tickSize} />
+        ) : (
+          <span class="warn">No level step in common with the first column</span>
+        ))}
+    </div>
+  );
 }

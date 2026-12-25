@@ -12,18 +12,18 @@ const ARCHIVE = 'https://www.okx.com/cdn/okex/traderecords/trades/daily';
  * from 16:00 UTC of the day before. OKX publishes no checksum. Days older than the history kept are deleted.
  */
 export async function readArchiveDay(
-	dir: string,
-	instId: string,
-	contract: number,
-	day: string,
+  dir: string,
+  instId: string,
+  contract: number,
+  day: string,
 ): Promise<AsyncIterable<SequentialTrade[]> | undefined> {
-	const name = `${instId}-trades-${day}.zip`;
-	const path = join(dir, name);
-	const url = `${ARCHIVE}/${day.replaceAll('-', '')}/${encodeURIComponent(name)}`;
-	await deleteOldDays(dir, Date.now());
-	return readArchive(
-		path,
-		() => downloadFile(url, path, { name: 'OKX archive' }),
-		() => unzipRows(path, (lines) => parseArchive(lines, contract)),
-	);
+  const name = `${instId}-trades-${day}.zip`;
+  const path = join(dir, name);
+  const url = `${ARCHIVE}/${day.replaceAll('-', '')}/${encodeURIComponent(name)}`;
+  await deleteOldDays(dir, Date.now());
+  return readArchive(
+    path,
+    () => downloadFile(url, path, { name: 'OKX archive' }),
+    () => unzipRows(path, (lines) => parseArchive(lines, contract)),
+  );
 }

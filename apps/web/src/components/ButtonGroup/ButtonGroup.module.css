@@ -1,9 +1,9 @@
 .group {
-	display: flex;
-	gap: 2px;
+  display: flex;
+  gap: 2px;
 }
 .group .active {
-	background: var(--accent);
-	border-color: var(--accent);
-	color: #0b0e11;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #0b0e11;
 }

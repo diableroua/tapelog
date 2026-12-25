@@ -6,75 +6,96 @@ import type { RawInstrument, RawTicker } from './tickers.ts';
 
 // Fake time also drops what a test leaves waiting, so that its requests cannot reach the next test's fetch.
 beforeEach(() => {
-	vi.useFakeTimers();
-	vi.stubGlobal('fetch', vi.fn());
+  vi.useFakeTimers();
+  vi.stubGlobal('fetch', vi.fn());
 });
 afterEach(() => {
-	vi.useRealTimers();
-	vi.unstubAllGlobals();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 it('offers trading USDT perpetuals, reading every page of instruments', async () => {
-	const instruments = readFixture<{ result: { list: RawInstrument[] } }>('instruments-info.json').result.list;
-	const tickers = readFixture<{ result: { list: RawTicker[] } }>('tickers.json').result.list;
-	const closed = { ...instruments.find((i) => i.symbol === 'BTCUSDT')!, symbol: 'OLDUSDT', status: 'Closed' };
-	const cursor = 'first%3D1000000MOGUSDT%26last%3D10000NEXUSDT';
-	const pages: Record<string, object> = {
-		'instruments-info?category=linear&limit=1000': { list: instruments.slice(0, 2), nextPageCursor: cursor },
-		[`instruments-info?category=linear&limit=1000&cursor=${cursor}`]: {
-			list: [...instruments.slice(2), closed],
-			nextPageCursor: '',
-		},
-		'tickers?category=linear': { list: [...tickers, { symbol: 'OLDUSDT', lastPrice: '1', turnover24h: '9e12' }] },
-	};
-	vi.mocked(fetch).mockImplementation(async (url) => {
-		const result = pages[String(url).replace('https://api.bybit.com/v5/market/', '')];
-		return result ? Response.json({ retCode: 0, retMsg: 'OK', result }) : new Response('', { status: 404 });
-	});
-	// USDC perpetuals (BTCPERP) and dated futures (BTCUSDT-01JAN27) are left out.
-	expect(await settle(new BybitExchange('unused').listTickers())).toEqual([
-		{
-			symbol: 'BTCUSDT',
-			base: 'BTC',
-			contractSize: null,
-			tickSize: 0.1,
-			price: 45070.9,
-			volumeUsd: 4342109496.2998,
-		},
-		{
-			symbol: '1000BONKUSDT',
-			base: '1000BONK',
-			contractSize: null,
-			tickSize: 0.000001,
-			price: 0.00192,
-			volumeUsd: 2581921.8474,
-		},
-	]);
+  const instruments = readFixture<{ result: { list: RawInstrument[] } }>('instruments-info.json')
+    .result.list;
+  const tickers = readFixture<{ result: { list: RawTicker[] } }>('tickers.json').result.list;
+  const closed = {
+    ...instruments.find((i) => i.symbol === 'BTCUSDT')!,
+    symbol: 'OLDUSDT',
+    status: 'Closed',
+  };
+  const cursor = 'first%3D1000000MOGUSDT%26last%3D10000NEXUSDT';
+  const pages: Record<string, object> = {
+    'instruments-info?category=linear&limit=1000': {
+      list: instruments.slice(0, 2),
+      nextPageCursor: cursor,
+    },
+    [`instruments-info?category=linear&limit=1000&cursor=${cursor}`]: {
+      list: [...instruments.slice(2), closed],
+      nextPageCursor: '',
+    },
+    'tickers?category=linear': {
+      list: [...tickers, { symbol: 'OLDUSDT', lastPrice: '1', turnover24h: '9e12' }],
+    },
+  };
+  vi.mocked(fetch).mockImplementation(async (url) => {
+    const result = pages[String(url).replace('https://api.bybit.com/v5/market/', '')];
+    return result
+      ? Response.json({ retCode: 0, retMsg: 'OK', result })
+      : new Response('', { status: 404 });
+  });
+  // USDC perpetuals (BTCPERP) and dated futures (BTCUSDT-01JAN27) are left out.
+  expect(await settle(new BybitExchange('unused').listTickers())).toEqual([
+    {
+      symbol: 'BTCUSDT',
+      base: 'BTC',
+      contractSize: null,
+      tickSize: 0.1,
+      price: 45070.9,
+      volumeUsd: 4342109496.2998,
+    },
+    {
+      symbol: '1000BONKUSDT',
+      base: '1000BONK',
+      contractSize: null,
+      tickSize: 0.000001,
+      price: 0.00192,
+      volumeUsd: 2581921.8474,
+    },
+  ]);
 });
 
 it('passes on an error answer', async () => {
-	vi.mocked(fetch).mockResolvedValue(Response.json({ retCode: 10001, retMsg: 'params error', result: {} }));
-	await expect(settle(new BybitExchange('unused').listTickers())).rejects.toThrow('Bybit REST 10001 params error');
+  vi.mocked(fetch).mockResolvedValue(
+    Response.json({ retCode: 10001, retMsg: 'params error', result: {} }),
+  );
+  await expect(settle(new BybitExchange('unused').listTickers())).rejects.toThrow(
+    'Bybit REST 10001 params error',
+  );
 });
 
 it('tries a request again after a server error', async () => {
-	let failures = 1;
-	vi.mocked(fetch).mockImplementation(async (url) => {
-		if (String(url).includes('/tickers') && failures-- > 0) return new Response('', { status: 503 });
-		return Response.json({ retCode: 0, retMsg: 'OK', result: { list: [] } });
-	});
-	expect(await settle(new BybitExchange('unused').listTickers())).toEqual([]);
-	expect(fetch).toHaveBeenCalledTimes(3);
+  let failures = 1;
+  vi.mocked(fetch).mockImplementation(async (url) => {
+    if (String(url).includes('/tickers') && failures-- > 0)
+      return new Response('', { status: 503 });
+    return Response.json({ retCode: 0, retMsg: 'OK', result: { list: [] } });
+  });
+  expect(await settle(new BybitExchange('unused').listTickers())).toEqual([]);
+  expect(fetch).toHaveBeenCalledTimes(3);
 });
 
 it('tries a request again when Bybit answers that it is busy', async () => {
-	let failures = 2;
-	vi.mocked(fetch).mockImplementation(async (url) => {
-		if (String(url).includes('/tickers') && failures-- > 0) {
-			return Response.json({ retCode: failures ? 10006 : 10016, retMsg: 'Too many visits', result: {} });
-		}
-		return Response.json({ retCode: 0, retMsg: 'OK', result: { list: [] } });
-	});
-	expect(await settle(new BybitExchange('unused').listTickers())).toEqual([]);
-	expect(fetch).toHaveBeenCalledTimes(4);
+  let failures = 2;
+  vi.mocked(fetch).mockImplementation(async (url) => {
+    if (String(url).includes('/tickers') && failures-- > 0) {
+      return Response.json({
+        retCode: failures ? 10006 : 10016,
+        retMsg: 'Too many visits',
+        result: {},
+      });
+    }
+    return Response.json({ retCode: 0, retMsg: 'OK', result: { list: [] } });
+  });
+  expect(await settle(new BybitExchange('unused').listTickers())).toEqual([]);
+  expect(fetch).toHaveBeenCalledTimes(4);
 });

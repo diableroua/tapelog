@@ -1,39 +1,39 @@
 /* The same bar as on the rows it names. */
 .chosen,
 .pointed {
-	padding: 0 6px;
-	color: var(--text);
-	background: var(--hover);
-	box-shadow: inset 2px 0 var(--accent);
+  padding: 0 6px;
+  color: var(--text);
+  background: var(--hover);
+  box-shadow: inset 2px 0 var(--accent);
 }
 .chosen {
-	background: var(--chosen);
+  background: var(--chosen);
 }
 .paused {
-	font-weight: 400;
+  font-weight: 400;
 }
 th.label {
-	text-align: left;
+  text-align: left;
 }
 .table th,
 .table td {
-	padding: 1px 4px;
+  padding: 1px 4px;
 }
 /* A narrow tape drops the fields named in DROP rather than scroll sideways. */
 .tape {
-	container: tape / inline-size;
+  container: tape / inline-size;
 }
 @container tape (max-width: 520px) {
-	.table [data-drop='narrow'] {
-		display: none;
-	}
+  .table [data-drop='narrow'] {
+    display: none;
+  }
 }
 @container tape (max-width: 340px) {
-	.table [data-drop='narrowest'] {
-		display: none;
-	}
-	.table th,
-	.table td {
-		padding: 1px 2px;
-	}
+  .table [data-drop='narrowest'] {
+    display: none;
+  }
+  .table th,
+  .table td {
+    padding: 1px 2px;
+  }
 }

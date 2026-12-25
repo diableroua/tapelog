@@ -9,24 +9,24 @@ const EDGES = ['from', 'to'] as const;
 type Props = { value: Period; onChange: (period: Period) => void };
 
 export function PeriodPicker({ value, onChange }: Props) {
-	const choose = (name: Period['name']) =>
-		onChange(name === 'custom' ? { name, ...bounds(value, Date.now()) } : { name });
-	return (
-		<div class={styles.picker}>
-			<ButtonGroup value={value.name} options={NAMES} onChange={choose} />
-			{value.name === 'custom' &&
-				EDGES.map((edge) => (
-					<DraftInput
-						key={edge}
-						type="datetime-local"
-						aria-label={edge}
-						value={toLocalInput(value[edge])}
-						onCommit={(text) => {
-							const ts = new Date(text).getTime();
-							if (Number.isFinite(ts)) onChange({ ...value, [edge]: ts });
-						}}
-					/>
-				))}
-		</div>
-	);
+  const choose = (name: Period['name']) =>
+    onChange(name === 'custom' ? { name, ...bounds(value, Date.now()) } : { name });
+  return (
+    <div class={styles.picker}>
+      <ButtonGroup value={value.name} options={NAMES} onChange={choose} />
+      {value.name === 'custom' &&
+        EDGES.map((edge) => (
+          <DraftInput
+            key={edge}
+            type="datetime-local"
+            aria-label={edge}
+            value={toLocalInput(value[edge])}
+            onCommit={(text) => {
+              const ts = new Date(text).getTime();
+              if (Number.isFinite(ts)) onChange({ ...value, [edge]: ts });
+            }}
+          />
+        ))}
+    </div>
+  );
 }

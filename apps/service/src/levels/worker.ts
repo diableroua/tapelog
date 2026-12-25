@@ -9,22 +9,36 @@ const storage = openStorage(workerData as string, { isReadOnly: true });
 const cache = new BarCache(storage);
 
 function run(job: Job) {
-	switch (job.kind) {
-		case 'keep':
-			return cache.keepOnly(job.kept);
-		case 'detail':
-			return levelDetail(storage, job.isCached ? cache : new BarCache(storage), job.market, job.level, job.query);
-		case 'column':
-			return levelColumn(storage, cache, job.market, job.reference, job.query, job.offline, job.nowTs);
-	}
+  switch (job.kind) {
+    case 'keep':
+      return cache.keepOnly(job.kept);
+    case 'detail':
+      return levelDetail(
+        storage,
+        job.isCached ? cache : new BarCache(storage),
+        job.market,
+        job.level,
+        job.query,
+      );
+    case 'column':
+      return levelColumn(
+        storage,
+        cache,
+        job.market,
+        job.reference,
+        job.query,
+        job.offline,
+        job.nowTs,
+      );
+  }
 }
 
 function answer(job: Job): Answer {
-	try {
-		return { id: job.id, result: run(job) };
-	} catch (error) {
-		return { id: job.id, error: String(error) };
-	}
+  try {
+    return { id: job.id, result: run(job) };
+  } catch (error) {
+    return { id: job.id, error: String(error) };
+  }
 }
 
 parentPort!.on('message', (job: Job) => parentPort!.postMessage(answer(job)));

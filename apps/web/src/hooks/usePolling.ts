@@ -13,50 +13,50 @@ type State<T> = { key: string; data?: T; error?: string };
  * is shown again.
  */
 export function usePolling<T>(
-	load: (signal: AbortSignal) => Promise<T>,
-	everyMs: number | null,
-	key: string,
+  load: (signal: AbortSignal) => Promise<T>,
+  everyMs: number | null,
+  key: string,
 ): Omit<State<T>, 'key'> {
-	const [state, setState] = useState<State<T>>({ key });
-	const latestLoad = useRef(load);
-	latestLoad.current = load;
+  const [state, setState] = useState<State<T>>({ key });
+  const latestLoad = useRef(load);
+  latestLoad.current = load;
 
-	useEffect(() => {
-		const controller = new AbortController();
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		let isDue = false;
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let isDue = false;
 
-		const run = async () => {
-			let delay = everyMs;
-			try {
-				const data = await latestLoad.current(controller.signal);
-				if (controller.signal.aborted) return;
-				setState({ key, data });
-			} catch (error) {
-				if (controller.signal.aborted) return;
-				setState((old) => ({ ...(old.key === key ? old : { key }), error: messageOf(error) }));
-				delay ??= RETRY_MS;
-			}
-			if (delay !== null) timer = setTimeout(runWhenShown, delay);
-		};
-		const runWhenShown = () => {
-			if (document.hidden) isDue = true;
-			else void run();
-		};
-		const resume = () => {
-			if (document.hidden || !isDue) return;
-			isDue = false;
-			void run();
-		};
+    const run = async () => {
+      let delay = everyMs;
+      try {
+        const data = await latestLoad.current(controller.signal);
+        if (controller.signal.aborted) return;
+        setState({ key, data });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setState((old) => ({ ...(old.key === key ? old : { key }), error: messageOf(error) }));
+        delay ??= RETRY_MS;
+      }
+      if (delay !== null) timer = setTimeout(runWhenShown, delay);
+    };
+    const runWhenShown = () => {
+      if (document.hidden) isDue = true;
+      else void run();
+    };
+    const resume = () => {
+      if (document.hidden || !isDue) return;
+      isDue = false;
+      void run();
+    };
 
-		document.addEventListener('visibilitychange', resume);
-		runWhenShown();
-		return () => {
-			controller.abort();
-			clearTimeout(timer);
-			document.removeEventListener('visibilitychange', resume);
-		};
-	}, [key, everyMs]);
+    document.addEventListener('visibilitychange', resume);
+    runWhenShown();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', resume);
+    };
+  }, [key, everyMs]);
 
-	return state.key === key ? state : {};
+  return state.key === key ? state : {};
 }

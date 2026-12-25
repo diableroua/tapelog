@@ -15,43 +15,54 @@ type Stores = Pick<Storage, 'series' | 'bars'>;
 const MAX_GROUP_MS = HOUR;
 
 /** Fills in what happened after series of [fromTs, toTs), as known by `now`. Returns the changed rows. */
-export function settle(storage: Stores, market: number, fromTs: number, now: number, toTs = now): SeriesRow[] {
-	const changed: SettledRow[] = [];
-	let group: SeriesRow[] = [];
-	const finish = () => {
-		if (group.length) changed.push(...settleGroup(storage, market, group, now));
-		group = [];
-	};
-	for (const row of storage.series.unsettled(market, fromTs, toTs)) {
-		if (group.length && row.knownTs - group[0]!.knownTs > MAX_GROUP_MS) finish();
-		group.push(row);
-	}
-	finish();
-	if (changed.length) storage.series.saveAftermath(changed);
-	return changed.map(({ settled: _, ...row }) => row);
+export function settle(
+  storage: Stores,
+  market: number,
+  fromTs: number,
+  now: number,
+  toTs = now,
+): SeriesRow[] {
+  const changed: SettledRow[] = [];
+  let group: SeriesRow[] = [];
+  const finish = () => {
+    if (group.length) changed.push(...settleGroup(storage, market, group, now));
+    group = [];
+  };
+  for (const row of storage.series.unsettled(market, fromTs, toTs)) {
+    if (group.length && row.knownTs - group[0]!.knownTs > MAX_GROUP_MS) finish();
+    group.push(row);
+  }
+  finish();
+  if (changed.length) storage.series.saveAftermath(changed);
+  return changed.map(({ settled: _, ...row }) => row);
 }
 
-function settleGroup({ bars: store }: Stores, market: number, rows: SeriesRow[], now: number): SettledRow[] {
-	const toTs = Math.min(now, rows.at(-1)!.knownTs + SETTLE_MS + SECOND);
-	const bars = store.range(market, rows[0]!.knownTs - LEAD_MS, toTs);
-	const changed: SettledRow[] = [];
-	let start = 0;
-	for (const row of rows) {
-		while (start < bars.length && bars[start]!.ts < row.knownTs - LEAD_MS) start++;
-		let end = start;
-		while (end < bars.length && bars[end]!.ts <= row.knownTs + SETTLE_MS) end++;
-		const next = withAftermath(row, bars.slice(start, end), now);
-		const settled = now >= row.knownTs + SETTLE_MS;
-		if (settled || isChanged(row, next)) changed.push({ ...next, settled });
-	}
-	return changed;
+function settleGroup(
+  { bars: store }: Stores,
+  market: number,
+  rows: SeriesRow[],
+  now: number,
+): SettledRow[] {
+  const toTs = Math.min(now, rows.at(-1)!.knownTs + SETTLE_MS + SECOND);
+  const bars = store.range(market, rows[0]!.knownTs - LEAD_MS, toTs);
+  const changed: SettledRow[] = [];
+  let start = 0;
+  for (const row of rows) {
+    while (start < bars.length && bars[start]!.ts < row.knownTs - LEAD_MS) start++;
+    let end = start;
+    while (end < bars.length && bars[end]!.ts <= row.knownTs + SETTLE_MS) end++;
+    const next = withAftermath(row, bars.slice(start, end), now);
+    const settled = now >= row.knownTs + SETTLE_MS;
+    if (settled || isChanged(row, next)) changed.push({ ...next, settled });
+  }
+  return changed;
 }
 
 function withAftermath(row: SeriesRow, bars: Bar[], now: number): SeriesRow {
-	const { retention, revertedTs } = aftermath(row, bars, now);
-	const [ret10, ret60, ret300] = retention as [number | null, number | null, number | null];
-	return { ...row, ret10, ret60, ret300, revertedTs: row.label === 'pushed' ? revertedTs : null };
+  const { retention, revertedTs } = aftermath(row, bars, now);
+  const [ret10, ret60, ret300] = retention as [number | null, number | null, number | null];
+  return { ...row, ret10, ret60, ret300, revertedTs: row.label === 'pushed' ? revertedTs : null };
 }
 
 const isChanged = (row: SeriesRow, next: SeriesRow) =>
-	(['ret10', 'ret60', 'ret300', 'revertedTs'] as const).some((field) => next[field] !== row[field]);
+  (['ret10', 'ret60', 'ret300', 'revertedTs'] as const).some((field) => next[field] !== row[field]);

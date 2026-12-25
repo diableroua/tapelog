@@ -1,64 +1,64 @@
 {
-	"retCode": 0,
-	"retMsg": "OK",
-	"result": {
-		"category": "linear",
-		"list": [
-			{
-				"symbol": "1000BONKUSDT",
-				"contractType": "LinearPerpetual",
-				"status": "Trading",
-				"baseCoin": "1000BONK",
-				"quoteCoin": "USDT",
-				"launchTime": "1672971039000",
-				"priceFilter": {
-					"minPrice": "0.0000010",
-					"maxPrice": "19.9999980",
-					"tickSize": "0.0000010"
-				}
-			},
-			{
-				"symbol": "BTCPERP",
-				"contractType": "LinearPerpetual",
-				"status": "Trading",
-				"baseCoin": "BTC",
-				"quoteCoin": "USDC",
-				"launchTime": "1610604231000",
-				"priceFilter": {
-					"minPrice": "0.10",
-					"maxPrice": "1999999.80",
-					"tickSize": "0.10"
-				}
-			},
-			{
-				"symbol": "BTCUSDT",
-				"contractType": "LinearPerpetual",
-				"status": "Trading",
-				"baseCoin": "BTC",
-				"quoteCoin": "USDT",
-				"launchTime": "1584230400000",
-				"priceFilter": {
-					"minPrice": "0.10",
-					"maxPrice": "1999999.80",
-					"tickSize": "0.10"
-				}
-			},
-			{
-				"symbol": "BTCUSDT-01JAN27",
-				"contractType": "LinearFutures",
-				"status": "Trading",
-				"baseCoin": "BTC",
-				"quoteCoin": "USDT",
-				"launchTime": "1796976000000",
-				"priceFilter": {
-					"minPrice": "0.1",
-					"maxPrice": "1999999.8",
-					"tickSize": "0.1"
-				}
-			}
-		],
-		"nextPageCursor": ""
-	},
-	"retExtInfo": {},
-	"time": 1797860856036
+  "retCode": 0,
+  "retMsg": "OK",
+  "result": {
+    "category": "linear",
+    "list": [
+      {
+        "symbol": "1000BONKUSDT",
+        "contractType": "LinearPerpetual",
+        "status": "Trading",
+        "baseCoin": "1000BONK",
+        "quoteCoin": "USDT",
+        "launchTime": "1672971039000",
+        "priceFilter": {
+          "minPrice": "0.0000010",
+          "maxPrice": "19.9999980",
+          "tickSize": "0.0000010"
+        }
+      },
+      {
+        "symbol": "BTCPERP",
+        "contractType": "LinearPerpetual",
+        "status": "Trading",
+        "baseCoin": "BTC",
+        "quoteCoin": "USDC",
+        "launchTime": "1610604231000",
+        "priceFilter": {
+          "minPrice": "0.10",
+          "maxPrice": "1999999.80",
+          "tickSize": "0.10"
+        }
+      },
+      {
+        "symbol": "BTCUSDT",
+        "contractType": "LinearPerpetual",
+        "status": "Trading",
+        "baseCoin": "BTC",
+        "quoteCoin": "USDT",
+        "launchTime": "1584230400000",
+        "priceFilter": {
+          "minPrice": "0.10",
+          "maxPrice": "1999999.80",
+          "tickSize": "0.10"
+        }
+      },
+      {
+        "symbol": "BTCUSDT-01JAN27",
+        "contractType": "LinearFutures",
+        "status": "Trading",
+        "baseCoin": "BTC",
+        "quoteCoin": "USDT",
+        "launchTime": "1796976000000",
+        "priceFilter": {
+          "minPrice": "0.1",
+          "maxPrice": "1999999.8",
+          "tickSize": "0.1"
+        }
+      }
+    ],
+    "nextPageCursor": ""
+  },
+  "retExtInfo": {},
+  "time": 1797860856036
 }

@@ -1,6 +1,6 @@
 {
-	"name": "@tapelog/core",
-	"private": true,
-	"type": "module",
-	"exports": "./src/index.ts"
+  "name": "@tapelog/core",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts"
 }

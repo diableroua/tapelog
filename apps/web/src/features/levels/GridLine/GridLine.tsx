@@ -7,67 +7,78 @@ import { SUMMARY_COLUMN } from '../useGridFocus';
 import styles from './GridLine.module.css';
 
 type Props = {
-	row: GridRow;
-	step: number;
-	fields: Field[];
-	/** Volume of the largest level of each column. */
-	maxima: number[];
-	summaryMax: number;
-	/** Exchange of each market that can confirm: aligned and complete. */
-	names: Map<number, string>;
-	/** Some aligned column is incomplete, so the summary lacks part of the volume. */
-	isPartial: boolean;
-	/** Column of the reference market: a summary cell opens its level. */
-	referenceIndex: number;
-	labels: boolean;
-	isCurrent: boolean;
-	isSelected: boolean;
-	/** Column of the cell that takes the tab stop of the grid, null when it is on another line. */
-	focusColumn: number | null;
+  row: GridRow;
+  step: number;
+  fields: Field[];
+  /** Volume of the largest level of each column. */
+  maxima: number[];
+  summaryMax: number;
+  /** Exchange of each market that can confirm: aligned and complete. */
+  names: Map<number, string>;
+  /** Some aligned column is incomplete, so the summary lacks part of the volume. */
+  isPartial: boolean;
+  /** Column of the reference market: a summary cell opens its level. */
+  referenceIndex: number;
+  labels: boolean;
+  isCurrent: boolean;
+  isSelected: boolean;
+  /** Column of the cell that takes the tab stop of the grid, null when it is on another line. */
+  focusColumn: number | null;
 };
 
 /** One level across the summary and every column. Pointer, keys and clicks are handled by the grid. */
 export const GridLine = memo((props: Props) => {
-	const { row, step, fields, maxima, summaryMax, names, isPartial, referenceIndex, labels, focusColumn } = props;
-	const cellClass = (column: number, kind: string | undefined) => {
-		const isEmpty = !row.cells[column === SUMMARY_COLUMN ? referenceIndex : column];
-		return [styles.cell, kind, isEmpty && styles.empty].filter(Boolean).join(' ');
-	};
-	return (
-		<div
-			role="row"
-			class={`${styles.line} ${props.isSelected ? styles.selected : ''}`}
-			aria-selected={props.isSelected}
-			data-level={row.level}
-		>
-			<div
-				role="gridcell"
-				class={cellClass(SUMMARY_COLUMN, styles.summary)}
-				data-column={SUMMARY_COLUMN}
-				tabIndex={focusColumn === SUMMARY_COLUMN ? 0 : -1}
-				aria-current={props.isCurrent || undefined}
-			>
-				<SummaryCell
-					price={row.price}
-					step={step}
-					summary={row.summary}
-					maxUsd={summaryMax}
-					names={names}
-					isPartial={isPartial}
-					isCurrent={props.isCurrent}
-				/>
-			</div>
-			{row.cells.map((cell, i) => (
-				<div
-					key={i}
-					role="gridcell"
-					class={cellClass(i, styles.group)}
-					data-column={i}
-					tabIndex={focusColumn === i ? 0 : -1}
-				>
-					{cell && <LevelFields row={cell} fields={fields} maxUsd={maxima[i]!} labels={labels} />}
-				</div>
-			))}
-		</div>
-	);
+  const {
+    row,
+    step,
+    fields,
+    maxima,
+    summaryMax,
+    names,
+    isPartial,
+    referenceIndex,
+    labels,
+    focusColumn,
+  } = props;
+  const cellClass = (column: number, kind: string | undefined) => {
+    const isEmpty = !row.cells[column === SUMMARY_COLUMN ? referenceIndex : column];
+    return [styles.cell, kind, isEmpty && styles.empty].filter(Boolean).join(' ');
+  };
+  return (
+    <div
+      role="row"
+      class={`${styles.line} ${props.isSelected ? styles.selected : ''}`}
+      aria-selected={props.isSelected}
+      data-level={row.level}
+    >
+      <div
+        role="gridcell"
+        class={cellClass(SUMMARY_COLUMN, styles.summary)}
+        data-column={SUMMARY_COLUMN}
+        tabIndex={focusColumn === SUMMARY_COLUMN ? 0 : -1}
+        aria-current={props.isCurrent || undefined}
+      >
+        <SummaryCell
+          price={row.price}
+          step={step}
+          summary={row.summary}
+          maxUsd={summaryMax}
+          names={names}
+          isPartial={isPartial}
+          isCurrent={props.isCurrent}
+        />
+      </div>
+      {row.cells.map((cell, i) => (
+        <div
+          key={i}
+          role="gridcell"
+          class={cellClass(i, styles.group)}
+          data-column={i}
+          tabIndex={focusColumn === i ? 0 : -1}
+        >
+          {cell && <LevelFields row={cell} fields={fields} maxUsd={maxima[i]!} labels={labels} />}
+        </div>
+      ))}
+    </div>
+  );
 });

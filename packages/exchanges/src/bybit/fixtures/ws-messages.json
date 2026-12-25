@@ -1,142 +1,142 @@
 [
-	{
-		"success": true,
-		"ret_msg": "",
-		"conn_id": "dcbq43gnf92jrmpvhtrg-7eaie",
-		"req_id": "",
-		"op": "subscribe"
-	},
-	{
-		"success": true,
-		"ret_msg": "pong",
-		"conn_id": "dcbq43gnf92jrmpvhtrg-7eaie",
-		"req_id": "",
-		"op": "ping"
-	},
-	{
-		"topic": "publicTrade.BTCUSDT",
-		"type": "snapshot",
-		"ts": 1797843549451,
-		"data": [
-			{
-				"T": 1797843549450,
-				"s": "BTCUSDT",
-				"S": "Buy",
-				"v": "0.099",
-				"p": "45439.10",
-				"L": "PlusTick",
-				"i": "b79008f1-6939-594e-a597-68e127207ac1",
-				"BT": false,
-				"RPI": false,
-				"seq": 876958562139
-			},
-			{
-				"T": 1797843549450,
-				"s": "BTCUSDT",
-				"S": "Buy",
-				"v": "0.063",
-				"p": "45439.10",
-				"L": "ZeroPlusTick",
-				"i": "9c1952ec-7875-50f6-8206-bc8b1fb8ed0f",
-				"BT": false,
-				"RPI": false,
-				"seq": 876958562139
-			}
-		]
-	},
-	{
-		"topic": "publicTrade.BTCUSDT",
-		"type": "snapshot",
-		"ts": 1797843549557,
-		"data": [
-			{
-				"T": 1797843549555,
-				"s": "BTCUSDT",
-				"S": "Buy",
-				"v": "0.006",
-				"p": "45439.10",
-				"L": "ZeroPlusTick",
-				"i": "311cd391-3a99-568c-a29a-a0d48e1741b9",
-				"BT": false,
-				"RPI": false,
-				"seq": 876958562876
-			}
-		]
-	},
-	{
-		"topic": "publicTrade.BTCUSDT",
-		"type": "snapshot",
-		"ts": 1797843549558,
-		"data": [
-			{
-				"T": 1797843549556,
-				"s": "BTCUSDT",
-				"S": "Buy",
-				"v": "0.001",
-				"p": "45439.10",
-				"L": "ZeroPlusTick",
-				"i": "fb39a44b-1417-5ca3-9e51-c4aeabbbcbe4",
-				"BT": false,
-				"RPI": false,
-				"seq": 876958562888
-			}
-		]
-	},
-	{
-		"topic": "publicTrade.BTCUSDT",
-		"type": "snapshot",
-		"ts": 1797843549558,
-		"data": [
-			{
-				"T": 1797843549556,
-				"s": "BTCUSDT",
-				"S": "Buy",
-				"v": "0.001",
-				"p": "45439.10",
-				"L": "ZeroPlusTick",
-				"i": "af5a8c3d-e2b8-5a40-9c9a-18b4ed2bfcc0",
-				"BT": false,
-				"RPI": false,
-				"seq": 876958562891
-			}
-		]
-	},
-	{
-		"topic": "publicTrade.BTCUSDT",
-		"type": "snapshot",
-		"ts": 1797843549584,
-		"data": [
-			{
-				"T": 1797843549582,
-				"s": "BTCUSDT",
-				"S": "Buy",
-				"v": "0.001",
-				"p": "45439.10",
-				"L": "ZeroPlusTick",
-				"i": "a7e1973b-37a2-5fc0-98b0-c5c9b0634ac9",
-				"BT": false,
-				"RPI": false,
-				"seq": 876958563288
-			}
-		]
-	},
-	{
-		"topic": "publicTrade.BTCUSDT",
-		"type": "snapshot",
-		"ts": 1797843549584,
-		"data": [
-			{
-				"T": 1797843549582,
-				"s": "BTCUSDT",
-				"S": "Buy",
-				"v": "0.013",
-				"p": "45439.10",
-				"L": "ZeroPlusTick",
-				"i": "e8501dfe-4f7f-5fa2-8290-4d70ea766cdb",
-				"BT": false,
-				"RPI": false,
-				"seq": 876958563306
-			}
-		]
-	}
+  {
+    "success": true,
+    "ret_msg": "",
+    "conn_id": "dcbq43gnf92jrmpvhtrg-7eaie",
+    "req_id": "",
+    "op": "subscribe"
+  },
+  {
+    "success": true,
+    "ret_msg": "pong",
+    "conn_id": "dcbq43gnf92jrmpvhtrg-7eaie",
+    "req_id": "",
+    "op": "ping"
+  },
+  {
+    "topic": "publicTrade.BTCUSDT",
+    "type": "snapshot",
+    "ts": 1797843549451,
+    "data": [
+      {
+        "T": 1797843549450,
+        "s": "BTCUSDT",
+        "S": "Buy",
+        "v": "0.099",
+        "p": "45439.10",
+        "L": "PlusTick",
+        "i": "b79008f1-6939-594e-a597-68e127207ac1",
+        "BT": false,
+        "RPI": false,
+        "seq": 876958562139
+      },
+      {
+        "T": 1797843549450,
+        "s": "BTCUSDT",
+        "S": "Buy",
+        "v": "0.063",
+        "p": "45439.10",
+        "L": "ZeroPlusTick",
+        "i": "9c1952ec-7875-50f6-8206-bc8b1fb8ed0f",
+        "BT": false,
+        "RPI": false,
+        "seq": 876958562139
+      }
+    ]
+  },
+  {
+    "topic": "publicTrade.BTCUSDT",
+    "type": "snapshot",
+    "ts": 1797843549557,
+    "data": [
+      {
+        "T": 1797843549555,
+        "s": "BTCUSDT",
+        "S": "Buy",
+        "v": "0.006",
+        "p": "45439.10",
+        "L": "ZeroPlusTick",
+        "i": "311cd391-3a99-568c-a29a-a0d48e1741b9",
+        "BT": false,
+        "RPI": false,
+        "seq": 876958562876
+      }
+    ]
+  },
+  {
+    "topic": "publicTrade.BTCUSDT",
+    "type": "snapshot",
+    "ts": 1797843549558,
+    "data": [
+      {
+        "T": 1797843549556,
+        "s": "BTCUSDT",
+        "S": "Buy",
+        "v": "0.001",
+        "p": "45439.10",
+        "L": "ZeroPlusTick",
+        "i": "fb39a44b-1417-5ca3-9e51-c4aeabbbcbe4",
+        "BT": false,
+        "RPI": false,
+        "seq": 876958562888
+      }
+    ]
+  },
+  {
+    "topic": "publicTrade.BTCUSDT",
+    "type": "snapshot",
+    "ts": 1797843549558,
+    "data": [
+      {
+        "T": 1797843549556,
+        "s": "BTCUSDT",
+        "S": "Buy",
+        "v": "0.001",
+        "p": "45439.10",
+        "L": "ZeroPlusTick",
+        "i": "af5a8c3d-e2b8-5a40-9c9a-18b4ed2bfcc0",
+        "BT": false,
+        "RPI": false,
+        "seq": 876958562891
+      }
+    ]
+  },
+  {
+    "topic": "publicTrade.BTCUSDT",
+    "type": "snapshot",
+    "ts": 1797843549584,
+    "data": [
+      {
+        "T": 1797843549582,
+        "s": "BTCUSDT",
+        "S": "Buy",
+        "v": "0.001",
+        "p": "45439.10",
+        "L": "ZeroPlusTick",
+        "i": "a7e1973b-37a2-5fc0-98b0-c5c9b0634ac9",
+        "BT": false,
+        "RPI": false,
+        "seq": 876958563288
+      }
+    ]
+  },
+  {
+    "topic": "publicTrade.BTCUSDT",
+    "type": "snapshot",
+    "ts": 1797843549584,
+    "data": [
+      {
+        "T": 1797843549582,
+        "s": "BTCUSDT",
+        "S": "Buy",
+        "v": "0.013",
+        "p": "45439.10",
+        "L": "ZeroPlusTick",
+        "i": "e8501dfe-4f7f-5fa2-8290-4d70ea766cdb",
+        "BT": false,
+        "RPI": false,
+        "seq": 876958563306
+      }
+    ]
+  }
 ]

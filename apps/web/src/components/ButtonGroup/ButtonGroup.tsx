@@ -1,26 +1,31 @@
 import styles from './ButtonGroup.module.css';
 
 type Props<T> = {
-	value: T;
-	options: readonly T[];
-	format?: (value: T) => string;
-	onChange: (value: T) => void;
+  value: T;
+  options: readonly T[];
+  format?: (value: T) => string;
+  onChange: (value: T) => void;
 };
 
 /** One choice out of a few, all visible. */
-export function ButtonGroup<T extends string | number>({ value, options, format = String, onChange }: Props<T>) {
-	return (
-		<div class={styles.group}>
-			{options.map((option) => (
-				<button
-					key={option}
-					class={option === value ? styles.active : ''}
-					aria-pressed={option === value}
-					onClick={() => option !== value && onChange(option)}
-				>
-					{format(option)}
-				</button>
-			))}
-		</div>
-	);
+export function ButtonGroup<T extends string | number>({
+  value,
+  options,
+  format = String,
+  onChange,
+}: Props<T>) {
+  return (
+    <div class={styles.group}>
+      {options.map((option) => (
+        <button
+          key={option}
+          class={option === value ? styles.active : ''}
+          aria-pressed={option === value}
+          onClick={() => option !== value && onChange(option)}
+        >
+          {format(option)}
+        </button>
+      ))}
+    </div>
+  );
 }

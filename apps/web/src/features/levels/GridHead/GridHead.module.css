@@ -1,44 +1,44 @@
 .head {
-	position: sticky;
-	top: 0;
-	z-index: 1;
-	display: grid;
-	align-items: end;
-	padding: 3px 6px;
-	background: var(--panel);
-	border-bottom: 1px solid var(--line);
-	color: var(--dim);
-	white-space: nowrap;
-	text-align: right;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  align-items: end;
+  padding: 3px 6px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  color: var(--dim);
+  white-space: nowrap;
+  text-align: right;
 }
 .head > :first-child,
 .wide + :not(.wide),
 .summary > :nth-last-child(2),
 .summary > :nth-last-child(3) {
-	text-align: left;
+  text-align: left;
 }
 .summary {
-	grid-template-columns: var(--summary-fields);
+  grid-template-columns: var(--summary-fields);
 }
 .group {
-	grid-template-columns: var(--fields);
-	column-gap: 6px;
-	border-left: 1px solid var(--line);
+  grid-template-columns: var(--fields);
+  column-gap: 6px;
+  border-left: 1px solid var(--line);
 }
 .last {
-	padding-right: var(--scrollbar);
+  padding-right: var(--scrollbar);
 }
 .wide {
-	grid-column: 1 / -1;
-	justify-self: start;
-	margin-bottom: 2px;
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-bottom: 2px;
 }
 .action {
-	display: flex;
-	align-items: center;
-	gap: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .note {
-	white-space: normal;
-	text-align: left;
+  white-space: normal;
+  text-align: left;
 }

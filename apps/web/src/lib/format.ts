@@ -3,20 +3,20 @@ const twoDigits = (value: number) => String(value).padStart(2, '0');
 
 /** Compact dollars: 950, 43K, 1.2M, 2.50B. */
 export function usd(value: number): string {
-	if (value >= 999.5e6) return `${(value / 1e9).toFixed(2)}B`;
-	if (value >= 99.95e6) return `${(value / 1e6).toFixed(0)}M`;
-	if (value >= 999.5e3) return `${(value / 1e6).toFixed(1)}M`;
-	if (value >= 1e3) return `${(value / 1e3).toFixed(0)}K`;
-	return value.toFixed(0);
+  if (value >= 999.5e6) return `${(value / 1e9).toFixed(2)}B`;
+  if (value >= 99.95e6) return `${(value / 1e6).toFixed(0)}M`;
+  if (value >= 999.5e3) return `${(value / 1e6).toFixed(1)}M`;
+  if (value >= 1e3) return `${(value / 1e3).toFixed(0)}K`;
+  return value.toFixed(0);
 }
 
 export const signedUsd = (value: number) => sign(value) + usd(Math.abs(value));
 
 /** Signed bps. Values that round to zero carry no sign, unknown ones are a dot. */
 export function bps(value: number | null, digits = 1): string {
-	if (value === null) return '·';
-	const text = Math.abs(value).toFixed(digits);
-	return Number(text) === 0 ? text : sign(value) + text;
+  if (value === null) return '·';
+  const text = Math.abs(value).toFixed(digits);
+  return Number(text) === 0 ? text : sign(value) + text;
 }
 
 /** Digits after the point in multiples of a step like 10, 0.5 or 0.00002. */
@@ -26,21 +26,25 @@ const digitsOf = (step: number) => Math.max(0, -Math.floor(Math.log10(step) + 1e
 export const exactPrice = (value: number, step: number) => value.toFixed(digitsOf(step));
 
 /** Signed difference of two prices. */
-export const signedPrice = (value: number, step: number) => sign(value) + exactPrice(Math.abs(value), step);
+export const signedPrice = (value: number, step: number) =>
+  sign(value) + exactPrice(Math.abs(value), step);
 
 /** Price bounds of a level. */
 export const levelTitle = (level: number, step: number) =>
-	`${exactPrice(level * step, step)}–${exactPrice((level + 1) * step, step)}`;
+  `${exactPrice(level * step, step)}–${exactPrice((level + 1) * step, step)}`;
 
 /** Local time, with the date when it is not today. */
 export function time(ts: number, withSeconds = true): string {
-	const date = new Date(ts);
-	const clock = [date.getHours(), date.getMinutes(), ...(withSeconds ? [date.getSeconds()] : [])]
-		.map(twoDigits)
-		.join(':');
-	const isToday = date.toDateString() === new Date().toDateString();
-	return isToday ? clock : `${twoDigits(date.getDate())}.${twoDigits(date.getMonth() + 1)} ${clock}`;
+  const date = new Date(ts);
+  const clock = [date.getHours(), date.getMinutes(), ...(withSeconds ? [date.getSeconds()] : [])]
+    .map(twoDigits)
+    .join(':');
+  const isToday = date.toDateString() === new Date().toDateString();
+  return isToday
+    ? clock
+    : `${twoDigits(date.getDate())}.${twoDigits(date.getMonth() + 1)} ${clock}`;
 }
 
 /** Global class for the colour of a signed value. */
-export const tone = (value: number | null) => (value === null || value === 0 ? '' : value > 0 ? 'up' : 'down');
+export const tone = (value: number | null) =>
+  value === null || value === 0 ? '' : value > 0 ? 'up' : 'down';

@@ -1,16 +1,16 @@
 .list {
-	flex: 1;
-	min-height: 0;
-	overflow: auto;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 .market {
-	padding-top: 4px;
-	border-bottom: 1px solid var(--line);
+  padding-top: 4px;
+  border-bottom: 1px solid var(--line);
 }
 .market > :first-child {
-	padding: 0 10px;
+  padding: 0 10px;
 }
 .empty {
-	margin: 0;
-	padding: 6px 10px;
+  margin: 0;
+  padding: 6px 10px;
 }

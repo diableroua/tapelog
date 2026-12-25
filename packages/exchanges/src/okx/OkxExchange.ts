@@ -26,68 +26,71 @@ const parse = (text: string): Message => (text === 'pong' ? {} : (JSON.parse(tex
 
 /** OKX swaps settled in USDT. Daily archives are kept in archiveDir. */
 export class OkxExchange implements Exchange {
-	readonly name = 'OKX';
-	readonly type = 'usdm';
-	#archiveDir: string;
-	#rest = new OkxRest();
-	#listedTs = new Map<string, number | undefined>();
+  readonly name = 'OKX';
+  readonly type = 'usdm';
+  #archiveDir: string;
+  #rest = new OkxRest();
+  #listedTs = new Map<string, number | undefined>();
 
-	constructor(archiveDir: string) {
-		this.#archiveDir = archiveDir;
-	}
+  constructor(archiveDir: string) {
+    this.#archiveDir = archiveDir;
+  }
 
-	async listTickers() {
-		const [instruments, tickers] = await Promise.all([
-			this.#rest.get<RawInstrument[]>('public/instruments', { instType: 'SWAP' }),
-			this.#rest.get<RawTicker[]>('market/tickers', { instType: 'SWAP' }),
-		]);
-		return toTickers(instruments, tickers);
-	}
+  async listTickers() {
+    const [instruments, tickers] = await Promise.all([
+      this.#rest.get<RawInstrument[]>('public/instruments', { instType: 'SWAP' }),
+      this.#rest.get<RawTicker[]>('market/tickers', { instType: 'SWAP' }),
+    ]);
+    return toTickers(instruments, tickers);
+  }
 
-	openStream(instrument: Instrument, { onTrade, onState }: StreamHandlers, after?: TradePoint) {
-		const contract = contractOf(instrument);
-		const args = [{ channel: 'trades-all', instId: instrument.symbol }];
-		const pass = passNew(onTrade, after);
-		return openSocket(STREAM, {
-			name: `OKX ${instrument.symbol}`,
-			onState,
-			ping: 'ping',
-			onOpen: (send) => send(JSON.stringify({ op: 'subscribe', args })),
-			isSubscribed: (text) => parse(text).event === 'subscribe',
-			onMessage: (text) => {
-				// The subscription ack and notices have no data. An error, a failed subscription too, restarts the socket.
-				const { event, code, msg, data = [] } = parse(text);
-				if (event === 'error') throw new Error(`OKX ${instrument.symbol}: ${code} ${msg}`);
-				for (const raw of data) pass(parseTrade(raw, contract));
-			},
-		});
-	}
+  openStream(instrument: Instrument, { onTrade, onState }: StreamHandlers, after?: TradePoint) {
+    const contract = contractOf(instrument);
+    const args = [{ channel: 'trades-all', instId: instrument.symbol }];
+    const pass = passNew(onTrade, after);
+    return openSocket(STREAM, {
+      name: `OKX ${instrument.symbol}`,
+      onState,
+      ping: 'ping',
+      onOpen: (send) => send(JSON.stringify({ op: 'subscribe', args })),
+      isSubscribed: (text) => parse(text).event === 'subscribe',
+      onMessage: (text) => {
+        // The subscription ack and notices have no data. An error, a failed subscription too, restarts the socket.
+        const { event, code, msg, data = [] } = parse(text);
+        if (event === 'error') throw new Error(`OKX ${instrument.symbol}: ${code} ${msg}`);
+        for (const raw of data) pass(parseTrade(raw, contract));
+      },
+    });
+  }
 
-	async *loadHole(instrument: Instrument, hole: Hole) {
-		const { symbol } = instrument;
-		const contract = contractOf(instrument);
-		const sources = {
-			readDay: (day: string) => readArchiveDay(this.#archiveDir, symbol, contract, day),
-			tradesFrom: (id: number) => this.#rest.tradesFrom(symbol, contract, id),
-			tradesSince: (ts: number) => this.#rest.tradesSince(symbol, contract, ts),
-			restDepthMs: REST_DEPTH_MS,
-			now: Date.now,
-		};
-		const options = {
-			name: this.name,
-			dayOffsetMs: DAY_OFFSET_MS,
-			listedTs: await this.#listingTime(symbol),
-			isFirst: isFirstTrade,
-		};
-		yield* loadHole(hole, sources, options);
-	}
+  async *loadHole(instrument: Instrument, hole: Hole) {
+    const { symbol } = instrument;
+    const contract = contractOf(instrument);
+    const sources = {
+      readDay: (day: string) => readArchiveDay(this.#archiveDir, symbol, contract, day),
+      tradesFrom: (id: number) => this.#rest.tradesFrom(symbol, contract, id),
+      tradesSince: (ts: number) => this.#rest.tradesSince(symbol, contract, ts),
+      restDepthMs: REST_DEPTH_MS,
+      now: Date.now,
+    };
+    const options = {
+      name: this.name,
+      dayOffsetMs: DAY_OFFSET_MS,
+      listedTs: await this.#listingTime(symbol),
+      isFirst: isFirstTrade,
+    };
+    yield* loadHole(hole, sources, options);
+  }
 
-	/** Spares requests for archive days before the listing. */
-	async #listingTime(instId: string) {
-		if (!this.#listedTs.has(instId)) {
-			const [item] = await this.#rest.get<RawInstrument[]>('public/instruments', { instType: 'SWAP', instId });
-			this.#listedTs.set(instId, item && Number(item.listTime));
-		}
-		return this.#listedTs.get(instId);
-	}
+  /** Spares requests for archive days before the listing. */
+  async #listingTime(instId: string) {
+    if (!this.#listedTs.has(instId)) {
+      const [item] = await this.#rest.get<RawInstrument[]>('public/instruments', {
+        instType: 'SWAP',
+        instId,
+      });
+      this.#listedTs.set(instId, item && Number(item.listTime));
+    }
+    return this.#listedTs.get(instId);
+  }
 }

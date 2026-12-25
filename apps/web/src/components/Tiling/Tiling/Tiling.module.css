@@ -1,41 +1,41 @@
 .tiling {
-	flex: 1;
-	min-height: 0;
-	display: flex;
-	padding: 0 6px 6px;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: 0 6px 6px;
 }
 .area {
-	position: relative;
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
 }
 .dragging,
 .dragging * {
-	cursor: grabbing;
-	user-select: none;
+  cursor: grabbing;
+  user-select: none;
 }
 .splitter {
-	position: absolute;
-	touch-action: none;
+  position: absolute;
+  touch-action: none;
 }
 .splitter.row {
-	cursor: col-resize;
+  cursor: col-resize;
 }
 .splitter.column {
-	cursor: row-resize;
+  cursor: row-resize;
 }
 .splitter:hover {
-	background: var(--line);
+  background: var(--line);
 }
 .preview {
-	position: absolute;
-	z-index: 10;
-	pointer-events: none;
-	background: color-mix(in srgb, var(--accent) 25%, transparent);
-	border: 2px solid var(--accent);
+  position: absolute;
+  z-index: 10;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+  border: 2px solid var(--accent);
 }
 .empty {
-	margin: 0;
-	padding: 10px;
+  margin: 0;
+  padding: 10px;
 }

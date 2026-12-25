@@ -2,4 +2,5 @@
 const FIELDS = 'input:not([type="checkbox"]), select, textarea';
 
 /** Whether a key pressed in the element belongs to it, so that shortcuts leave it alone. */
-export const isField = (target: EventTarget | null) => target instanceof Element && target.matches(FIELDS);
+export const isField = (target: EventTarget | null) =>
+  target instanceof Element && target.matches(FIELDS);

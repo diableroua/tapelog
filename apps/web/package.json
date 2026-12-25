@@ -1,9 +1,9 @@
 {
-	"name": "@tapelog/web",
-	"private": true,
-	"type": "module",
-	"dependencies": {
-		"@tapelog/contracts": "workspace:*",
-		"@tapelog/core": "workspace:*"
-	}
+  "name": "@tapelog/web",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@tapelog/contracts": "workspace:*",
+    "@tapelog/core": "workspace:*"
+  }
 }

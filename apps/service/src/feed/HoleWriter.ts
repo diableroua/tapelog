@@ -9,73 +9,81 @@ import { SETTLE_LOOKBACK_MS, settle } from './settle.ts';
 const COMMIT_MS = 1000;
 const secondOf = (ts: number) => ts - (ts % SECOND);
 
-type Options = { storage: Storage; market: Market; hole: StoredHole; fromTs: number; isRanking: boolean };
+type Options = {
+  storage: Storage;
+  market: Market;
+  hole: StoredHole;
+  fromTs: number;
+  isRanking: boolean;
+};
 
 /** Saves trades of one hole as a continuation of the segment before it. */
 export class HoleWriter {
-	#storage: Storage;
-	#market: number;
-	#ingest: Ingest;
-	#join: Join;
-	#reachedTs: number;
-	#settledTs: number;
-	#committedAt = Date.now();
-	/** Whether some trades of the hole are stored: the next attempt starts after them. */
-	hasSaved = false;
+  #storage: Storage;
+  #market: number;
+  #ingest: Ingest;
+  #join: Join;
+  #reachedTs: number;
+  #settledTs: number;
+  #committedAt = Date.now();
+  /** Whether some trades of the hole are stored: the next attempt starts after them. */
+  hasSaved = false;
 
-	constructor({ storage, market, hole: { left, right }, fromTs, isRanking }: Options) {
-		this.#storage = storage;
-		this.#market = market.id;
-		const ranker = isRanking ? rankerAfter(storage, market.id, left) : undefined;
-		this.#ingest = new Ingest({ storage, market, ranker, segmentId: left?.id });
-		const joinTs = secondOf(right.fromTs);
-		this.#join = { ts: joinTs, hasOpen: !left || secondOf(left.toTs) < joinTs };
-		this.#reachedTs = this.#settledTs = fromTs;
-		// What happened after the last series before the hole was judged without the trades of the hole.
-		// The last of them became known a little after its last trade.
-		if (left) storage.series.unsettle(market.id, left.toTs - SETTLE_LOOKBACK_MS, left.toTs + SECOND);
-	}
+  constructor({ storage, market, hole: { left, right }, fromTs, isRanking }: Options) {
+    this.#storage = storage;
+    this.#market = market.id;
+    const ranker = isRanking ? rankerAfter(storage, market.id, left) : undefined;
+    this.#ingest = new Ingest({ storage, market, ranker, segmentId: left?.id });
+    const joinTs = secondOf(right.fromTs);
+    this.#join = { ts: joinTs, hasOpen: !left || secondOf(left.toTs) < joinTs };
+    this.#reachedTs = this.#settledTs = fromTs;
+    // What happened after the last series before the hole was judged without the trades of the hole.
+    // The last of them became known a little after its last trade.
+    if (left)
+      storage.series.unsettle(market.id, left.toTs - SETTLE_LOOKBACK_MS, left.toTs + SECOND);
+  }
 
-	/** Returns the time reached. */
-	add(trades: Trade[]): number {
-		for (const trade of trades) this.#ingest.push(trade);
-		this.#reachedTs = trades.at(-1)?.ts ?? this.#reachedTs;
-		// The second shared with the stored trades is saved once, or its bar would be joined wrongly.
-		if (Date.now() - this.#committedAt >= COMMIT_MS && this.#reachedTs < this.#join.ts) this.#commit(false);
-		return this.#reachedTs;
-	}
+  /** Returns the time reached. */
+  add(trades: Trade[]): number {
+    for (const trade of trades) this.#ingest.push(trade);
+    this.#reachedTs = trades.at(-1)?.ts ?? this.#reachedTs;
+    // The second shared with the stored trades is saved once, or its bar would be joined wrongly.
+    if (Date.now() - this.#committedAt >= COMMIT_MS && this.#reachedTs < this.#join.ts)
+      this.#commit(false);
+    return this.#reachedTs;
+  }
 
-	/**
-	 * After a failure: saves the trades so far, so that the next attempt continues after them. Not when they reach
-	 * the second shared with the stored trades, which has to be saved once.
-	 */
-	keep() {
-		if (this.#reachedTs < this.#join.ts) this.#commit(false);
-	}
+  /**
+   * After a failure: saves the trades so far, so that the next attempt continues after them. Not when they reach
+   * the second shared with the stored trades, which has to be saved once.
+   */
+  keep() {
+    if (this.#reachedTs < this.#join.ts) this.#commit(false);
+  }
 
-	/** Saves the rest. Returns the id of the segment, undefined when there was nothing to save. */
-	finish(): number | undefined {
-		this.#commit(true);
-		return this.#ingest.segmentId;
-	}
+  /** Saves the rest. Returns the id of the segment, undefined when there was nothing to save. */
+  finish(): number | undefined {
+    this.#commit(true);
+    return this.#ingest.segmentId;
+  }
 
-	#commit(isFinal: boolean) {
-		this.#ingest.commit(isFinal, this.#join);
-		this.hasSaved ||= this.#reachedTs > this.#settledTs;
-		settle(this.#storage, this.#market, this.#settledTs - SETTLE_LOOKBACK_MS, this.#reachedTs);
-		this.#settledTs = this.#reachedTs;
-		this.#committedAt = Date.now();
-	}
+  #commit(isFinal: boolean) {
+    this.#ingest.commit(isFinal, this.#join);
+    this.hasSaved ||= this.#reachedTs > this.#settledTs;
+    settle(this.#storage, this.#market, this.#settledTs - SETTLE_LOOKBACK_MS, this.#reachedTs);
+    this.#settledTs = this.#reachedTs;
+    this.#committedAt = Date.now();
+  }
 }
 
 function rankerAfter(storage: Storage, market: number, left: Segment | undefined): MarketRanker {
-	if (!left) return new MarketRanker();
-	const segments = storage.segments.list(market);
-	return rankerAt(
-		storage,
-		market,
-		segments,
-		segments.findIndex(({ id }) => id === left.id),
-		left.toTs + 1,
-	);
+  if (!left) return new MarketRanker();
+  const segments = storage.segments.list(market);
+  return rankerAt(
+    storage,
+    market,
+    segments,
+    segments.findIndex(({ id }) => id === left.id),
+    left.toTs + 1,
+  );
 }

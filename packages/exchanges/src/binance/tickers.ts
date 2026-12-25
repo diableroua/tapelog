@@ -4,39 +4,41 @@ import type { Ticker } from '@tapelog/contracts';
 const DOLLARS = new Set(['USD', 'USDT', 'USDC', 'FDUSD', 'USD1']);
 
 export type RawSymbol = {
-	symbol: string;
-	baseAsset: string;
-	quoteAsset: string;
-	/** Coin-settled futures call it contractStatus. */
-	status?: string;
-	contractStatus?: string;
-	contractType?: string;
-	contractSize?: number;
-	filters: { filterType: string; tickSize?: string }[];
+  symbol: string;
+  baseAsset: string;
+  quoteAsset: string;
+  /** Coin-settled futures call it contractStatus. */
+  status?: string;
+  contractStatus?: string;
+  contractType?: string;
+  contractSize?: number;
+  filters: { filterType: string; tickSize?: string }[];
 };
 /** For coin-settled futures volume is in contracts, and there is no quoteVolume. */
 export type RawStats = { symbol: string; lastPrice: string; volume: string; quoteVolume?: string };
 
 /** Binance publishes no archives for the next quarter of coin-settled futures, so their history cannot be loaded. */
 const hasHistory = ({ contractSize, contractType }: RawSymbol) =>
-	contractSize === undefined || contractType !== 'NEXT_QUARTER';
+  contractSize === undefined || contractType !== 'NEXT_QUARTER';
 
 export function toTickers(symbols: RawSymbol[], stats: RawStats[]): Ticker[] {
-	const statsOf = new Map(stats.map((item) => [item.symbol, item]));
-	return symbols
-		.filter((item) => (item.status ?? item.contractStatus) === 'TRADING' && DOLLARS.has(item.quoteAsset))
-		.filter(hasHistory)
-		.map(({ symbol, baseAsset, contractSize, filters }) => {
-			const { lastPrice, volume, quoteVolume } = statsOf.get(symbol) ?? {};
-			return {
-				symbol,
-				base: baseAsset,
-				contractSize: contractSize ?? null,
-				tickSize: Number(filters.find((filter) => filter.filterType === 'PRICE_FILTER')?.tickSize),
-				price: Number(lastPrice ?? 0),
-				volumeUsd: contractSize ? contractSize * Number(volume ?? 0) : Number(quoteVolume ?? 0),
-			};
-		})
-		.filter(({ price, tickSize }) => price > 0 && tickSize > 0)
-		.sort((a, b) => b.volumeUsd - a.volumeUsd);
+  const statsOf = new Map(stats.map((item) => [item.symbol, item]));
+  return symbols
+    .filter(
+      (item) => (item.status ?? item.contractStatus) === 'TRADING' && DOLLARS.has(item.quoteAsset),
+    )
+    .filter(hasHistory)
+    .map(({ symbol, baseAsset, contractSize, filters }) => {
+      const { lastPrice, volume, quoteVolume } = statsOf.get(symbol) ?? {};
+      return {
+        symbol,
+        base: baseAsset,
+        contractSize: contractSize ?? null,
+        tickSize: Number(filters.find((filter) => filter.filterType === 'PRICE_FILTER')?.tickSize),
+        price: Number(lastPrice ?? 0),
+        volumeUsd: contractSize ? contractSize * Number(volume ?? 0) : Number(quoteVolume ?? 0),
+      };
+    })
+    .filter(({ price, tickSize }) => price > 0 && tickSize > 0)
+    .sort((a, b) => b.volumeUsd - a.volumeUsd);
 }

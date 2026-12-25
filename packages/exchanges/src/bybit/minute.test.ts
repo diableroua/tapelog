@@ -11,15 +11,15 @@ type Kline = [string, string, string, string, string, string, string];
  * from /v5/market/kline.
  */
 const { head, rows } = readMinute<{ minute: number; candle: Kline }, RawRestTrade>(
-	new URL('fixtures/minute-BTCUSDT.jsonl', import.meta.url),
+  new URL('fixtures/minute-BTCUSDT.jsonl', import.meta.url),
 );
 const [, open, high, low, close, volume, turnover] = head.candle;
 
 it('gives the volume in coins and dollars and the prices of the 1-minute candle of a recorded minute', () => {
-	const trades = restTrades(rows);
-	const minute = minuteOf(trades, head.minute);
-	expect(minute.trades).toBe(rows.length);
-	expect(asPrinted(coinsOf(trades, head.minute).all, volume)).toBe(Number(volume));
-	expect(asPrinted(minute.buyUsd + minute.sellUsd, turnover)).toBe(Number(turnover));
-	expect(minute.prices).toEqual([open, high, low, close].map(Number));
+  const trades = restTrades(rows);
+  const minute = minuteOf(trades, head.minute);
+  expect(minute.trades).toBe(rows.length);
+  expect(asPrinted(coinsOf(trades, head.minute).all, volume)).toBe(Number(volume));
+  expect(asPrinted(minute.buyUsd + minute.sellUsd, turnover)).toBe(Number(turnover));
+  expect(minute.prices).toEqual([open, high, low, close].map(Number));
 });

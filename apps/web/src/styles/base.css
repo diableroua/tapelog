@@ -1,105 +1,105 @@
 :root {
-	color-scheme: dark;
-	--bg: #0e1114;
-	--panel: #14181d;
-	/* What is under the pointer, in the levels and in the tapes. */
-	--hover: #20272e;
-	/* The chosen level, in the levels and in the tapes. */
-	--chosen: #263c55;
-	--line: #242a31;
-	--text: #d5dae0;
-	--dim: #8a939e;
-	--up: #3fb68b;
-	--down: #ef6a6a;
-	--warn: #d9a441;
-	--accent: #5b9bd5;
+  color-scheme: dark;
+  --bg: #0e1114;
+  --panel: #14181d;
+  /* What is under the pointer, in the levels and in the tapes. */
+  --hover: #20272e;
+  /* The chosen level, in the levels and in the tapes. */
+  --chosen: #263c55;
+  --line: #242a31;
+  --text: #d5dae0;
+  --dim: #8a939e;
+  --up: #3fb68b;
+  --down: #ef6a6a;
+  --warn: #d9a441;
+  --accent: #5b9bd5;
 }
 * {
-	box-sizing: border-box;
+  box-sizing: border-box;
 }
 html,
 body {
-	height: 100%;
-	margin: 0;
+  height: 100%;
+  margin: 0;
 }
 body {
-	display: flex;
-	flex-direction: column;
-	background: var(--bg);
-	color: var(--text);
-	font:
-		12px/1.5 system-ui,
-		sans-serif;
-	font-variant-numeric: tabular-nums;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    12px/1.5 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
 }
 button,
 select,
 input {
-	font: inherit;
-	color: var(--text);
-	background: var(--panel);
-	border: 1px solid var(--line);
-	border-radius: 3px;
-	padding: 2px 7px;
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 2px 7px;
 }
 button {
-	cursor: pointer;
+  cursor: pointer;
 }
 button:hover {
-	border-color: var(--dim);
+  border-color: var(--dim);
 }
 label {
-	display: flex;
-	align-items: center;
-	gap: 5px;
-	color: var(--dim);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--dim);
 }
 small {
-	font-weight: 400;
-	color: var(--dim);
+  font-weight: 400;
+  color: var(--dim);
 }
 :focus-visible {
-	outline: 2px solid var(--accent);
-	outline-offset: 1px;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 table {
-	width: 100%;
-	border-collapse: collapse;
+  width: 100%;
+  border-collapse: collapse;
 }
 thead {
-	position: sticky;
-	top: 0;
-	z-index: 1;
-	background: var(--panel);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
 }
 th {
-	font-weight: 400;
-	color: var(--dim);
+  font-weight: 400;
+  color: var(--dim);
 }
 th,
 td {
-	padding: 1px 7px;
-	text-align: right;
-	white-space: nowrap;
+  padding: 1px 7px;
+  text-align: right;
+  white-space: nowrap;
 }
 th:first-child,
 td:first-child {
-	text-align: left;
+  text-align: left;
 }
 tbody tr:hover {
-	background: var(--hover);
+  background: var(--hover);
 }
 /* Meaning of a value, shared by all features. */
 .up {
-	color: var(--up);
+  color: var(--up);
 }
 .down,
 .error {
-	color: var(--down);
+  color: var(--down);
 }
 .warn {
-	color: var(--warn);
+  color: var(--warn);
 }
 .dim {
-	color: var(--dim);
+  color: var(--dim);
 }

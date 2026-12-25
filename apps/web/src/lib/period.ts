@@ -6,6 +6,6 @@ export const PERIODS = { '1h': HOUR, '4h': 4 * HOUR, '24h': 24 * HOUR, '7d': 168
 export type Period = { name: keyof typeof PERIODS } | { name: 'custom'; from: number; to: number };
 
 export function bounds(period: Period, now: number): { from: number; to: number } {
-	if (period.name === 'custom') return { from: period.from, to: period.to };
-	return { from: now - PERIODS[period.name], to: now + 1 };
+  if (period.name === 'custom') return { from: period.from, to: period.to };
+  return { from: now - PERIODS[period.name], to: now + 1 };
 }

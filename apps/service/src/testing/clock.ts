@@ -11,8 +11,8 @@ export const clock = { passedMs: 0 };
 
 /** Stops the clock: time passes only when a test says so, so results do not depend on how fast the machine is. */
 export function freezeClock() {
-	clock.passedMs = 0;
-	vi.spyOn(Date, 'now').mockImplementation(() => CLOCK_START + clock.passedMs);
+  clock.passedMs = 0;
+  vi.spyOn(Date, 'now').mockImplementation(() => CLOCK_START + clock.passedMs);
 }
 
 /**
@@ -20,8 +20,8 @@ export function freezeClock() {
  * steps, so a turn of the event loop is enough between flushes: a 1 ms timer takes 15 ms on Windows.
  */
 export async function idle(feed: Pick<Feed, 'flush' | 'status'>) {
-	for (let i = 0; i < 20 || feed.status().loadingTs !== null; i++) {
-		feed.flush();
-		await setImmediate();
-	}
+  for (let i = 0; i < 20 || feed.status().loadingTs !== null; i++) {
+    feed.flush();
+    await setImmediate();
+  }
 }

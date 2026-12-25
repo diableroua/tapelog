@@ -7,21 +7,21 @@ const UNKNOWN_HINT = 'Not known yet, or there was no trade within 10 s of the ne
 type Props = { mark: Mark; tickSize: number; onRemove: (id: number) => void };
 
 export function MarkRow({ mark, tickSize, onRemove }: Props) {
-	return (
-		<tr>
-			<td>{time(mark.ts)}</td>
-			<td class={tone(mark.direction)}>{mark.direction === 1 ? 'up' : 'down'}</td>
-			<td>{exactPrice(mark.price, tickSize)}</td>
-			{mark.moves.map((move, i) => (
-				<td key={i} class={tone(move)} {...tip(move === null ? UNKNOWN_HINT : undefined)}>
-					{bps(move)}
-				</td>
-			))}
-			<td>
-				<button aria-label="Delete mark" {...tip('Delete mark')} onClick={() => onRemove(mark.id)}>
-					×
-				</button>
-			</td>
-		</tr>
-	);
+  return (
+    <tr>
+      <td>{time(mark.ts)}</td>
+      <td class={tone(mark.direction)}>{mark.direction === 1 ? 'up' : 'down'}</td>
+      <td>{exactPrice(mark.price, tickSize)}</td>
+      {mark.moves.map((move, i) => (
+        <td key={i} class={tone(move)} {...tip(move === null ? UNKNOWN_HINT : undefined)}>
+          {bps(move)}
+        </td>
+      ))}
+      <td>
+        <button aria-label="Delete mark" {...tip('Delete mark')} onClick={() => onRemove(mark.id)}>
+          ×
+        </button>
+      </td>
+    </tr>
+  );
 }

@@ -4,15 +4,15 @@ export { Panel } from './Panel';
 export { SearchSelect } from './SearchSelect';
 export { Select } from './Select';
 export {
-	insertWindow,
-	keepWindows,
-	leavesOf,
-	normalize,
-	removeWindow,
-	Tiling,
-	type Edge,
-	type TileNode,
-	type TileWindow,
+  insertWindow,
+  keepWindows,
+  leavesOf,
+  normalize,
+  removeWindow,
+  Tiling,
+  type Edge,
+  type TileNode,
+  type TileWindow,
 } from './Tiling';
 export { tip, Tooltip } from './Tooltip';
 export { WindowMenu } from './WindowMenu';

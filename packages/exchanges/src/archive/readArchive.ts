@@ -17,35 +17,38 @@ const waiting: (() => void)[] = [];
 
 /** Waits for a turn and gives the function that ends it. */
 async function takeTurn(): Promise<() => void> {
-	if (taken < TURNS) taken++;
-	// The ending turn is handed over, so the count stays.
-	else await new Promise<void>((resolve) => waiting.push(resolve));
-	return () => {
-		const next = waiting.shift();
-		if (next) next();
-		else taken--;
-	};
+  if (taken < TURNS) taken++;
+  // The ending turn is handed over, so the count stays.
+  else await new Promise<void>((resolve) => waiting.push(resolve));
+  return () => {
+    const next = waiting.shift();
+    if (next) next();
+    else taken--;
+  };
 }
 
 /** Errors of the system, unlike those of unpacking (zlib's have a code but no syscall) or parsing. */
 const isSystemError = (error: unknown) => error instanceof Error && 'syscall' in error;
 
-async function* readOnce<T>(path: string, read: (path: string) => AsyncIterable<T[]>): AsyncGenerator<T[]> {
-	const end = await takeTurn();
-	try {
-		yield* read(path);
-	} catch (error) {
-		// A file system error (busy, no access, too many open files) says nothing about the file.
-		if (isSystemError(error)) throw error;
-		// A file that does not unpack or parse would fail every time. On Windows it can be busy for a moment until
-		// the failed read closes it: rm retries only with `recursive`, which works on a file too.
-		await rm(path, { force: true, recursive: true, maxRetries: 5 }).catch((rmError: unknown) => {
-			console.error(`${path}: could not delete the broken archive`, rmError);
-		});
-		throw error;
-	} finally {
-		end();
-	}
+async function* readOnce<T>(
+  path: string,
+  read: (path: string) => AsyncIterable<T[]>,
+): AsyncGenerator<T[]> {
+  const end = await takeTurn();
+  try {
+    yield* read(path);
+  } catch (error) {
+    // A file system error (busy, no access, too many open files) says nothing about the file.
+    if (isSystemError(error)) throw error;
+    // A file that does not unpack or parse would fail every time. On Windows it can be busy for a moment until
+    // the failed read closes it: rm retries only with `recursive`, which works on a file too.
+    await rm(path, { force: true, recursive: true, maxRetries: 5 }).catch((rmError: unknown) => {
+      console.error(`${path}: could not delete the broken archive`, rmError);
+    });
+    throw error;
+  } finally {
+    end();
+  }
 }
 
 /**
@@ -55,27 +58,28 @@ async function* readOnce<T>(path: string, read: (path: string) => AsyncIterable<
  * or stops. A file that fails to read is deleted, so the next attempt downloads it again.
  */
 export async function readArchive<T>(
-	path: string,
-	download: () => Promise<boolean>,
-	read: (path: string) => AsyncIterable<T[]>,
+  path: string,
+  download: () => Promise<boolean>,
+  read: (path: string) => AsyncIterable<T[]>,
 ): Promise<AsyncIterable<T[]> | undefined> {
-	const end = await takeTurn();
-	let isPublished: boolean;
-	try {
-		isPublished = await download();
-	} finally {
-		end();
-	}
-	return isPublished ? readOnce(path, read) : undefined;
+  const end = await takeTurn();
+  let isPublished: boolean;
+  try {
+    isPublished = await download();
+  } finally {
+    end();
+  }
+  return isPublished ? readOnce(path, read) : undefined;
 }
 
 /** Deletes archives in dir of days older than the history that the service keeps. */
 export async function deleteOldDays(dir: string, now: number) {
-	const firstKept = isoDay(dayStart(now) - KEEP_DAYS * DAY);
-	const names = await readdir(dir).catch(() => []);
-	for (const name of names) {
-		const day = DAY_NAME.exec(name)?.[1];
-		// A file still being read cannot be deleted on Windows: it goes next time.
-		if (day !== undefined && day < firstKept) await rm(join(dir, name), { force: true }).catch(() => {});
-	}
+  const firstKept = isoDay(dayStart(now) - KEEP_DAYS * DAY);
+  const names = await readdir(dir).catch(() => []);
+  for (const name of names) {
+    const day = DAY_NAME.exec(name)?.[1];
+    // A file still being read cannot be deleted on Windows: it goes next time.
+    if (day !== undefined && day < firstKept)
+      await rm(join(dir, name), { force: true }).catch(() => {});
+  }
 }

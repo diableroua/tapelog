@@ -1,7 +1,7 @@
 /** Each entry moves the schema one version up. Never edit an entry that has been used: add a new one. */
 export const MIGRATIONS = [
-	// 1. IF NOT EXISTS accepts databases created before versions were counted.
-	`CREATE TABLE IF NOT EXISTS segments (
+  // 1. IF NOT EXISTS accepts databases created before versions were counted.
+  `CREATE TABLE IF NOT EXISTS segments (
     market INTEGER, fromId INTEGER, toId INTEGER, fromTs INTEGER, toTs INTEGER, PRIMARY KEY (market, fromId)
   ) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS bars (
@@ -25,22 +25,22 @@ export const MIGRATIONS = [
   CREATE TABLE IF NOT EXISTS marks (
     id INTEGER PRIMARY KEY, market INTEGER, ts INTEGER, price REAL, direction INTEGER
   )`,
-	// 2. Trade ids may be text and need not be consecutive, so segments get their own id.
-	`ALTER TABLE segments RENAME TO oldSegments;
+  // 2. Trade ids may be text and need not be consecutive, so segments get their own id.
+  `ALTER TABLE segments RENAME TO oldSegments;
   CREATE TABLE segments (id INTEGER PRIMARY KEY, market INTEGER, firstId, lastId, fromTs INTEGER, toTs INTEGER);
   INSERT INTO segments (market, firstId, lastId, fromTs, toTs)
     SELECT market, fromId, toId, fromTs, toTs FROM oldSegments ORDER BY market, fromId;
   DROP TABLE oldSegments`,
-	// 3. Recorded tickers are chosen by the user. The first two were built in.
-	`CREATE TABLE markets (
+  // 3. Recorded tickers are chosen by the user. The first two were built in.
+  `CREATE TABLE markets (
     id INTEGER PRIMARY KEY, exchange TEXT, type TEXT, symbol TEXT, contractUsd REAL, tickSize REAL, baseStep REAL,
     recorded INTEGER DEFAULT 1, UNIQUE (exchange, type, symbol)
   );
   INSERT INTO markets (id, exchange, type, symbol, tickSize, baseStep) VALUES
     (0, 'Binance', 'usdm', 'BTCUSDT', 0.1, 10), (1, 'Binance', 'usdm', 'ETHUSDT', 0.01, 0.5)`,
-	// 4. Several exchanges: contracts are counted in each exchange's own unit, and tickers are matched by coin.
-	// Only Binance was recorded before, so the coin is the symbol without its delivery date and dollar quote.
-	`ALTER TABLE markets RENAME COLUMN contractUsd TO contractSize;
+  // 4. Several exchanges: contracts are counted in each exchange's own unit, and tickers are matched by coin.
+  // Only Binance was recorded before, so the coin is the symbol without its delivery date and dollar quote.
+  `ALTER TABLE markets RENAME COLUMN contractUsd TO contractSize;
   ALTER TABLE markets ADD COLUMN base TEXT;
   UPDATE markets SET base = CASE WHEN instr(symbol, '_') > 0 THEN substr(symbol, 1, instr(symbol, '_') - 1) ELSE symbol END;
   UPDATE markets SET base = CASE

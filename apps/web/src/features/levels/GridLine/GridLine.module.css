@@ -1,47 +1,47 @@
 /* The cells of a line are items of the grid: the line itself draws nothing. */
 .line {
-	display: contents;
+  display: contents;
 }
 .cell {
-	display: grid;
-	column-gap: 4px;
-	align-items: center;
-	padding: 0 6px;
-	white-space: nowrap;
-	cursor: pointer;
-	text-align: right;
-	/* Keeps a cell reached with the keys clear of the sticky heads. */
-	scroll-margin-top: 64px;
+  display: grid;
+  column-gap: 4px;
+  align-items: center;
+  padding: 0 6px;
+  white-space: nowrap;
+  cursor: pointer;
+  text-align: right;
+  /* Keeps a cell reached with the keys clear of the sticky heads. */
+  scroll-margin-top: 64px;
 }
 .cell.empty {
-	cursor: default;
+  cursor: default;
 }
 /* Drawn by the grid. */
 .cell:focus-visible {
-	outline: none;
+  outline: none;
 }
 .cell > :first-child {
-	text-align: left;
+  text-align: left;
 }
 .summary {
-	grid-template-columns: var(--summary-fields);
+  grid-template-columns: var(--summary-fields);
 }
 .group {
-	grid-template-columns: var(--fields);
-	column-gap: 6px;
-	border-left: 1px solid var(--line);
+  grid-template-columns: var(--fields);
+  column-gap: 6px;
+  border-left: 1px solid var(--line);
 }
 .group:last-child {
-	padding-right: var(--scrollbar);
+  padding-right: var(--scrollbar);
 }
 /* The pointer, the chosen level, the focus (an outline of its cell) and the price (a tag) never look alike. */
 .line:hover > .cell {
-	background: var(--hover);
+  background: var(--hover);
 }
 .selected > .cell,
 .selected:hover > .cell {
-	background: var(--chosen);
+  background: var(--chosen);
 }
 .selected > .summary {
-	box-shadow: inset 3px 0 var(--accent);
+  box-shadow: inset 3px 0 var(--accent);
 }
