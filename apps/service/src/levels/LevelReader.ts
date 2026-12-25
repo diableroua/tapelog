@@ -29,6 +29,14 @@ export interface ViewOptions {
 /** The screen shows up to four exchanges, and a core is left for live trades. */
 const WORKERS = Math.max(1, Math.min(4, availableParallelism() - 1));
 
+/** Fails the running and waiting jobs of a worker and stops it: it is replaced at its next job. */
+function fail(slot: Slot, error: Error) {
+  const jobs = [slot.running, ...slot.queue];
+  void slot.worker?.terminate(); // when it is still running, as after a message it could not take
+  Object.assign(slot, { worker: undefined, running: undefined, queue: [] });
+  for (const queued of jobs) queued?.reject(error);
+}
+
 /**
  * Runs level queries in workers: they read hundreds of thousands of bars and would hold up live trades.
  * Each market of a view is read by its home worker, which keeps its bars between queries; a new market gets
@@ -94,7 +102,7 @@ export class LevelReader {
   async close() {
     const error = new Error('Level reader closed');
     const workers = this.#slots.map((slot) => slot.worker);
-    for (const slot of this.#slots) this.#fail(slot, error);
+    for (const slot of this.#slots) fail(slot, error);
     await Promise.all(workers.map((worker) => worker?.terminate()));
   }
 
@@ -150,7 +158,7 @@ export class LevelReader {
       try {
         (slot.worker ??= this.#start(index)).postMessage(queued.job);
       } catch (error) {
-        this.#fail(slot, error instanceof Error ? error : new Error(String(error))); // tried again at the next job
+        fail(slot, error instanceof Error ? error : new Error(String(error))); // tried again at the next job
       }
     }
   }
@@ -162,7 +170,7 @@ export class LevelReader {
     });
     let failure: unknown;
     worker.on('message', (answer: Answer) => {
-      const running = slot.running;
+      const { running } = slot;
       if (slot.worker !== worker || running?.job.id !== answer.id) return;
       slot.running = undefined;
       if ('error' in answer) running.reject(new Error(answer.error));
@@ -175,16 +183,8 @@ export class LevelReader {
     // 'exit' follows 'error' too, and also comes when a worker stops without one.
     worker.on('exit', () => {
       if (slot.worker !== worker) return;
-      this.#fail(slot, new Error('Level worker stopped', { cause: failure }));
+      fail(slot, new Error('Level worker stopped', { cause: failure }));
     });
     return worker;
-  }
-
-  /** Fails the running and waiting jobs of a worker and stops it: it is replaced at its next job. */
-  #fail(slot: Slot, error: Error) {
-    const jobs = [slot.running, ...slot.queue];
-    void slot.worker?.terminate(); // when it is still running, as after a message it could not take
-    Object.assign(slot, { worker: undefined, running: undefined, queue: [] });
-    for (const queued of jobs) queued?.reject(error);
   }
 }

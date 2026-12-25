@@ -128,8 +128,12 @@ it('promises nothing for 01:10 when a hole from before yesterday ends today, and
   feed.close();
 });
 
-for (const reaches of [false, true]) {
-  it(`promises nothing for 01:10 when a hole from yesterday ends today and the latest trades ${reaches ? 'reach' : 'do not reach'} midnight`, async () => {
+it.each([
+  { reaches: false, verb: 'do not reach' },
+  { reaches: true, verb: 'reach' },
+])(
+  'promises nothing for 01:10 when a hole from yesterday ends today and the latest trades $verb midnight',
+  async ({ reaches }) => {
     launchTs = TODAY - DAY;
     archives = {};
     latest = reaches ? [yesterday[1]!, early, first] : [{ id: 't0', ts: first.ts - 20_000 }, first];
@@ -145,8 +149,8 @@ for (const reaches of [false, true]) {
     expect(spans()).toEqual([[reaches ? 'y1' : 't2', 't2']]);
     expect(logged()).toEqual([LINE]);
     feed.close();
-  });
-}
+  },
+);
 
 it('promises 01:10 for a hole that ended yesterday, and fills it then', async () => {
   launchTs = TODAY - DAY;

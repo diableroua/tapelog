@@ -190,11 +190,12 @@ it('waits for a slow download as long as data keeps coming', async () => {
   const { body, send, end } = controlledBody();
   const fetch = vi.fn(async () => new Response(body));
   vi.stubGlobal('fetch', fetch);
+  const part = `${path}.part`;
   const download = downloadFile(URL, path, { name: 'Test' });
   // Ten minutes in all, far beyond any fixed timeout, but never a minute without data.
   for (let i = 1; i <= 20; i++) {
     send('x');
-    await vi.waitFor(() => expect(readFileSync(`${path}.part`, 'utf8')).toHaveLength(i), {
+    await vi.waitFor(() => expect(readFileSync(part, 'utf8')).toHaveLength(i), {
       interval: 5,
     });
     await vi.advanceTimersByTimeAsync(30_000);

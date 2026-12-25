@@ -1,8 +1,8 @@
 import { DAY, MINUTE, SECOND, type Trade } from '@tapelog/core';
 import type { Exchange, Hole } from '@tapelog/exchanges';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HoleCursor, recentTrades } from '../../../../packages/exchanges/src/HoleCursor.ts';
 import { RecentIds } from '../../../../packages/exchanges/src/RecentIds.ts';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openStorage, type RankEntry, type Storage } from '../storage/index.ts';
 import { clock, freezeClock, idle } from '../testing/clock.ts';
 import { dumpStored, settledSeries } from '../testing/compare.ts';
@@ -343,7 +343,8 @@ describe('a cut that is not a short hole together with an earlier one', () => {
 
     // As a feed that was restarted before c and at the cut.
     const endTs = all[end - 1]!.ts;
-    const expected = (asRestarted ??= storeAll([...all.slice(0, b), ...all.slice(c, end)]));
+    asRestarted ??= storeAll([...all.slice(0, b), ...all.slice(c, end)]);
+    const expected = asRestarted;
     const stored = (source: Storage) => source.bars.range(0, all[c]!.ts, endTs + 1);
     expect(stored(storage)).toEqual(stored(expected));
     const joins = [

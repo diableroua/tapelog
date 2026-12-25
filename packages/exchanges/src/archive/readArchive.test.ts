@@ -134,7 +134,9 @@ it('deletes an archive that fails to unpack', async () => {
 it('keeps an archive whose reader stops early', async () => {
   const path = join(dir, 'day.zip');
   writeFileSync(path, 'good');
-  for await (const _ of (await readArchive(path, async () => true, batches))!) break;
+  const rows = (await readArchive(path, async () => true, batches))![Symbol.asyncIterator]();
+  await rows.next();
+  await rows.return!(undefined);
   expect(existsSync(path)).toBe(true);
 });
 

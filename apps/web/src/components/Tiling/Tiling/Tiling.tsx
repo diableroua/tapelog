@@ -57,7 +57,7 @@ function follow(
     element.removeEventListener('pointerup', stop);
     element.removeEventListener('pointercancel', stop);
     element.removeEventListener('lostpointercapture', stop);
-    removeEventListener('keydown', stop, true);
+    window.removeEventListener('keydown', stop, true);
     end(event.type === 'pointerup');
   };
   element.addEventListener('pointermove', move as EventListener);
@@ -65,7 +65,7 @@ function follow(
   element.addEventListener('pointercancel', stop);
   // The window itself captures nothing, and others' captures must not cancel a window drag.
   if (element !== window) element.addEventListener('lostpointercapture', stop);
-  addEventListener('keydown', stop, true);
+  window.addEventListener('keydown', stop, true);
 }
 
 /**
@@ -134,7 +134,7 @@ export function Tiling({ root, windows, isLocked, onChange, onClose, empty }: Pr
     if (isLocked || down.button !== 0) return;
     const element = down.currentTarget as HTMLElement;
     const at = (event: PointerEvent) => (splitter.dir === 'row' ? event.clientX : event.clientY);
-    let sizes = splitter.sizes;
+    let { sizes } = splitter;
     down.preventDefault();
     element.setPointerCapture(down.pointerId);
     follow(

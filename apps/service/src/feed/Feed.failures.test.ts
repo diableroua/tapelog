@@ -30,6 +30,7 @@ const exchange: Exchange = {
 };
 const never: Exchange['loadHole'] = async function* () {
   await sleep(1e6, undefined, { ref: false });
+  yield [];
 };
 
 function start(storage: Storage, loadHole = exchange.loadHole) {
@@ -249,7 +250,8 @@ it('settles the last series before a long interruption', async () => {
       .map((row) => [row.knownTs, row]),
   );
   while (!reference.has(all[last - 1]!.ts + 50)) {
-    last = all.findIndex((t, i) => i > last && t.ts - all[i - 1]!.ts > 500);
+    const after = last;
+    last = all.findIndex((t, i) => i > after && t.ts - all[i - 1]!.ts > 500);
   }
   push(feed, at(8.2), last);
   await idle(feed);
@@ -680,9 +682,11 @@ it('slows down attempts while storing fails, and from the start after an attempt
   state.canFill = true;
   expect(await gapsOf(feed, asked, 4)).toEqual([30_000, 30_000, 60_000, 120_000]);
   expect(feed.status().error).toContain('disk full');
-  isFull = state.canFill = false; // the exchange fails now
+  isFull = false;
+  state.canFill = false; // the exchange fails now
   await gapsOf(feed, asked, 1);
-  isFull = state.canFill = true;
+  isFull = true;
+  state.canFill = true;
   // 60 s for the two failures of the hole counted, then doubling from 30 s again: 30, 60, 120.
   expect(await gapsOf(feed, asked, 4)).toEqual([60_000, 60_000, 60_000, 120_000]);
 });

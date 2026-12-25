@@ -14,7 +14,7 @@ export function useMarkKeys(add: (direction: Mark['direction']) => void) {
       if (direction && !isField(target) && !repeat && !ctrlKey && !metaKey && !altKey)
         latest.current(direction);
     };
-    addEventListener('keydown', onKeyDown);
-    return () => removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 }

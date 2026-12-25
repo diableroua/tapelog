@@ -38,7 +38,9 @@ function setup(
           streams.delete(stream);
         };
       },
-      async *loadHole() {},
+      async *loadHole() {
+        // no trades
+      },
     };
   };
   const exchanges = venues.map(exchangeOf);
@@ -86,7 +88,8 @@ it('records added tickers until they are stopped', async () => {
 
   recorder.close();
   expect(streams.size).toBe(0);
-  new Recorder({ storage, exchanges });
+  const restarted = new Recorder({ storage, exchanges });
+  expect(restarted.markets()).toHaveLength(4);
   expect(streams.size).toBe(4);
 });
 

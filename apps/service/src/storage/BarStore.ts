@@ -41,8 +41,8 @@ export class BarStore {
     for (const { ts, open, high, low, close } of bars) {
       this.#db.run(
         `INSERT INTO bars VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET
-					high = max(high, excluded.high), low = min(low, excluded.low),
-					open = iif(?, excluded.open, open), close = iif(?, close, excluded.close)`,
+          high = max(high, excluded.high), low = min(low, excluded.low),
+          open = iif(?, excluded.open, open), close = iif(?, close, excluded.close)`,
         ...[market, ts, open, high, low, close],
         ...[Number(ts === join?.ts && join.hasOpen), Number(ts === join?.ts)],
       );
@@ -50,7 +50,7 @@ export class BarStore {
     for (const { minute, level, buyUsd, sellUsd, trades } of cells) {
       this.#db.run(
         `INSERT INTO cells VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET
-					buyUsd = buyUsd + excluded.buyUsd, sellUsd = sellUsd + excluded.sellUsd, trades = trades + excluded.trades`,
+          buyUsd = buyUsd + excluded.buyUsd, sellUsd = sellUsd + excluded.sellUsd, trades = trades + excluded.trades`,
         ...[market, minute, level, buyUsd, sellUsd, trades],
       );
     }
@@ -98,9 +98,9 @@ export class BarStore {
     const every = Math.max(Math.ceil(Math.min(refBars, marketBars) / MAX_DIFFS), 1);
     const rows = this.#db.arrays<[number, number]>(
       `SELECT taken.close, other.close FROM (
-				SELECT ts, close, row_number() OVER (ORDER BY ts) - 1 AS i FROM bars WHERE market = ? AND ts >= ? AND ts < ?
-			) taken JOIN bars other ON other.market = ? AND other.ts = taken.ts
-			WHERE taken.i % ? = 0 ORDER BY taken.ts`,
+        SELECT ts, close, row_number() OVER (ORDER BY ts) - 1 AS i FROM bars WHERE market = ? AND ts >= ? AND ts < ?
+      ) taken JOIN bars other ON other.market = ? AND other.ts = taken.ts
+      WHERE taken.i % ? = 0 ORDER BY taken.ts`,
       ...[taken, fromTs, toTs, other, every],
     );
     return Array.from(rows, ([takenClose, otherClose]) => {
@@ -123,8 +123,8 @@ export class BarStore {
   volumes(market: number, fromTs: number, toTs: number, factor: number): LevelVolume[] {
     return this.#db.all(
       `SELECT CAST(level / ? AS INTEGER) AS level, sum(buyUsd) AS buyUsd, sum(sellUsd) AS sellUsd,
-				sum(trades) AS trades, sum(CASE WHEN minute >= ? THEN buyUsd + sellUsd ELSE 0 END) AS recentUsd
-			FROM cells WHERE market = ? AND minute >= ? AND minute < ? GROUP BY 1 ORDER BY 1 DESC`,
+        sum(trades) AS trades, sum(CASE WHEN minute >= ? THEN buyUsd + sellUsd ELSE 0 END) AS recentUsd
+      FROM cells WHERE market = ? AND minute >= ? AND minute < ? GROUP BY 1 ORDER BY 1 DESC`,
       ...[factor, (fromTs + toTs) / 2, market, fromTs, toTs],
     );
   }

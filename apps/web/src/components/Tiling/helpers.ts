@@ -31,7 +31,7 @@ export function normalize(node: unknown, seen = new Set<string>()): TileNode | n
     !Array.isArray(node.children)
   )
     return null;
-  const dir = node.dir;
+  const { dir } = node;
   const given = Array.isArray(node.sizes) ? node.sizes : [];
   const valid = given.filter(
     (size): size is number => typeof size === 'number' && Number.isFinite(size) && size > 0,

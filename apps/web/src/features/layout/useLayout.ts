@@ -53,9 +53,9 @@ export function useLayout(present: string[]) {
 
   useEffect(() => {
     const onHide = () => saver.flush(true);
-    addEventListener('pagehide', onHide);
+    window.addEventListener('pagehide', onHide);
     return () => {
-      removeEventListener('pagehide', onHide);
+      window.removeEventListener('pagehide', onHide);
       saver.flush(true);
     };
   }, []);

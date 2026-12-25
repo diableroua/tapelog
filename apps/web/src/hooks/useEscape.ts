@@ -12,7 +12,7 @@ export function useEscape(action: () => void) {
       if (document.querySelector('[popover="auto"]:popover-open')) return;
       latest.current();
     };
-    addEventListener('keydown', onKeyDown);
-    return () => removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 }

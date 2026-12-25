@@ -4,6 +4,7 @@ import type { Exchange } from '@tapelog/exchanges';
 import type { Segment, Storage } from '../storage/index.ts';
 import { findHoles, type FoundHole } from './findHole.ts';
 import { HoleWriter } from './HoleWriter.ts';
+import { SaveError } from './SaveError.ts';
 
 interface Options {
   storage: Storage;
@@ -21,13 +22,6 @@ export interface HoleFailure {
   error: unknown;
   hasSaved: boolean;
   isSaving: boolean;
-}
-
-/** Stored data could not be saved: unlike a short hole the exchange cannot fill, this is an error. */
-class SaveError extends Error {
-  constructor(cause: unknown) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause });
-  }
 }
 
 function saving<T>(work: () => T): T {
@@ -93,9 +87,8 @@ export class HistoryLoader {
     const failed = new Set<Segment['firstId']>();
     let isWaiting = false;
     try {
-      let hole;
       // Read again after each hole: filling it joins segments, and the rank entries may have changed.
-      while ((hole = this.findHole(startTs, failed))) {
+      for (let hole = this.findHole(startTs, failed); hole; hole = this.findHole(startTs, failed)) {
         const progress = { hasSaved: false };
         try {
           // Ranks after a hole that is still to be filled would be wrong, and would make it permanent.
@@ -145,7 +138,8 @@ export class HistoryLoader {
           isRanking,
         };
         writer ??= saving(() => new HoleWriter(options));
-        this.#loadingTs = saving(() => writer!.add(trades));
+        const opened = writer;
+        this.#loadingTs = saving(() => opened.add(trades));
         this.#onSegments();
         await setImmediate(); // let live trades in
       }

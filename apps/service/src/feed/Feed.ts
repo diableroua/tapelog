@@ -190,7 +190,7 @@ export class Feed {
     this.#storage = storage;
     const onWritten = () => this.#afterWrite();
     const onSegments = () => this.#readSegments();
-    const signal = this.#closing.signal;
+    const { signal } = this.#closing;
     this.#loader = new HistoryLoader({ storage, market, exchange, signal, onWritten, onSegments });
     const stored = storage.segments.list(market.id).at(-1);
     this.after = stored && { id: stored.lastId, ts: stored.toTs };
@@ -259,7 +259,8 @@ export class Feed {
         return;
       }
       live.segmentId = this.#storage.segments.split(this.market.id, segment, after, before);
-      segments = this.#segments = this.#storage.segments.list(this.market.id);
+      segments = this.#storage.segments.list(this.market.id);
+      this.#segments = segments;
     } catch (error) {
       this.#cutError = this.#report(`Cannot mark missing trades before ${before.id}`, error);
       return;

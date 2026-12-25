@@ -10,7 +10,7 @@ export function memo<P extends object>(Inner: ComponentType<P>): ComponentType<P
     }
 
     override render() {
-      return <Inner {...(this.props as P)} />;
+      return <Inner {...this.props} />;
     }
   };
 }

@@ -55,7 +55,8 @@ export class HoleWriter {
     this.#ingest = new Ingest({ storage, market, ranker, segmentId: left?.id });
     const joinTs = secondOf(right.fromTs);
     this.#join = { ts: joinTs, hasOpen: !left || secondOf(left.toTs) < joinTs };
-    this.#reachedTs = this.#settledTs = fromTs;
+    this.#settledTs = fromTs;
+    this.#reachedTs = fromTs;
     // What happened after the last series before the hole was judged without the trades of the hole.
     // The last of them became known a little after its last trade.
     if (left)

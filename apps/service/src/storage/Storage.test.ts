@@ -221,7 +221,12 @@ setInterval(() => {}, 1 << 30);`;
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   const exited = once(writer, 'exit');
-  keep({ close: () => (writer.kill(), exited) });
+  keep({
+    close: () => {
+      writer.kill();
+      return exited;
+    },
+  });
   const [said] = (await once(writer.stdout, 'data')) as [Buffer];
   expect(said.toString()).toBe('locked');
   expect(() => keep({ close: lockDatabase(path) })).toThrow('already using');

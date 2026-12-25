@@ -118,7 +118,7 @@ it('reads the markets of a view in workers as one process would, also when polle
         Date.now(),
       ),
     );
-  const level = columnsFrom(0)[0]!.rows.find((row) => row.visits > 1)!.level;
+  const { level } = columnsFrom(0)[0]!.rows.find((row) => row.visits > 1)!;
 
   const reader = new LevelReader(path);
   try {

@@ -37,11 +37,12 @@ it('lists every hole still to fill in one pass, as findHole finds them one after
   ]);
   const skipped = new Set<Segment['firstId']>();
   for (
-    let hole;
-    (hole = findHole(segments, { ...ranked, skipped }));
-    skipped.add(hole.right.firstId)
+    let hole = findHole(segments, { ...ranked, skipped });
+    hole;
+    hole = findHole(segments, { ...ranked, skipped })
   ) {
     expect(hole).toEqual(holes[skipped.size]);
+    skipped.add(hole.right.firstId);
   }
   expect(skipped.size).toBe(3);
   expect(

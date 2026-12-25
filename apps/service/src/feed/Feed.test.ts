@@ -233,7 +233,9 @@ it(
 );
 
 it('accepts that nothing was traded before the live stream', async () => {
-  const loadHole = vi.fn(async function* () {});
+  const loadHole = vi.fn(async function* () {
+    // no trades
+  });
   const storage = openStorage(':memory:');
   const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
   feed.isConnected = true;

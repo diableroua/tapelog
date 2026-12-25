@@ -27,14 +27,15 @@ export function* rankPending(storage: Storage, market: number): Generator<void, 
     const batchEnd = entries.length < BATCH ? Number.MAX_SAFE_INTEGER : entries.at(-1)!.knownTs;
     const segmentEnd = segments[index + 1]?.fromTs ?? Number.MAX_SAFE_INTEGER;
     const toTs = Math.min(batchEnd, segmentEnd);
+    const batch = { fromTs, ranker };
     storage.transaction(() => {
       const rows = new Map(
-        storage.series.between(market, fromTs, toTs).map((row) => [keyOf(row), row]),
+        storage.series.between(market, batch.fromTs, toTs).map((row) => [keyOf(row), row]),
       );
       for (const entry of entries) {
         if (entry.knownTs >= toTs) break;
         const row = rows.get(keyOf(entry));
-        const fields = ranker.rank(entry, row?.effectBps ?? 0);
+        const fields = batch.ranker.rank(entry, row?.effectBps ?? 0);
         storage.ranks.saveClass(market, entry);
         if (!row) continue;
         if (fields) storage.series.saveRanks(row, fields);

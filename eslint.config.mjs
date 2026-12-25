@@ -99,6 +99,8 @@ export default defineConfig(
     name: 'tapelog/hooks',
     files: ['.claude/hooks/*.mjs'],
     languageOptions: { globals: { console: 'readonly', process: 'readonly' } },
+    // The name of a field in the input Claude Code gives to a hook.
+    rules: { camelcase: ['error', { properties: 'never', allow: ['tool_input'] }] },
   },
   // Each package lists its own dependencies, shared development tools are in the root.
   PACKAGES.map((dir) => ({
