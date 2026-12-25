@@ -1,5 +1,7 @@
+import { useRef } from 'react';
 import type { SeriesRow } from '../../../api';
 import { Panel, tip } from '../../../components';
+import { useHover } from '../../../hooks';
 import { DROP } from '../constants';
 import { isAtLevel, markedNote, rowKey } from '../helpers';
 import { TapeRow } from '../TapeRow';
@@ -28,28 +30,32 @@ function markOf(row: SeriesRow, highlight: Highlight | null) {
 /** Stands still while the pointer is over it. */
 export function TapeTable({ rows: loaded, error, tickSize, labels, highlight }: Props) {
   const { rows, isPaused, waiting, pause, resume } = usePause(loaded ?? []);
+  const scroller = useRef<HTMLDivElement>(null);
+  useHover(scroller, { onEnter: pause, onLeave: resume });
   return (
     <Panel
       title={
         <>
           {highlight ? (
-            <small class={highlight.isChosen ? styles.chosen : styles.pointed}>
+            <small className={highlight.isChosen ? styles.chosen : styles.pointed}>
               {markedNote(highlight)}
             </small>
           ) : (
             <small>Series of market orders, top 10% by size</small>
           )}
           {isPaused && (
-            <span class={`${styles.paused} warn`}>Paused{waiting > 0 && `, ${waiting} new`}</span>
+            <span className={`${styles.paused} warn`}>
+              Paused{waiting > 0 && `, ${waiting} new`}
+            </span>
           )}
         </>
       }
       empty={!rows.length && !error && (loaded ? 'No series of this size yet' : 'Loading…')}
       error={error}
-      scrollProps={{ onPointerEnter: pause, onPointerLeave: resume }}
+      scrollRef={scroller}
     >
-      <div class={styles.tape}>
-        <table class={styles.table}>
+      <div className={styles.tape}>
+        <table className={styles.table}>
           <thead>
             <tr>
               <th>Time</th>
@@ -70,7 +76,7 @@ export function TapeTable({ rows: loaded, error, tickSize, labels, highlight }: 
                 1m
               </th>
               <th {...tip(RETENTION_HINT)}>5m</th>
-              {labels && <th class={styles.label}>Label</th>}
+              {labels && <th className={styles.label}>Label</th>}
             </tr>
           </thead>
           <tbody>

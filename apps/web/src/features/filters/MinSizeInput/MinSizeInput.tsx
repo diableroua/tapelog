@@ -19,7 +19,7 @@ export function MinSizeInput({ value, onChange }: Props) {
     <label {...tip(HINT)}>
       Min $K
       <DraftInput
-        class={styles.input}
+        className={styles.input}
         inputMode="decimal"
         placeholder="top 10%"
         value={value ? String(value / 1000) : ''}

@@ -11,7 +11,7 @@ export function MarksSummary({ marks }: { marks: Mark[] }) {
       {HORIZONS.map((horizon, i) => {
         const { mean, count } = meanAfterFees(marks, i, FEES_BPS);
         return (
-          <td key={horizon} class={tone(mean)}>
+          <td key={horizon} className={tone(mean)}>
             {bps(mean)} <small>({count})</small>
           </td>
         );

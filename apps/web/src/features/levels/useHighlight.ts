@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 
 /**
  * The level to highlight across the screen: the one under the pointer, else the one focused with the keys.
@@ -10,19 +10,17 @@ export function useHighlight(onChange: (level: number | null) => void) {
     focused: null as number | null,
     shown: null as number | null,
   });
-  const report = () => {
-    const level = state.current.pointed ?? state.current.focused;
-    if (level !== state.current.shown) onChange((state.current.shown = level));
-  };
-  useLayoutEffect(() => () => onChange(null), []);
+  const report = useCallback(
+    (by: 'pointed' | 'focused', at: number | null) => {
+      state.current[by] = at;
+      const level = state.current.pointed ?? state.current.focused;
+      if (level !== state.current.shown) onChange((state.current.shown = level));
+    },
+    [onChange],
+  );
+  useLayoutEffect(() => () => onChange(null), [onChange]);
   return {
-    point: (level: number | null) => {
-      state.current.pointed = level;
-      report();
-    },
-    focus: (level: number | null) => {
-      state.current.focused = level;
-      report();
-    },
+    point: useCallback((level: number | null) => report('pointed', level), [report]),
+    focus: useCallback((level: number | null) => report('focused', level), [report]),
   };
 }

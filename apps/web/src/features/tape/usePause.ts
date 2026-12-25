@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useState } from 'react';
 import type { SeriesRow } from '../../api';
 import { pausedView } from './helpers';
 

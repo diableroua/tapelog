@@ -18,7 +18,7 @@ export function StatusMark({ market, period }: { market: number; period: Period 
   if (!notes.length) return null;
   return (
     <span
-      class={status.error ? 'error' : 'warn'}
+      className={status.error ? 'error' : 'warn'}
       role="img"
       aria-label="Warning"
       {...tip(notes.join('\n'))}

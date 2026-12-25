@@ -26,7 +26,7 @@ export function CoinPicker({ venues, markets, coin, onChange }: Props) {
     .filter((market) => market.type === coin.type)
     .map((market) => market.base);
   return (
-    <div class={styles.picker}>
+    <div className={styles.picker}>
       <ButtonGroup
         value={coin.type}
         options={MARKET_TYPES}

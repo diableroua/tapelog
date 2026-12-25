@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'react';
 import { LAYOUT_VERSION, request, type Layout } from '../../api';
 import { leavesOf, removeWindow, type TileNode } from '../../components';
 import { RETRY_MS, SAVE_MS } from './constants';
@@ -22,33 +22,37 @@ export function useLayout(present: string[]) {
   const [saved, setSaved] = useState<Saved | null | undefined>(undefined);
   const [isFailed, setFailed] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const saver = useMemo(
-    () =>
-      createSaver<Saved>(
-        (next, keepalive) =>
-          put(next, keepalive).then(
-            () => setSaveError(null),
-            (error: Error) => setSaveError(error.message),
-          ),
-        SAVE_MS,
-      ),
-    [],
+  const [saver] = useState(() =>
+    createSaver<Saved>(
+      (next, keepalive) =>
+        put(next, keepalive).then(
+          () => setSaveError(null),
+          (error: Error) => setSaveError(error.message),
+        ),
+      SAVE_MS,
+    ),
   );
 
   useEffect(() => {
+    let isActive = true;
     let timer: ReturnType<typeof setTimeout>;
     const load = () =>
       request<Layout | null>('layout')
         .then((layout) => {
+          if (!isActive) return;
           setFailed(false);
           setSaved(repairLayout(layout));
         })
         .catch(() => {
+          if (!isActive) return;
           setFailed(true);
           timer = setTimeout(load, RETRY_MS);
         });
     void load();
-    return () => clearTimeout(timer);
+    return () => {
+      isActive = false;
+      clearTimeout(timer);
+    };
   }, []);
 
   useEffect(() => {
@@ -58,14 +62,15 @@ export function useLayout(present: string[]) {
       window.removeEventListener('pagehide', onHide);
       saver.flush(true);
     };
-  }, []);
+  }, [saver]);
 
   const key = present.join('\n');
   const closed = saved?.closed ?? [];
-  const root = useMemo(
-    () => arrange(saved ? saved.root : defaultLayout(present.filter(isTape)), closed, present),
-    [saved, key],
-  );
+  const root = useMemo(() => {
+    const windows = key.split('\n');
+    const placed = saved ? saved.root : defaultLayout(windows.filter(isTape));
+    return arrange(placed, saved?.closed ?? [], windows);
+  }, [saved, key]);
   const isReady = saved !== undefined;
   const save = (next: Saved) => {
     if (saver.change(next, isReady)) setSaved(next);

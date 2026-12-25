@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import type { ReactNode } from 'react';
 
 /** A window by its id, or windows side by side (row) or one above another (column) with their shares of the space. */
 export type TileNode = string | TileSplit;
@@ -15,8 +15,8 @@ export type Drop = Edge | 'centre';
 /** What a window shows: its name for menus, its title bar and its content. */
 export interface TileWindow {
   name: string;
-  title?: ComponentChildren;
-  content: ComponentChildren;
+  title?: ReactNode;
+  content: ReactNode;
 }
 
 export interface Box {

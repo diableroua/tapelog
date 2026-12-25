@@ -14,10 +14,10 @@ export function MarksPanel({ market: { id, tickSize } }: { market: Market }) {
     <Panel
       title={
         <>
-          <button class="up" onClick={() => add(1)}>
+          <button type="button" className="up" onClick={() => add(1)}>
             Expect up (U)
           </button>
-          <button class="down" onClick={() => add(-1)}>
+          <button type="button" className="down" onClick={() => add(-1)}>
             Expect down (D)
           </button>
         </>

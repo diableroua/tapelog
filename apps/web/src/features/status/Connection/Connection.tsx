@@ -19,7 +19,7 @@ export function Connection({ market }: { market: number }) {
   const connected = useLive((state) => statusOf(state, market)?.connected);
   const text = textOf(isOnline, connected);
   return (
-    <span class={toneOf(isOnline, connected)} role="img" aria-label={text} {...tip(text)}>
+    <span className={toneOf(isOnline, connected)} role="img" aria-label={text} {...tip(text)}>
       ●
     </span>
   );

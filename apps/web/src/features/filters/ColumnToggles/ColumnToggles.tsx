@@ -11,7 +11,7 @@ export function ColumnToggles({ exchanges, hidden, onChange }: Props) {
   const toggle = (exchange: string, isShown: boolean) =>
     onChange(isShown ? hidden.filter((name) => name !== exchange) : [...hidden, exchange]);
   return (
-    <div class={styles.toggles}>
+    <div className={styles.toggles}>
       {exchanges.map((exchange) => (
         <label key={exchange}>
           <input

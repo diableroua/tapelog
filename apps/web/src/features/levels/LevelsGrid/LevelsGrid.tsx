@@ -1,7 +1,7 @@
 import { levelOf } from '@tapelog/core';
-import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { statusOf, type LevelsView, type LiveState } from '../../../api';
-import { useLive } from '../../../hooks';
+import { useHover, useLive } from '../../../hooks';
 import { ALL_FIELDS, COMPACT_FIELDS } from '../constants';
 import { GridLine } from '../GridLine';
 import { GroupHead } from '../GroupHead';
@@ -48,8 +48,11 @@ export function LevelsGrid(props: Props) {
     step,
     rangePct,
     followPrice,
+    onFollowPrice,
     labels,
     selected,
+    onHover,
+    onSelect,
   } = props;
   // Only numbers that change when the price enters another level, so that a price tick does not redraw the grid.
   const priceOf = (live: LiveState) => statusOf(live, reference)?.price ?? null;
@@ -59,11 +62,12 @@ export function LevelsGrid(props: Props) {
   });
   const low = useLive((live) => levelRange(priceOf(live), step, rangePct)?.low ?? null);
   const high = useLive((live) => levelRange(priceOf(live), step, rangePct)?.high ?? null);
-  const range = low === null || high === null ? null : { low, high };
-  const { all, rows, maxima, summaryMax } = useGridRows(view, columns, step, range);
+  const { all, rows, maxima, summaryMax } = useGridRows(view, columns, step, low, high);
 
   const coverage = view ? coverageOf(view.columns, columns, exchanges) : NO_COVERAGE;
-  const names = useMemo(() => new Map(coverage.confirming), [JSON.stringify(coverage.confirming)]);
+  // By value: a poll gives a new list even when nothing changed, and every line gets the names.
+  const confirming = JSON.stringify(coverage.confirming);
+  const names = useMemo(() => new Map(JSON.parse(confirming) as [number, string][]), [confirming]);
   const referenceIndex = columns.indexOf(reference);
   const fields = columns.length === 1 ? ALL_FIELDS : COMPACT_FIELDS;
 
@@ -77,8 +81,14 @@ export function LevelsGrid(props: Props) {
     isFollowing: followPrice,
     isByKeys: focus.byKeys !== null,
   });
-  const highlight = useHighlight(props.onHover);
-  useLayoutEffect(() => highlight.focus(focus.byKeys), [focus.byKeys]);
+  const { point, focus: highlightFocus } = useHighlight(onHover);
+  useLayoutEffect(() => highlightFocus(focus.byKeys), [highlightFocus, focus.byKeys]);
+  useHover(grid, {
+    onLeave: () => {
+      point(null);
+      pointAt(null);
+    },
+  });
   /** An empty cell opens nothing. A summary cell opens the level of the reference market. */
   const choose = (cell: GridCell | null) => {
     if (!cell) return;
@@ -87,7 +97,7 @@ export function LevelsGrid(props: Props) {
     const market = columns[index];
     if (!hasData || market === null || market === undefined) return;
     const shift = shiftOf(view?.columns.find((column) => column.market === market));
-    props.onSelect({ market, level: cell.level + shift, aligned: cell.level, reference, step });
+    onSelect({ market, level: cell.level + shift, aligned: cell.level, reference, step });
   };
 
   let note: string | false = false;
@@ -95,11 +105,12 @@ export function LevelsGrid(props: Props) {
   else if (!all.length) note = 'No data for this period yet';
   else if (!rows.length) note = `No trades within ±${rangePct}% of the price`;
   return (
+    // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- its cells take the focus, one of them the tab stop
     <div
       ref={grid}
       role="grid"
       aria-label="Levels"
-      class={[
+      className={[
         styles.grid,
         columns.length === 1 && styles.full,
         error && view && styles.stale,
@@ -108,12 +119,8 @@ export function LevelsGrid(props: Props) {
         .filter(Boolean)
         .join(' ')}
       onPointerOver={(event) => {
-        highlight.point(cellOf(event.target)?.level ?? null);
+        point(cellOf(event.target)?.level ?? null);
         pointAt(event.target);
-      }}
-      onPointerLeave={() => {
-        highlight.point(null);
-        pointAt(null);
       }}
       onTouchStart={touch}
       onWheel={userActed}
@@ -121,8 +128,8 @@ export function LevelsGrid(props: Props) {
         userActed();
         focus.pointerDown();
       }}
-      onFocusIn={focus.focusIn}
-      onFocusOut={focus.focusOut}
+      onFocus={focus.focusIn}
+      onBlur={focus.focusOut}
       onClick={(event) => choose(cellOf(event.target))}
       onKeyDown={(event) => {
         userActed();
@@ -130,17 +137,17 @@ export function LevelsGrid(props: Props) {
         else focus.move(event);
       }}
     >
-      <div role="row" class={styles.headRow}>
+      <div role="row" className={styles.headRow}>
         <SummaryHead
           incomplete={coverage.incomplete}
           error={error}
           onGoToPrice={goToPrice}
           followPrice={followPrice}
-          onFollowPrice={props.onFollowPrice}
+          onFollowPrice={onFollowPrice}
         />
         {columns.map((market, i) => (
           <GroupHead
-            key={i}
+            key={exchanges[i]}
             market={market}
             column={view?.columns.find((column) => column.market === market)}
             fields={fields}
@@ -165,7 +172,7 @@ export function LevelsGrid(props: Props) {
           focusColumn={row.level === focus.active?.level ? focus.active.column : null}
         />
       ))}
-      {note && <p class={`${styles.note} dim`}>{note}</p>}
+      {note && <p className={`${styles.note} dim`}>{note}</p>}
     </div>
   );
 }

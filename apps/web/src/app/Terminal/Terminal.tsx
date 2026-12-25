@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'preact/hooks';
+import { useState } from 'react';
 import type { Market, Venue } from '../../api';
 import { Tiling, WindowMenu, type TileWindow } from '../../components';
 import { createStore, useEscape } from '../../hooks';
@@ -37,7 +37,7 @@ interface Props {
   onStop: (market: Market) => Promise<void>;
 }
 
-const note = (text: string) => <p class={`${styles.note} dim`}>{text}</p>;
+const note = (text: string) => <p className={`${styles.note} dim`}>{text}</p>;
 
 /** Puts independent features together in windows. Features do not know about each other. */
 export function Terminal({ markets, venues, onAdd, onStop }: Props) {
@@ -80,9 +80,7 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
   const selected = standingChoice(choice, reference, step, levelMarkets);
   const opened = selected && shown.find((market) => market.id === selected.market);
   // Forgotten for good: it does not come back with the old step or reference.
-  useLayoutEffect(() => {
-    if (selected !== choice) setChoice(null);
-  }, [selected, choice]);
+  if (selected !== choice) setChoice(null);
   useEscape(() => setChoice(null));
 
   const present = [
@@ -119,7 +117,7 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
     filters: {
       name: 'Filters',
       content: (
-        <div class={styles.filters}>
+        <div className={styles.filters}>
           <FilterBar
             filters={filters}
             steps={steps}
@@ -220,7 +218,7 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
 
   return (
     <>
-      <header class={styles.header}>
+      <header className={styles.header}>
         <WindowMenu
           windows={present.map((id) => ({
             id,
@@ -231,8 +229,10 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
           onToggle={(id, isOpen) => (isOpen ? layout.open(id) : close(id))}
           onReset={layout.reset}
         />
-        {layout.isFailed && <span class="error">Layout not loaded from the service, retrying</span>}
-        {layout.saveError && <span class="error">Layout not saved: {layout.saveError}</span>}
+        {layout.isFailed && (
+          <span className="error">Layout not loaded from the service, retrying</span>
+        )}
+        {layout.saveError && <span className="error">Layout not saved: {layout.saveError}</span>}
       </header>
       {reaction.isReady && (
         <LevelsSource levelMarkets={levelMarkets} query={query} levels={levels} />

@@ -1,4 +1,4 @@
-import { useMemo } from 'preact/hooks';
+import { useMemo } from 'react';
 import type { Market } from '../../api';
 import { useStore, type Store } from '../../hooks';
 import type { Period } from '../../lib';

@@ -18,6 +18,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@typescript/native": "npm:typescript@^7.1.2",
+    "@vitejs/plugin-react": "^6.4.0",
     "eslint": "^9.39.5",
     "eslint-config-airbnb-extended": "^3.3.0",
     "eslint-config-prettier": "^10.2.0",

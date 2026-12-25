@@ -1,4 +1,4 @@
-import { memo } from '../../../lib';
+import { memo } from 'react';
 import type { Field } from '../constants';
 import { LevelFields } from '../LevelFields';
 import { SummaryCell } from '../SummaryCell';
@@ -38,6 +38,8 @@ export const GridLine = memo((props: Props) => {
     isPartial,
     referenceIndex,
     labels,
+    isCurrent,
+    isSelected,
     focusColumn,
   } = props;
   const cellClass = (column: number, kind: string | undefined) => {
@@ -47,16 +49,16 @@ export const GridLine = memo((props: Props) => {
   return (
     <div
       role="row"
-      class={`${styles.line} ${props.isSelected ? styles.selected : ''}`}
-      aria-selected={props.isSelected}
+      className={`${styles.line} ${isSelected ? styles.selected : ''}`}
+      aria-selected={isSelected}
       data-level={row.level}
     >
       <div
         role="gridcell"
-        class={cellClass(SUMMARY_COLUMN, styles.summary)}
+        className={cellClass(SUMMARY_COLUMN, styles.summary)}
         data-column={SUMMARY_COLUMN}
         tabIndex={focusColumn === SUMMARY_COLUMN ? 0 : -1}
-        aria-current={props.isCurrent || undefined}
+        aria-current={isCurrent || undefined}
       >
         <SummaryCell
           price={row.price}
@@ -65,14 +67,15 @@ export const GridLine = memo((props: Props) => {
           maxUsd={summaryMax}
           names={names}
           isPartial={isPartial}
-          isCurrent={props.isCurrent}
+          isCurrent={isCurrent}
         />
       </div>
       {row.cells.map((cell, i) => (
         <div
+          // eslint-disable-next-line react/no-array-index-key -- a cell is its place: column i of the grid
           key={i}
           role="gridcell"
-          class={cellClass(i, styles.group)}
+          className={cellClass(i, styles.group)}
           data-column={i}
           tabIndex={focusColumn === i ? 0 : -1}
         >

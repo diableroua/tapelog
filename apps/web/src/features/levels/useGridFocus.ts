@@ -1,5 +1,11 @@
-import type { RefObject } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react';
 import type { GridRow } from './types';
 
 /** A cell of the grid: the reference level of its line and its column, SUMMARY_COLUMN for the summary. */
@@ -43,10 +49,11 @@ export function useGridFocus(
   const [isByKeys, setIsByKeys] = useState(false);
   /** The cell focused when the window lost the focus: it gets it back as it was. */
   const left = useRef<EventTarget | null>(null);
-  // A focused line that leaves the grid takes the focus along without an event.
+  // A focused cell that leaves the grid takes the focus along without an event.
   useLayoutEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- only the page knows, after the lines have changed
     if (isByKeys && !grid.current?.contains(document.activeElement)) setIsByKeys(false);
-  });
+  }, [grid, isByKeys, rows, columnCount]);
   const has = (level: number | null | undefined) => rows.some((row) => row.level === level);
   let level = rows[0]?.level ?? null;
   if (has(focused?.level)) level = focused!.level;
@@ -73,7 +80,7 @@ export function useGridFocus(
     const cell = cellOf(event.target);
     if (cell) setFocused(cell);
     if (event.target !== left.current)
-      setIsByKeys(cell !== null && (event.target as Element).matches(':focus-visible'));
+      setIsByKeys(cell !== null && event.target.matches(':focus-visible'));
     left.current = null;
   };
   const focusOut = (event: FocusEvent) => {

@@ -14,16 +14,27 @@ const PACKAGES = [
 ];
 
 const [, ...restrictedSyntax] = rules.base.style.rules['no-restricted-syntax'];
+const [, labelledControls] = rules.react.jsxA11y.rules['jsx-a11y/control-has-associated-label'];
 
 export default defineConfig(
   globalIgnores(['**/dist/', 'data/', '.claude/worktrees/']),
   { linterOptions: { reportUnusedDisableDirectives: 'error' } },
   plugins.stylistic,
   plugins.importX,
-  // The React, hooks and accessibility rules of Airbnb come with the move from Preact to React.
   configs.base.recommended,
   plugins.typescriptEslint,
   configs.base.typescript,
+  {
+    name: 'tapelog/react',
+    files: [WEB],
+    extends: [
+      plugins.react,
+      plugins.reactA11y,
+      plugins.reactHooks,
+      configs.react.recommended,
+      configs.react.typescript,
+    ],
+  },
   prettier,
   {
     name: 'tapelog/rules',
@@ -83,10 +94,30 @@ export default defineConfig(
   {
     name: 'tapelog/web',
     files: ['apps/web/**/*.ts', 'apps/web/**/*.tsx'],
-    settings: helpers.getImportSettings({ typescript: true, jsx: true }),
+    settings: {
+      ...helpers.getImportSettings({ typescript: true, jsx: true }),
+      // React is a dependency of apps/web, where the plugin does not look for its version.
+      react: { version: '19.3' },
+    },
     rules: {
       // Stopping a recording is confirmed in the browser's own dialog: another one would change the interface.
       'no-alert': 'off',
+      // The compiler imports what JSX needs.
+      'react/react-in-jsx-scope': 'off',
+      // React 19 has no defaultProps of functions, and TypeScript makes every use handle a missing prop.
+      'react/require-default-props': 'off',
+      // A period ends now, so what is shown of it is counted at the time of the redraw.
+      'react-hooks/purity': 'off',
+      // A label around its field names it. An id as well would have to be made for every field.
+      'jsx-a11y/label-has-associated-control': [
+        'error',
+        { assert: 'either', controlComponents: ['DraftInput'] },
+      ],
+      // Airbnb's list, with table cells: an empty cell over or under the delete buttons is not a control.
+      'jsx-a11y/control-has-associated-label': [
+        'error',
+        { ...labelledControls, ignoreElements: [...labelledControls.ignoreElements, 'td', 'th'] },
+      ],
     },
   },
   {

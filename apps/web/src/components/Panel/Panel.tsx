@@ -1,28 +1,27 @@
-import type { ComponentChildren, HTMLAttributes, Ref } from 'preact';
+import type { ReactNode, Ref } from 'react';
 import styles from './Panel.module.css';
 
 interface Props {
   /** A line above the content; none when the window title says it all. */
-  title?: ComponentChildren;
-  children: ComponentChildren;
+  title?: ReactNode;
+  children: ReactNode;
   /** Shown under the content when there is nothing to show in it. */
   empty?: string | false | undefined;
   error?: string | undefined;
+  /** The scrolling area. */
   scrollRef?: Ref<HTMLDivElement>;
-  /** Attributes of the scrolling area. */
-  scrollProps?: HTMLAttributes<HTMLDivElement>;
 }
 
 /** A block whose content scrolls on its own. */
-export function Panel({ title, children, empty, error, scrollRef, scrollProps }: Props) {
+export function Panel({ title, children, empty, error, scrollRef }: Props) {
   return (
-    <section class={styles.panel}>
-      {title && <h2 class={styles.title}>{title}</h2>}
-      <div class={styles.scroll} {...scrollProps} ref={scrollRef}>
+    <section className={styles.panel}>
+      {title && <h2 className={styles.title}>{title}</h2>}
+      <div className={styles.scroll} ref={scrollRef}>
         {children}
-        {empty && <p class={`${styles.note} dim`}>{empty}</p>}
+        {empty && <p className={`${styles.note} dim`}>{empty}</p>}
       </div>
-      {error && <p class={`${styles.note} error`}>{error}</p>}
+      {error && <p className={`${styles.note} error`}>{error}</p>}
     </section>
   );
 }

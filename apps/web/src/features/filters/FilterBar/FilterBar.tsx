@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import type { ReactNode } from 'react';
 import { Select, tip } from '../../../components';
 import { HORIZONS_MIN, ONE_STEP_BPS, RANGES_PCT } from '../constants';
 import { PeriodPicker } from '../PeriodPicker';
@@ -15,12 +15,12 @@ interface Props {
   onChange: (patch: Partial<Filters>) => void;
   onStep: (step: number) => void;
   /** Placed before the filters. */
-  children?: ComponentChildren;
+  children?: ReactNode;
 }
 
 export function FilterBar({ filters, steps, step, reaction, onChange, onStep, children }: Props) {
   return (
-    <div class={styles.bar}>
+    <div className={styles.bar}>
       {children}
       <PeriodPicker value={filters.period} onChange={(period) => onChange({ period })} />
       {step !== undefined && (

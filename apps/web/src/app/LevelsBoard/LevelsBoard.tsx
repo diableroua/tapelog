@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import type { Market, Venue } from '../../api';
 import { useStore, type Store } from '../../hooks';
 import { TYPE_NAMES } from '../../lib';
@@ -64,8 +65,8 @@ export function LevelsBoard({
   } else if (hasExchanges) nothing = 'Every exchange is hidden. Tick one in the filters.';
 
   return (
-    <div class={styles.board} style={{ '--columns': columns.length }}>
-      <div class={styles.head}>
+    <div className={styles.board} style={{ '--columns': columns.length } as CSSProperties}>
+      <div className={styles.head}>
         {primary ? <Ticker market={primary} /> : <strong>{coin.base}</strong>}
         <small>Summary: aligned exchanges added up</small>
       </div>
@@ -84,7 +85,7 @@ export function LevelsBoard({
         />
       ))}
       {reference === undefined || !query ? (
-        <p class={styles.nothing}>{nothing}</p>
+        <p className={styles.nothing}>{nothing}</p>
       ) : (
         <LevelsGrid
           // Levels of another step or reference are other prices: focus and highlight start over.

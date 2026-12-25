@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useReducer, useRef } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createStore, useStore } from '../../hooks';
 import { NO_TIP, nextTip, type TipEvent, type TipState } from './helpers';
 import styles from './Tooltip.module.css';
 
@@ -18,9 +19,13 @@ function textOf(element: HTMLElement): string {
  */
 export function Tooltip() {
   const box = useRef<HTMLDivElement>(null);
-  const [{ anchor, text, phase }, send] = useReducer<TipState<HTMLElement>, TipEvent<HTMLElement>>(
-    nextTip,
-    NO_TIP,
+  // The page sends events all the time, and most leave the state as it was. A store redraws nothing for them, while
+  // `useReducer` would call this component for each.
+  const [state] = useState(() => createStore<TipState<HTMLElement>>(NO_TIP));
+  const { anchor, text, phase } = useStore(state, (value) => value);
+  const send = useCallback(
+    (event: TipEvent<HTMLElement>) => state.set(nextTip(state.get(), event)),
+    [state],
   );
 
   useEffect(() => {
@@ -57,7 +62,7 @@ export function Tooltip() {
       send({ type: 'dismiss' });
     });
     return () => controller.abort();
-  }, []);
+  }, [send]);
 
   useLayoutEffect(() => {
     if (!anchor) return undefined;
@@ -75,13 +80,13 @@ export function Tooltip() {
       observer.disconnect();
       anchor.style.removeProperty('anchor-name');
     };
-  }, [anchor]);
+  }, [anchor, send]);
 
   useEffect(() => {
     if (!anchor || phase !== 'waiting') return undefined;
     const timer = setTimeout(() => send({ type: 'delayed' }), DELAY_MS);
     return () => clearTimeout(timer);
-  }, [anchor, phase]);
+  }, [anchor, phase, send]);
 
   useLayoutEffect(() => {
     if (phase === 'open') box.current!.showPopover();
@@ -89,7 +94,7 @@ export function Tooltip() {
   }, [phase]);
 
   return (
-    <div ref={box} popover="manual" role="tooltip" class={styles.tooltip}>
+    <div ref={box} popover="manual" role="tooltip" className={styles.tooltip}>
       {text}
     </div>
   );

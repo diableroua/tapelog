@@ -1,5 +1,4 @@
-import type { InputHTMLAttributes } from 'preact';
-import { useState } from 'preact/hooks';
+import { useState } from 'react';
 
 interface Props {
   value: string;
@@ -8,7 +7,7 @@ interface Props {
   type?: 'text' | 'datetime-local';
   inputMode?: 'text' | 'decimal';
   placeholder?: string;
-  class?: string | undefined;
+  className?: string;
   'aria-label'?: string;
 }
 
@@ -17,9 +16,9 @@ export function DraftInput({ value, onCommit, ...rest }: Props) {
   const [draft, setDraft] = useState<string | null>(null);
   return (
     <input
-      {...(rest as InputHTMLAttributes)}
+      {...rest}
       value={draft ?? value}
-      onInput={(event) => setDraft(event.currentTarget.value)}
+      onChange={(event) => setDraft(event.currentTarget.value)}
       onBlur={() => {
         if (draft !== null && draft !== value) onCommit(draft);
         setDraft(null);

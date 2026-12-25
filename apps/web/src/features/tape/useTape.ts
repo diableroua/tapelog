@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 import { liveStream, request, statusOf, type SeriesRow } from '../../api';
 import { useLive } from '../../hooks';
 import { bounds, type Period } from '../../lib';
@@ -51,7 +51,7 @@ export function useTape(market: number, minUsd: number, period: Period): Tape {
       clearTimeout(timer);
       unsubscribe();
     };
-  }, [key, connections, isLoading, attempt]);
+  }, [key, market, minUsd, period, connections, isLoading, attempt]);
 
   return state?.key === key ? state : {};
 }

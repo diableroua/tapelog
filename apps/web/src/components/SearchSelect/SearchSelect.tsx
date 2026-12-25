@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import styles from './SearchSelect.module.css';
 
 interface Option {
@@ -24,13 +24,19 @@ export function SearchSelect({ label, value, placeholder, search, empty, onChoos
   /** The typed text, null while closed. */
   const [text, setText] = useState<string | null>(null);
   const [active, setActive] = useState(0);
+  const listId = useId();
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const isOpen = text !== null;
   const options = isOpen ? search(text) : [];
 
-  useLayoutEffect(() => list.current?.showPopover(), [isOpen]);
-  useEffect(() => list.current?.children[active]?.scrollIntoView({ block: 'nearest' }), [active]);
+  useLayoutEffect(() => {
+    list.current?.showPopover();
+  }, [isOpen]);
+  // In braces: some browsers return a promise here, and React takes what an effect returns for its cleanup.
+  useEffect(() => {
+    list.current?.children[active]?.scrollIntoView({ block: 'nearest' });
+  }, [active]);
 
   const open = (next: string) => {
     setText(next);
@@ -51,19 +57,20 @@ export function SearchSelect({ label, value, placeholder, search, empty, onChoos
   };
 
   return (
-    <div class={styles.box}>
+    <div className={styles.box}>
       <input
         ref={input}
-        class={styles.input}
+        className={styles.input}
         role="combobox"
         aria-label={label}
         aria-expanded={isOpen}
-        spellcheck={false}
+        aria-controls={isOpen ? listId : undefined}
+        spellCheck={false}
         placeholder={isOpen && value ? value : placeholder}
         value={text ?? value}
         onFocus={() => open('')}
         onBlur={() => setText(null)}
-        onInput={(event) => open(event.currentTarget.value)}
+        onChange={(event) => open(event.currentTarget.value)}
         onKeyDown={onKeyDown}
       />
       {isOpen && (
@@ -71,15 +78,17 @@ export function SearchSelect({ label, value, placeholder, search, empty, onChoos
         // so that a click is not lost with the list.
         <ul
           ref={list}
+          id={listId}
           popover="manual"
-          class={styles.list}
+          className={styles.list}
           role="listbox"
           onPointerDown={(event) => event.preventDefault()}
         >
           {options.map((option, i) => (
+            // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- the field keeps the focus and takes the keys
             <li
               key={option.value}
-              class={`${styles.option} ${i === active ? styles.active : ''}`}
+              className={`${styles.option} ${i === active ? styles.active : ''}`}
               role="option"
               aria-selected={i === active}
               onClick={() => choose(option)}
@@ -87,7 +96,7 @@ export function SearchSelect({ label, value, placeholder, search, empty, onChoos
               {option.value} <small>{option.note}</small>
             </li>
           ))}
-          {!options.length && <li class={`${styles.option} dim`}>{empty}</li>}
+          {!options.length && <li className={`${styles.option} dim`}>{empty}</li>}
         </ul>
       )}
     </div>

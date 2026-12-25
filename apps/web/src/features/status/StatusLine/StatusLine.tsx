@@ -10,17 +10,17 @@ export function StatusLine({ market, period }: { market: number; period: Period 
   const status = useLive((state) => statusOf(state, market));
   if (!isOnline)
     return (
-      <p class={styles.line}>
-        <span class="error">No connection to the local service</span>
+      <p className={styles.line}>
+        <span className="error">No connection to the local service</span>
       </p>
     );
-  if (!status) return <p class={styles.line}>Connecting…</p>;
+  if (!status) return <p className={styles.line}>Connecting…</p>;
 
   const { from, to } = bounds(period, Date.now());
   const gaps = gapsIn(status.gaps, from, to);
   return (
-    <p class={styles.line}>
-      <span class={status.connected ? 'up' : 'error'}>
+    <p className={styles.line}>
+      <span className={status.connected ? 'up' : 'error'}>
         ● {status.connected ? 'Live' : 'Exchange disconnected'}
         {!status.connected && status.lastTs !== null && `, no data since ${time(status.lastTs)}`}
       </span>
@@ -28,8 +28,8 @@ export function StatusLine({ market, period }: { market: number; period: Period 
         <span>Waiting for the first trade, history loads after it</span>
       )}
       {status.loadingTs !== null && <span>Loading history: {time(status.loadingTs, false)}</span>}
-      {gaps.length > 0 && <span class="warn">Missing in this period: {gapsText(gaps)}</span>}
-      {status.error && <span class="error">{status.error}. Retrying</span>}
+      {gaps.length > 0 && <span className="warn">Missing in this period: {gapsText(gaps)}</span>}
+      {status.error && <span className="error">{status.error}. Retrying</span>}
     </p>
   );
 }
