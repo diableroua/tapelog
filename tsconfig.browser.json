@@ -1,0 +1,10 @@
+{
+  // The packages that will run in a Web Worker, checked with its API and without the types of Node.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["esnext", "webworker"],
+    "types": []
+  },
+  "include": ["packages/exchanges/src"],
+  "exclude": ["**/*.test.ts", "**/testing", "**/fixtures", "packages/*/src/node"]
+}

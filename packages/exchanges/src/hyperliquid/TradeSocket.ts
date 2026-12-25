@@ -143,7 +143,7 @@ export class TradeSocket {
       this.#isListRecent = true;
       setTimeout(() => {
         this.#isListRecent = false;
-      }, LIST_MS).unref();
+      }, LIST_MS);
       this.#listing = this.#listCoins().then(
         (coins) => {
           this.#listed = new Set(coins);

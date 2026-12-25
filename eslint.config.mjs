@@ -12,6 +12,10 @@ const PACKAGES = [
   'packages/core',
   'packages/exchanges',
 ];
+/** Code that will run in a Web Worker too: types in tsconfig.browser.json. */
+const BROWSER = ['packages/exchanges/**/*.ts'];
+const NODE_GLOBALS = ['Buffer', 'global', 'process', 'require', 'setImmediate', 'clearImmediate'];
+const onlyInNode = 'Browsers do not have it.';
 
 const [, ...restrictedSyntax] = rules.base.style.rules['no-restricted-syntax'];
 const [, labelledControls] = rules.react.jsxA11y.rules['jsx-a11y/control-has-associated-label'];
@@ -98,6 +102,22 @@ export default defineConfig(
       // Node runs TypeScript directly and needs the full path of a file, with .ts and index.ts.
       'import-x/extensions': ['error', 'ignorePackages'],
       'import-x/no-useless-path-segments': ['error', { commonjs: true, noUselessIndex: false }],
+    },
+  },
+  {
+    name: 'tapelog/browser',
+    files: BROWSER,
+    ignores: [...TESTS, 'packages/*/src/node/**'],
+    rules: {
+      'import-x/no-nodejs-modules': 'error',
+      'no-restricted-globals': [
+        ...rules.base.variables.rules['no-restricted-globals'],
+        ...NODE_GLOBALS.map((name) => ({ name, message: onlyInNode })),
+      ],
+      'no-restricted-properties': [
+        ...rules.base.bestPractices.rules['no-restricted-properties'],
+        { property: 'unref', message: onlyInNode },
+      ],
     },
   },
   {
