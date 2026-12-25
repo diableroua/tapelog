@@ -1,5 +1,11 @@
-import type { RefObject } from 'preact';
-import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type RefObject,
+  type TouchEvent as ReactTouchEvent,
+} from 'react';
 import { isOutOfView, nextScroll, scrollTo, type ScrollState } from './helpers';
 import type { GridRow } from './types';
 
@@ -53,10 +59,16 @@ export function useScrollToPrice(grid: RefObject<HTMLElement | null>, options: O
     });
     if (state.current.phase === 'go') goToPrice();
   };
-  useLayoutEffect(check, [rangePct, isLoaded, rows, current, isFollowing, isByKeys]);
-
+  /** The check with the options of the last draw, for listeners that live longer than one draw. */
   const latest = useRef(check);
-  latest.current = check;
+  useLayoutEffect(() => {
+    latest.current = check;
+  });
+  useLayoutEffect(
+    () => latest.current(),
+    [rangePct, isLoaded, rows, current, isFollowing, isByKeys],
+  );
+
   // The window or the heads get another height without the grid being drawn.
   useEffect(() => {
     if (!isFollowing || !grid.current) return undefined;
@@ -75,21 +87,25 @@ export function useScrollToPrice(grid: RefObject<HTMLElement | null>, options: O
     isPointed.current = target !== null && !(target as Element).closest(HEAD);
     if (wasPointed && !isPointed.current) check();
   };
-  const touchEnd = useRef((event: TouchEvent) => {
-    // A finger outside the grid reports its end elsewhere, so it must not hold the lines.
-    isTouched.current = [...event.touches].some(({ target }) =>
-      grid.current?.contains(target as Node),
-    );
-    latest.current();
-  }).current;
+  /** One function for every draw: a finger put down later adds the same listener, not one more. */
+  const touchEnd = useCallback(
+    (event: TouchEvent) => {
+      // A finger outside the grid reports its end elsewhere, so it must not hold the lines.
+      isTouched.current = [...event.touches].some(({ target }) =>
+        grid.current?.contains(target as Node),
+      );
+      latest.current();
+    },
+    [grid],
+  );
   /**
    * The pointer of a finger is reported as gone when it starts to scroll. The end is reported only to the element
    * touched, which may have left the grid by then.
    */
-  const touch = ({ target }: TouchEvent) => {
+  const touch = ({ target }: ReactTouchEvent) => {
     isTouched.current = true;
-    target?.addEventListener('touchend', touchEnd as EventListener);
-    target?.addEventListener('touchcancel', touchEnd as EventListener);
+    target.addEventListener('touchend', touchEnd as EventListener);
+    target.addEventListener('touchcancel', touchEnd as EventListener);
   };
   return { goToPrice, userActed, pointAt, touch };
 }

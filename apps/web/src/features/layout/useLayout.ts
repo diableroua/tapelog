@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'react';
 import { LAYOUT_VERSION, request, type Layout } from '../../api';
 import { leavesOf, removeWindow, type TileNode } from '../../components';
 import { RETRY_MS, SAVE_MS } from './constants';

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import styles from './SearchSelect.module.css';
 
 interface Option {
@@ -29,8 +29,13 @@ export function SearchSelect({ label, value, placeholder, search, empty, onChoos
   const isOpen = text !== null;
   const options = isOpen ? search(text) : [];
 
-  useLayoutEffect(() => list.current?.showPopover(), [isOpen]);
-  useEffect(() => list.current?.children[active]?.scrollIntoView({ block: 'nearest' }), [active]);
+  useLayoutEffect(() => {
+    list.current?.showPopover();
+  }, [isOpen]);
+  // In braces: some browsers return a promise here, and React takes what an effect returns for its cleanup.
+  useEffect(() => {
+    list.current?.children[active]?.scrollIntoView({ block: 'nearest' });
+  }, [active]);
 
   const open = (next: string) => {
     setText(next);
@@ -51,19 +56,19 @@ export function SearchSelect({ label, value, placeholder, search, empty, onChoos
   };
 
   return (
-    <div class={styles.box}>
+    <div className={styles.box}>
       <input
         ref={input}
-        class={styles.input}
+        className={styles.input}
         role="combobox"
         aria-label={label}
         aria-expanded={isOpen}
-        spellcheck={false}
+        spellCheck={false}
         placeholder={isOpen && value ? value : placeholder}
         value={text ?? value}
         onFocus={() => open('')}
         onBlur={() => setText(null)}
-        onInput={(event) => open(event.currentTarget.value)}
+        onChange={(event) => open(event.currentTarget.value)}
         onKeyDown={onKeyDown}
       />
       {isOpen && (
@@ -72,14 +77,14 @@ export function SearchSelect({ label, value, placeholder, search, empty, onChoos
         <ul
           ref={list}
           popover="manual"
-          class={styles.list}
+          className={styles.list}
           role="listbox"
           onPointerDown={(event) => event.preventDefault()}
         >
           {options.map((option, i) => (
             <li
               key={option.value}
-              class={`${styles.option} ${i === active ? styles.active : ''}`}
+              className={`${styles.option} ${i === active ? styles.active : ''}`}
               role="option"
               aria-selected={i === active}
               onClick={() => choose(option)}
@@ -87,7 +92,7 @@ export function SearchSelect({ label, value, placeholder, search, empty, onChoos
               {option.value} <small>{option.note}</small>
             </li>
           ))}
-          {!options.length && <li class={`${styles.option} dim`}>{empty}</li>}
+          {!options.length && <li className={`${styles.option} dim`}>{empty}</li>}
         </ul>
       )}
     </div>

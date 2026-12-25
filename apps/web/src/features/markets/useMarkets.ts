@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 import { request, type Market, type Venue } from '../../api';
 
 const RETRY_MS = 2000;

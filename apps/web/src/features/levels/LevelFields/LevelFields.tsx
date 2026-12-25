@@ -1,4 +1,4 @@
-import type { JSX } from 'preact';
+import type { JSX } from 'react';
 import type { LevelRow } from '../../../api';
 import { LABEL_LETTERS, signedUsd, time, tone, usd } from '../../../lib';
 import type { Field } from '../constants';
@@ -16,14 +16,14 @@ interface Props {
 const VALUES: Record<Field, (row: LevelRow, maxUsd: number, labels: boolean) => JSX.Element> = {
   volume: (row, maxUsd) => <VolumeBar buyUsd={row.buyUsd} sellUsd={row.sellUsd} maxUsd={maxUsd} />,
   delta: ({ buyUsd, sellUsd }) => (
-    <span class={tone(buyUsd - sellUsd)}>{signedUsd(buyUsd - sellUsd)}</span>
+    <span className={tone(buyUsd - sellUsd)}>{signedUsd(buyUsd - sellUsd)}</span>
   ),
   trades: (row) => <span>{row.trades.toLocaleString('en-US')}</span>,
   recent: (row) => <span>{Math.round(100 * row.recentShare)}%</span>,
   visits: (row) => <span>{row.visits}</span>,
   reactions: (row) => <Reactions held={row.held} broken={row.broken} />,
   largest: ({ largest }, _, labels) => (
-    <span class={largest ? tone(largest.side) : ''}>
+    <span className={largest ? tone(largest.side) : ''}>
       {largest ? usd(largest.usd) : '–'}
       {labels && largest?.label && <b> {LABEL_LETTERS[largest.label]}</b>}
     </span>

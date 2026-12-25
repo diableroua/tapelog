@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'preact/hooks';
+import { useMemo, useRef } from 'react';
 import type { LevelsView } from '../../api';
 import { alignedRows, inRange, reuseRows, sameNumbers } from './helpers';
 import type { GridRow } from './types';

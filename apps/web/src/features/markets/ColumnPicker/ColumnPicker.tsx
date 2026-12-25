@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useState } from 'react';
 import type { Market, Venue } from '../../../api';
 import { SearchSelect, tip } from '../../../components';
 import { usePolling } from '../../../hooks';
@@ -57,7 +57,7 @@ export function ColumnPicker({ exchange, coin, markets, market, onChoose, onAdd,
   else if (error) absence = 'Cannot load tickers';
 
   return (
-    <div class={styles.picker}>
+    <div className={styles.picker}>
       <strong>{exchange}</strong>
       {isListed && (
         <SearchSelect
@@ -90,8 +90,8 @@ export function ColumnPicker({ exchange, coin, markets, market, onChoose, onAdd,
           Record {offer.symbol}
         </button>
       )}
-      {!isListed && <span class="dim">{absence}</span>}
-      {failure && <span class="error">{failure}</span>}
+      {!isListed && <span className="dim">{absence}</span>}
+      {failure && <span className="error">{failure}</span>}
     </div>
   );
 }

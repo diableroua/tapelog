@@ -40,7 +40,7 @@ export function LevelDetail({ market, exchange, query, level, labels }: Props) {
       empty={!data && !error && 'Loading…'}
       error={error}
     >
-      <div class={styles.columns}>
+      <div className={styles.columns}>
         <table>
           <thead>
             <tr>
@@ -71,7 +71,7 @@ export function LevelDetail({ market, exchange, query, level, labels }: Props) {
             {data?.series.map((series) => (
               <tr key={`${series.knownTs}:${series.side}`}>
                 <td>{time(series.knownTs)}</td>
-                <td class={tone(series.side)}>{usd(series.usd)}</td>
+                <td className={tone(series.side)}>{usd(series.usd)}</td>
                 {labels && <td>{series.label}</td>}
               </tr>
             ))}

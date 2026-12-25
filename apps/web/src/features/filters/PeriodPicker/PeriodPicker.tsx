@@ -15,7 +15,7 @@ export function PeriodPicker({ value, onChange }: Props) {
   const choose = (name: Period['name']) =>
     onChange(name === 'custom' ? { name, ...bounds(value, Date.now()) } : { name });
   return (
-    <div class={styles.picker}>
+    <div className={styles.picker}>
       <ButtonGroup value={value.name} options={NAMES} onChange={choose} />
       {value.name === 'custom' &&
         EDGES.map((edge) => (

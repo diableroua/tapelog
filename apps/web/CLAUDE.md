@@ -1,6 +1,6 @@
 # Interface
 
-Shows service data and calculates nothing about the market itself. Preact, CSS modules, no other libraries.
+Shows service data and calculates nothing about the market itself. React, CSS modules, no other libraries.
 
 ## Where to look
 

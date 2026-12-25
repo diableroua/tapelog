@@ -26,7 +26,7 @@ export function SummaryCell({ price, step, summary, maxUsd, names, isPartial, is
   return (
     <>
       <b
-        class={isCurrent ? styles.current : ''}
+        className={isCurrent ? styles.current : ''}
         {...tip(isCurrent ? 'The price is at this level now' : undefined)}
       >
         {exactPrice(price, step)}
@@ -43,7 +43,7 @@ export function SummaryCell({ price, step, summary, maxUsd, names, isPartial, is
           '–'
         )}
       </span>
-      <span class={confirmed.length ? '' : 'dim'} {...tip(hint)}>
+      <span className={confirmed.length ? '' : 'dim'} {...tip(hint)}>
         {summary ? `${confirmed.length}/${names.size}` : ''}
       </span>
     </>

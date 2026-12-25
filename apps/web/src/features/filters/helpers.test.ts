@@ -130,6 +130,18 @@ it('does not switch the size back and forth while the price moves around the lim
   expect(smallestReaction(400, 50_501, Infinity)).toBe(80);
 });
 
+// useReaction asks again with its own answer while drawing: another answer to the same price would never end.
+it('gives the same size when asked again with its own answer', () => {
+  const steps = [10, 50, 51, 200, 400, 401];
+  const known = [null, 10, 20, 40, 80, Infinity];
+  for (const step of steps)
+    for (const price of [null, 49_999, 50_000, 50_400, 50_501])
+      for (const previous of known) {
+        const answer = smallestReaction(step, price, previous);
+        expect(smallestReaction(step, price, answer)).toBe(answer);
+      }
+});
+
 // 20 bps of $100 500 is $201, over the step of $200, but by less than the margin of 1%.
 it('offers one step while no price is known, and then every size that fits without a margin', () => {
   const follow = (step: number, prices: (number | null)[]) => {

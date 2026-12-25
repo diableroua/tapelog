@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useEffectEvent, useState } from 'react';
 
 /** A load that fails is tried again after this, also when the data is not polled. */
 const RETRY_MS = 5000;
@@ -22,8 +22,7 @@ export function usePolling<T>(
   key: string,
 ): Omit<State<T>, 'key'> {
   const [state, setState] = useState<State<T>>({ key });
-  const latestLoad = useRef(load);
-  latestLoad.current = load;
+  const loadLatest = useEffectEvent(load);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -37,7 +36,7 @@ export function usePolling<T>(
     const run = async () => {
       let delay = everyMs;
       try {
-        const data = await latestLoad.current(controller.signal);
+        const data = await loadLatest(controller.signal);
         if (controller.signal.aborted) return;
         setState({ key, data });
       } catch (error) {

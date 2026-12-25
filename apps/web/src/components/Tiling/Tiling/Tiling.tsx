@@ -1,5 +1,10 @@
-import type { ComponentChildren } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
 import { boxesOf, dragSizes, dropAt, moveWindow, previewOf, resizeSplit } from '../helpers';
 import { TileFrame } from '../TileFrame';
 import type { Box, Drop, Splitter, TileNode, TileWindow } from '../types';
@@ -23,7 +28,7 @@ interface Props {
   onChange: (root: TileNode | null) => void;
   onClose: (id: string) => void;
   /** Shown when no window is open. */
-  empty: ComponentChildren;
+  empty: ReactNode;
 }
 
 interface Target {
@@ -81,7 +86,9 @@ export function Tiling({ root, windows, isLocked, onChange, onClose, empty }: Pr
   const [dragged, setDragged] = useState<string | null>(null);
   const [target, setTarget] = useState<Target | null>(null);
   const latest = useRef({ root, onChange });
-  latest.current = { root, onChange };
+  useLayoutEffect(() => {
+    latest.current = { root, onChange };
+  });
 
   useLayoutEffect(() => {
     const element = area.current!;
@@ -94,7 +101,7 @@ export function Tiling({ root, windows, isLocked, onChange, onClose, empty }: Pr
   const isShown = (id: string) => Object.hasOwn(windows, id);
   const boxes = boxesOf(draft === undefined ? root : draft, size.width, size.height, GAP, isShown);
 
-  const grab = (id: string, down: PointerEvent) => {
+  const grab = (id: string, down: ReactPointerEvent) => {
     if (isLocked || down.button !== 0 || (down.target as Element).closest(CONTROLS)) return;
     let isDragging = false;
     let over: Target | null = null;
@@ -130,10 +137,11 @@ export function Tiling({ root, windows, isLocked, onChange, onClose, empty }: Pr
     });
   };
 
-  const resize = (splitter: Splitter, down: PointerEvent) => {
+  const resize = (splitter: Splitter, down: ReactPointerEvent) => {
     if (isLocked || down.button !== 0) return;
     const element = down.currentTarget as HTMLElement;
-    const at = (event: PointerEvent) => (splitter.dir === 'row' ? event.clientX : event.clientY);
+    const at = (event: Pick<PointerEvent, 'clientX' | 'clientY'>) =>
+      splitter.dir === 'row' ? event.clientX : event.clientY;
     let { sizes } = splitter;
     down.preventDefault();
     element.setPointerCapture(down.pointerId);
@@ -154,9 +162,9 @@ export function Tiling({ root, windows, isLocked, onChange, onClose, empty }: Pr
 
   const ids = Object.keys(boxes.windows).sort();
   return (
-    <div class={`${styles.tiling} ${dragged ? styles.dragging : ''}`}>
-      <div ref={area} class={styles.area}>
-        {!ids.length && <p class={`${styles.empty} dim`}>{empty}</p>}
+    <div className={`${styles.tiling} ${dragged ? styles.dragging : ''}`}>
+      <div ref={area} className={styles.area}>
+        {!ids.length && <p className={`${styles.empty} dim`}>{empty}</p>}
         {/* Sorted by id, not by place: moving a window never moves its element. */}
         {ids.map((id) => (
           <TileFrame
@@ -173,12 +181,12 @@ export function Tiling({ root, windows, isLocked, onChange, onClose, empty }: Pr
         {boxes.splitters.map((splitter) => (
           <div
             key={`${splitter.path.join('.')}:${splitter.before}`}
-            class={`${styles.splitter} ${styles[splitter.dir]}`}
+            className={`${styles.splitter} ${styles[splitter.dir]}`}
             style={px(splitter.box)}
             onPointerDown={(event) => resize(splitter, event)}
           />
         ))}
-        {target && <div class={styles.preview} style={px(target.preview)} />}
+        {target && <div className={styles.preview} style={px(target.preview)} />}
       </div>
     </div>
   );

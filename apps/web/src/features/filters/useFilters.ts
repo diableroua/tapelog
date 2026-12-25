@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useState } from 'react';
 import type { Market } from '../../api';
 import { parseFilters } from './helpers';
 import type { Filters, MarketFilters, View } from './types';
@@ -10,7 +10,9 @@ export function useFilters(markets: Market[]) {
   const [filters, setFilters] = useState(() =>
     parseFilters(localStorage.getItem(STORAGE_KEY), markets),
   );
-  useEffect(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(filters)), [filters]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(filters));
+  }, [filters]);
   const update = useCallback(
     (patch: Partial<Filters>) => setFilters((old) => ({ ...old, ...patch })),
     [],

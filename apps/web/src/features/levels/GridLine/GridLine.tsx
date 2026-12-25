@@ -1,4 +1,4 @@
-import { memo } from '../../../lib';
+import { memo } from 'react';
 import type { Field } from '../constants';
 import { LevelFields } from '../LevelFields';
 import { SummaryCell } from '../SummaryCell';
@@ -47,13 +47,13 @@ export const GridLine = memo((props: Props) => {
   return (
     <div
       role="row"
-      class={`${styles.line} ${props.isSelected ? styles.selected : ''}`}
+      className={`${styles.line} ${props.isSelected ? styles.selected : ''}`}
       aria-selected={props.isSelected}
       data-level={row.level}
     >
       <div
         role="gridcell"
-        class={cellClass(SUMMARY_COLUMN, styles.summary)}
+        className={cellClass(SUMMARY_COLUMN, styles.summary)}
         data-column={SUMMARY_COLUMN}
         tabIndex={focusColumn === SUMMARY_COLUMN ? 0 : -1}
         aria-current={props.isCurrent || undefined}
@@ -72,7 +72,7 @@ export const GridLine = memo((props: Props) => {
         <div
           key={i}
           role="gridcell"
-          class={cellClass(i, styles.group)}
+          className={cellClass(i, styles.group)}
           data-column={i}
           tabIndex={focusColumn === i ? 0 : -1}
         >

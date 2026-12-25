@@ -18,12 +18,12 @@ interface Props {
 export function VolumeBar({ buyUsd, sellUsd, maxUsd, isPartial = false }: Props) {
   const total = buyUsd + sellUsd;
   return (
-    <div class={styles.volume} {...tip(isPartial ? PARTIAL_HINT : undefined)}>
+    <div className={styles.volume} {...tip(isPartial ? PARTIAL_HINT : undefined)}>
       <div
-        class={`${styles.bar} ${isPartial ? styles.partial : ''}`}
+        className={`${styles.bar} ${isPartial ? styles.partial : ''}`}
         style={{ width: `${(MAX_WIDTH_PCT * total) / maxUsd}%` }}
       >
-        <div class={styles.buys} style={{ width: `${(100 * buyUsd) / total}%` }} />
+        <div className={styles.buys} style={{ width: `${(100 * buyUsd) / total}%` }} />
       </div>
       {summaryVolume(total, isPartial)}
     </div>

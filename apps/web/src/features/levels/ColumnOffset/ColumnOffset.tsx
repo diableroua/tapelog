@@ -15,7 +15,7 @@ interface Props {
 export function ColumnOffset({ column, isReference, tickSize }: Props) {
   const text = offsetText(column, isReference, tickSize);
   return (
-    <span class={column?.shift === null ? 'warn' : 'dim'} {...tip(HINT)}>
+    <span className={column?.shift === null ? 'warn' : 'dim'} {...tip(HINT)}>
       {text}
     </span>
   );

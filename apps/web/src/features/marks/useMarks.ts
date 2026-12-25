@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useState } from 'react';
 import { request, type Mark } from '../../api';
 import { usePolling } from '../../hooks';
 

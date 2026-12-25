@@ -1,5 +1,5 @@
-import { render } from 'preact';
+import { createRoot } from 'react-dom/client';
 import { App } from './app';
 import './styles/base.css';
 
-render(<App />, document.body);
+createRoot(document.body).render(<App />);

@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'preact/hooks';
+import { useLayoutEffect } from 'react';
 import type { LevelsView } from '../../api';
 import type { Store } from '../../hooks';
 import { useLevelsView, type LevelQuery } from '../../features/levels';

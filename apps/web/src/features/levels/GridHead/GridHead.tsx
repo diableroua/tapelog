@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import type { ReactNode } from 'react';
 import { tip } from '../../../components';
 import styles from './GridHead.module.css';
 
@@ -15,9 +15,9 @@ interface Props {
   /** Lines above the field names: what the values below are based on. */
   notes: (HeadNote | false | null | undefined)[];
   /** Shown above the notes. */
-  action?: ComponentChildren;
+  action?: ReactNode;
   /** Field names. */
-  children: ComponentChildren;
+  children: ReactNode;
 }
 
 /** Sticky head of the summary or of a column's levels. */
@@ -25,15 +25,15 @@ export function GridHead({ kind, isLast = false, notes, action, children }: Prop
   return (
     <div
       role="columnheader"
-      class={[styles.head, styles[kind], isLast && styles.last].filter(Boolean).join(' ')}
+      className={[styles.head, styles[kind], isLast && styles.last].filter(Boolean).join(' ')}
     >
-      {action && <span class={`${styles.wide} ${styles.action}`}>{action}</span>}
+      {action && <span className={`${styles.wide} ${styles.action}`}>{action}</span>}
       {notes.map(
         (note) =>
           note && (
             <span
               key={note.text}
-              class={`${styles.wide} ${styles.note} ${note.tone}`}
+              className={`${styles.wide} ${styles.note} ${note.tone}`}
               {...tip(note.title)}
             >
               {note.text}

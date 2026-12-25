@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 import { liveStream, request, statusOf, type SeriesRow } from '../../api';
 import { useLive } from '../../hooks';
 import { bounds, type Period } from '../../lib';

@@ -1,5 +1,5 @@
 import { levelOf } from '@tapelog/core';
-import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { statusOf, type LevelsView, type LiveState } from '../../../api';
 import { useLive } from '../../../hooks';
 import { ALL_FIELDS, COMPACT_FIELDS } from '../constants';
@@ -99,7 +99,7 @@ export function LevelsGrid(props: Props) {
       ref={grid}
       role="grid"
       aria-label="Levels"
-      class={[
+      className={[
         styles.grid,
         columns.length === 1 && styles.full,
         error && view && styles.stale,
@@ -121,8 +121,8 @@ export function LevelsGrid(props: Props) {
         userActed();
         focus.pointerDown();
       }}
-      onFocusIn={focus.focusIn}
-      onFocusOut={focus.focusOut}
+      onFocus={focus.focusIn}
+      onBlur={focus.focusOut}
       onClick={(event) => choose(cellOf(event.target))}
       onKeyDown={(event) => {
         userActed();
@@ -130,7 +130,7 @@ export function LevelsGrid(props: Props) {
         else focus.move(event);
       }}
     >
-      <div role="row" class={styles.headRow}>
+      <div role="row" className={styles.headRow}>
         <SummaryHead
           incomplete={coverage.incomplete}
           error={error}
@@ -165,7 +165,7 @@ export function LevelsGrid(props: Props) {
           focusColumn={row.level === focus.active?.level ? focus.active.column : null}
         />
       ))}
-      {note && <p class={`${styles.note} dim`}>{note}</p>}
+      {note && <p className={`${styles.note} dim`}>{note}</p>}
     </div>
   );
 }

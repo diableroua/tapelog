@@ -14,10 +14,10 @@ export function MarkRow({ mark, tickSize, onRemove }: Props) {
   return (
     <tr>
       <td>{time(mark.ts)}</td>
-      <td class={tone(mark.direction)}>{mark.direction === 1 ? 'up' : 'down'}</td>
+      <td className={tone(mark.direction)}>{mark.direction === 1 ? 'up' : 'down'}</td>
       <td>{exactPrice(mark.price, tickSize)}</td>
       {mark.moves.map((move, i) => (
-        <td key={i} class={tone(move)} {...tip(move === null ? UNKNOWN_HINT : undefined)}>
+        <td key={i} className={tone(move)} {...tip(move === null ? UNKNOWN_HINT : undefined)}>
           {bps(move)}
         </td>
       ))}

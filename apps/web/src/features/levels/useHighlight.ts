@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'react';
 
 /**
  * The level to highlight across the screen: the one under the pointer, else the one focused with the keys.

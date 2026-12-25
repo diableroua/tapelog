@@ -14,10 +14,10 @@ interface Props {
 export function WindowMenu({ windows, isDisabled, onToggle, onReset }: Props) {
   return (
     <>
-      <button class={styles.button} popovertarget={ID} disabled={isDisabled}>
+      <button className={styles.button} popoverTarget={ID} disabled={isDisabled}>
         Windows
       </button>
-      <div id={ID} popover="auto" class={styles.list}>
+      <div id={ID} popover="auto" className={styles.list}>
         {windows.map(({ id, name, isOpen }) => (
           <label key={id}>
             <input

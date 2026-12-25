@@ -21,13 +21,13 @@ interface Props {
 /** Ticker and alignment of one exchange's levels. */
 export function ColumnHead({ market, column, isReference, hasLevels, ...picker }: Props) {
   return (
-    <div class={styles.head}>
+    <div className={styles.head}>
       <ColumnPicker market={market} {...picker} />
       {market &&
         (hasLevels ? (
           <ColumnOffset column={column} isReference={isReference} tickSize={market.tickSize} />
         ) : (
-          <span class="warn">No level step in common with the first column</span>
+          <span className="warn">No level step in common with the first column</span>
         ))}
     </div>
   );

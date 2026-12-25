@@ -15,11 +15,11 @@ export function ButtonGroup<T extends string | number>({
   onChange,
 }: Props<T>) {
   return (
-    <div class={styles.group}>
+    <div className={styles.group}>
       {options.map((option) => (
         <button
           key={option}
-          class={option === value ? styles.active : ''}
+          className={option === value ? styles.active : ''}
           aria-pressed={option === value}
           onClick={() => option !== value && onChange(option)}
         >

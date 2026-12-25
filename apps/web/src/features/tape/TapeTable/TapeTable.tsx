@@ -33,14 +33,16 @@ export function TapeTable({ rows: loaded, error, tickSize, labels, highlight }: 
       title={
         <>
           {highlight ? (
-            <small class={highlight.isChosen ? styles.chosen : styles.pointed}>
+            <small className={highlight.isChosen ? styles.chosen : styles.pointed}>
               {markedNote(highlight)}
             </small>
           ) : (
             <small>Series of market orders, top 10% by size</small>
           )}
           {isPaused && (
-            <span class={`${styles.paused} warn`}>Paused{waiting > 0 && `, ${waiting} new`}</span>
+            <span className={`${styles.paused} warn`}>
+              Paused{waiting > 0 && `, ${waiting} new`}
+            </span>
           )}
         </>
       }
@@ -48,8 +50,8 @@ export function TapeTable({ rows: loaded, error, tickSize, labels, highlight }: 
       error={error}
       scrollProps={{ onPointerEnter: pause, onPointerLeave: resume }}
     >
-      <div class={styles.tape}>
-        <table class={styles.table}>
+      <div className={styles.tape}>
+        <table className={styles.table}>
           <thead>
             <tr>
               <th>Time</th>
@@ -70,7 +72,7 @@ export function TapeTable({ rows: loaded, error, tickSize, labels, highlight }: 
                 1m
               </th>
               <th {...tip(RETENTION_HINT)}>5m</th>
-              {labels && <th class={styles.label}>Label</th>}
+              {labels && <th className={styles.label}>Label</th>}
             </tr>
           </thead>
           <tbody>
