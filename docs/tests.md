@@ -149,7 +149,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Tiling: split, swap, remove, resize, hidden kept | `components/Tiling/helpers.test.ts` | proven (W7) |
 | Default layout, hidden tape back in place, reopened levels above tapes | `features/layout/helpers.test.ts:32-168` | proven (W11, W12, W13) |
 | Layout not saved before the service answered; saved 0.5 s after a change, at once on hide (`createSaver`) | `features/layout/helpers.test.ts:226,234,247` | proven (W14) |
-| The layout that came with the page is shown, but cannot be changed before the service has answered the page (`layoutStateOf`) | `features/layout/helpers.test.ts:181` | proven (W72–W74) |
+| The layout that came with the page is shown, but cannot be changed before the service has answered the page, which asks whatever its clock says (`layoutStateOf`, `layoutQuery`) | `features/layout/helpers.test.ts:181` | proven (W72–W74) |
 | Only our own pages get the page, its files and the API; the API is passed on to the service with its parameters | `proxy.test.ts:22,32,37` | proven (W57–W59) |
 | The interface tells the service that it listens, and ends when the service is gone, also a killed one | `instrumentation.test.ts:15` | proven (IF12, IF13) |
 | The live stream opens again 3 s after an error answer, not when nothing shows it | `api/liveStream.test.ts:39,58` | proven (W60–W62) |
@@ -496,7 +496,7 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | W70 | `createQueryClient`: `retry: 1` | KILLED: "asks in the browser until the service answers, however often it fails" |
 | W71 | `createQueryClient`: repeated on the server too | KILLED: "asks once on the server, so that the page does not wait" |
 | W72 | `layoutStateOf`: ready with the layout of the page (as `isSuccess`) | KILLED: "shows the layout that came with the page, but is not ready before the service has answered" |
-| W73 | `layoutQuery`: the layout of the page taken for fresh | KILLED: "shows the layout that came with the page, but is not ready before the service has answered" |
+| W73 | `layoutQuery`: without `refetchOnMount: 'always'`, so not asked for with the clock of the browser behind the server | KILLED: "shows the layout that came with the page, but is not ready before the service has answered" |
 | W74 | `layoutStateOf`: a failure not told | KILLED: "shows the layout that came with the page, but is not ready before the service has answered" |
 | W75 | `repeatUnless`: acts while held | KILLED: "does not act while held, and goes on at the next turn once let go" |
 | W76 | `fluidBoxesOf`: a gap too little | KILLED: "places windows by shares of an area not measured yet as it does in a measured one" |

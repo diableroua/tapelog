@@ -188,7 +188,8 @@ it('shows the layout that came with the page, but is not ready before the servic
     closed: [],
   })) as [Layout, Layout];
   const server = createQueryClient();
-  server.setQueryData(layoutQuery.queryKey, old);
+  // The clock of the browser is behind: the layout seems to come from the future.
+  server.setQueryData(layoutQuery.queryKey, old, { updatedAt: Date.now() + 60_000 });
   const client = createQueryClient();
   hydrate(client, dehydrate(server));
   const load = vi
