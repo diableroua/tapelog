@@ -257,6 +257,33 @@ it('saves nothing after it is closed', async () => {
   expect(feed.status()).toMatchObject({ loadingTs: null, error: null });
 });
 
+it('lets timers and live trades in while history is loaded, ranked and settled', async () => {
+  const storage = openStorage(':memory:');
+  const feed = new Feed({ storage, market, exchange });
+  // Ranking pauses after every 10 000 series: a fifth of the trades without ranks takes several pauses.
+  const from = burstAt(0.8);
+  send(feed, from, all.length - 100);
+  /** What the feed was doing each time a timer ran. */
+  const seen = new Set<string>();
+  let next = all.length - 100;
+  await new Promise<void>((resolve) => {
+    const timer = setInterval(() => {
+      const { loadingTs } = feed.status();
+      if (loadingTs === null) {
+        clearInterval(timer);
+        resolve();
+        return;
+      }
+      if (loadingTs < all[from]!.ts) seen.add('loading');
+      else seen.add(storage.ranks.firstUnrankedTs(0) === null ? 'settling' : 'ranking');
+      if (next < all.length) feed.push(all[next++]!, true);
+    }, 0);
+  });
+  expect([...seen]).toEqual(['loading', 'ranking', 'settling']);
+  await idle(feed);
+  expect(storage.segments.list(0)).toMatchObject([{ firstId: 1000, lastId: all[next - 1]!.id }]);
+});
+
 it('loads nothing before the first trade', () => {
   const feed = new Feed({ storage: openStorage(':memory:'), market, exchange });
   expect(feed.flush()).toEqual([]);

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -214,6 +214,26 @@ it('gives one limit for a day without its archive, whatever the latest trades ar
     message: 'Bybit has not published the archive of BTCUSDT for 2026-12-21 yet',
   });
   expect(refusal).not.toBeInstanceOf(HistoryLimit);
+});
+
+it('fails on an archive that was cut short, and downloads it again at the next attempt', async () => {
+  vi.setSystemTime(NEXT_TS + DAY + 12 * HOUR);
+  latest = [restTrade('later', NEXT_TS + DAY + 12 * HOUR)];
+  const hole = {
+    after: { id: headIds[3]!, ts: 1797724800446 },
+    fromTs: 0,
+    before: { id: 'next-1', ts: NEXT_TS },
+  };
+  const serve = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch)
+    .mockImplementationOnce(serve)
+    .mockImplementationOnce(async (...request) => {
+      const whole = await (await serve(...request)).arrayBuffer();
+      return new Response(whole.slice(0, -20));
+    });
+  await expect(load(hole)).rejects.toThrow('unexpected end of file');
+  expect(readdirSync(dir)).toEqual([]);
+  expect(await load(hole)).toEqual([...headIds.slice(4), 'late-1', 'late-2', 'late-3']);
 });
 
 it('does not read a day again for a hole that starts at its last trade', async () => {

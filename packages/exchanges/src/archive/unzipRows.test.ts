@@ -44,6 +44,14 @@ it('refuses a zip with more than one file', async () => {
   );
 });
 
+it('says why a zip does not unpack', async () => {
+  const zip = zipSingle('a\n');
+  zip.fill(0xff, 42, 44); // the start of the packed data
+  await expect(Array.fromAsync(unzipRows(save(zip), () => []))).rejects.toThrow(
+    'invalid block type',
+  );
+});
+
 it('releases the file when the reader stops early', async () => {
   const path = save(zipSingle(`${lines.join('\n')}\n`));
   for await (const batch of unzipRows(path, (text) => [text.length])) if (batch.length) break;
