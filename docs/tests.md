@@ -18,7 +18,7 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 | apps/web | 38 | 0 | 0 | 1 |
 | apps/research | 7 | 0 | 0 | 0 |
 | Root rules | 3 | 0 | 0 | 0 |
-| browser-test | 6 | 0 | 0 | 0 |
+| browser-test | 9 | 0 | 0 | 0 |
 
 Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of 87 mutants surviving. On the integrated branch, the mutants that survived in phase 1 and one or more for every test added in phase 2 ran again: 70 mutants, 65 killed by the tests they target, 5 surviving: C25, DL5 and FD3 equivalent (see below), S31b and S32 open. A proven row can still have a narrower open part; those are listed under "Open items".
 
@@ -200,16 +200,21 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 
 ## browser-test
 
-The main scenario in Chromium, run by `pnpm test:browser` and not by `pnpm test`: the real start of the service, its database and API, the built interface with its proxy and guard, with a fake exchange behind the `Exchange` interface. Each test has a terminal and a database of its own. The numbers are counted by hand from seven trades listed in the test. Trades are placed relative to now, as the periods of the screen end now; no expected value depends on the time of the run except the times shown, which are counted from the same start.
+The main scenario in Chromium, run by `pnpm test:browser` and not by `pnpm test`: the real start of the service, its database and API, the built interface with its proxy and guard, with a fake exchange behind the `Exchange` interface. Each test has a terminal and a database of its own. The numbers are counted by hand from nine trades listed in the test. Trades are placed relative to now, as the periods of the screen end now; no expected value depends on the time of the run except the times shown, which are counted from the same start.
 
 | Rule | Tests | Verdict |
 |---|---|---|
-| The page opens with its windows and shows the ticker, the tape and the levels of the recorded trades | `terminal.browser.ts:69` | proven (B1–B3) |
-| A live trade reaches the tape and the price without a reload | `terminal.browser.ts:88` | proven (B4, B5) |
-| The minimum size changes the rows of the tape and stays after a reload | `terminal.browser.ts:100` | proven (B6, B7) |
-| Windows moved, resized and closed keep their places after a reload | `terminal.browser.ts:112` | proven (B8–B12) |
-| Lost trades show as a gap: its time, a warning, "≥" volumes, an exchange that confirms nothing, an unknown price as a dot | `terminal.browser.ts:147` | proven (B13–B15) |
+| The page opens with its windows and shows the ticker, the tape and the levels of the recorded trades, with visits held and broken | `terminal.browser.ts:80` | proven (B1–B3, B21) |
+| A clicked level lists its visits with their results and its largest series, and the tape names it as the chosen one | `terminal.browser.ts:104` | proven (B22, B28) |
+| A live trade reaches the tape, the price and, at the next refresh, the levels without a reload | `terminal.browser.ts:120` | proven (B4, B5, B18, B19) |
+| The minimum size changes the rows of the tape and stays after a reload | `terminal.browser.ts:136` | proven (B6, B7) |
+| A window dropped at an edge splits the place of the other; windows moved, resized and closed keep their places after a reload | `terminal.browser.ts:148` | proven (B8–B12, B20) |
+| Lost trades show as a gap: its time in the status and on the warning of the tape, "≥" volumes, an exchange that confirms nothing, no price carried across it | `terminal.browser.ts:188` | proven (B13, B15, B23, B24) |
+| An unknown price is a dot; times are local | `terminal.browser.ts:80`, `188` | proven (B14, B25) |
 | No errors in the browser, of hydration neither, and the page and its changes pass the guard | every test (`fixtures.ts`) | proven (B12, B16, B17) |
+| The terminal stops without an error, also one that is only logged | every test (`terminal/startTerminal.ts`) | proven (B26, B27) |
+
+A review found that the first version of these tests let B18–B24 pass, and that times in UTC and an error at the stop would have passed too, so the rows on levels, drops and gaps said more than was proven. All B ids ran again on the present tests. Not proven: that the rows of the tape at the chosen level are marked, as only their colour tells.
 
 Ten runs of the whole suite in a row, each with its build, all passed, without retries.
 
@@ -570,3 +575,14 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | B15 | `summaryVolume`: no "≥" | KILLED: "shows the gap as a gap" |
 | B16 | `App`: the terminal drawn on the server too, an error of hydration | KILLED: every browser test |
 | B17 | `proxy`: guard of another port | KILLED: every browser test |
+| B18 | `Ingest.push`: bars and levels no longer counted once ranking has started | KILLED: "adds a live trade to the tape" |
+| B19 | `levelsQuery`: asked for only once | KILLED: "adds a live trade to the tape" |
+| B20 | `moveWindow`: always swaps | KILLED: "keeps windows moved, resized and closed after a reload" |
+| B21 | `levelRows`: held and broken not counted | KILLED: "shows the recorded ticker with its tape and levels" |
+| B22 | `LevelsGrid`: a click does nothing | KILLED: "lists the visits and series of a level that is clicked, and marks it in the tape" |
+| B23 | `StatusMark`: the gap not named | KILLED: "shows the gap as a gap" |
+| B24 | `Feed`: the price before a gap carried across it | KILLED: "shows the gap as a gap" |
+| B25 | `time`: hours in UTC | KILLED: "shows the recorded ticker with its tape and levels" |
+| B26 | `handleStop`: closing the storage fails | KILLED: every browser test |
+| B27 | `handleStop`: ends with code 3 | KILLED: every browser test |
+| B28 | `TapeWindow`: the chosen level taken for one pointed at | KILLED: "lists the visits and series of a level that is clicked, and marks it in the tape" |
