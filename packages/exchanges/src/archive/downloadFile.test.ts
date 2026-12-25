@@ -3,6 +3,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { archiveFolder } from '../node/index.ts';
+import type { ArchiveFiles } from './ArchiveFiles.ts';
 import { downloadFile } from './downloadFile.ts';
 
 const URL = 'https://example.com/day.zip';
@@ -11,9 +13,11 @@ const SHA256 = createHash('sha256').update(BODY).digest('hex');
 
 let dir: string;
 let path: string;
+let files: ArchiveFiles;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'tapelog-download-'));
   path = join(dir, 'archive', 'day.zip');
+  files = archiveFolder(join(dir, 'archive'));
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -22,9 +26,9 @@ afterEach(() => {
 });
 
 /** Answers with the given files, 404 for the rest. */
-function serve(files: Record<string, string | number>) {
+function serve(bodies: Record<string, string | number>) {
   const fetch = vi.fn(async (url: string) => {
-    const file = files[url];
+    const file = bodies[url];
     if (file === undefined) return new Response(null, { status: 404 });
     return typeof file === 'number' ? new Response(null, { status: file }) : new Response(file);
   });
@@ -47,30 +51,36 @@ const until = (check: () => void) =>
 
 it('saves a file whose checksum matches, and does not download it again', async () => {
   const fetch = serve({ [URL]: BODY, [`${URL}.CHECKSUM`]: `${SHA256}  day.zip\n` });
-  expect(await downloadFile(URL, path, { name: 'Test', sha256Url: `${URL}.CHECKSUM` })).toBe(true);
+  expect(
+    await downloadFile(URL, files, 'day.zip', { name: 'Test', sha256Url: `${URL}.CHECKSUM` }),
+  ).toBe(true);
   expect(readFileSync(path, 'utf8')).toBe(BODY);
   expect(existsSync(`${path}.part`)).toBe(false);
-  expect(await downloadFile(URL, path, { name: 'Test', sha256Url: `${URL}.CHECKSUM` })).toBe(true);
+  expect(
+    await downloadFile(URL, files, 'day.zip', { name: 'Test', sha256Url: `${URL}.CHECKSUM` }),
+  ).toBe(true);
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 it('saves a file without a checksum when none is expected', async () => {
   serve({ [URL]: BODY });
-  expect(await downloadFile(URL, path, { name: 'Test' })).toBe(true);
+  expect(await downloadFile(URL, files, 'day.zip', { name: 'Test' })).toBe(true);
   expect(readFileSync(path, 'utf8')).toBe(BODY);
 });
 
 it('reports an unpublished file or checksum', async () => {
   serve({ [URL]: BODY });
-  expect(await downloadFile(`${URL}.missing`, path, { name: 'Test' })).toBe(false);
-  expect(await downloadFile(URL, path, { name: 'Test', sha256Url: `${URL}.CHECKSUM` })).toBe(false);
+  expect(await downloadFile(`${URL}.missing`, files, 'day.zip', { name: 'Test' })).toBe(false);
+  expect(
+    await downloadFile(URL, files, 'day.zip', { name: 'Test', sha256Url: `${URL}.CHECKSUM` }),
+  ).toBe(false);
   expect(existsSync(path)).toBe(false);
 });
 
 it('refuses a file whose checksum differs', async () => {
   serve({ [URL]: `${BODY}!`, [`${URL}.CHECKSUM`]: SHA256 });
   await expect(
-    downloadFile(URL, path, { name: 'Test', sha256Url: `${URL}.CHECKSUM` }),
+    downloadFile(URL, files, 'day.zip', { name: 'Test', sha256Url: `${URL}.CHECKSUM` }),
   ).rejects.toThrow('Checksum mismatch');
   expect(existsSync(path)).toBe(false);
 });
@@ -78,16 +88,18 @@ it('refuses a file whose checksum differs', async () => {
 it('tries again after a server error, then gives up', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const fetch = serve({ [URL]: 503 });
-  const download = downloadFile(URL, path, { name: 'Test' });
-  const failed = expect(download).rejects.toThrow('Test 503');
-  await vi.runAllTimersAsync();
-  await failed;
+  let error: unknown;
+  downloadFile(URL, files, 'day.zip', { name: 'Test' }).catch((reason: unknown) => {
+    error = reason;
+  });
+  await until(() => expect(error).toBeDefined());
+  expect(String(error)).toContain('Test 503');
   expect(fetch).toHaveBeenCalledTimes(4);
 
   fetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
   fetch.mockResolvedValueOnce(new Response(BODY));
   let isSaved: boolean | undefined;
-  void downloadFile(URL, path, { name: 'Test' }).then((result) => {
+  void downloadFile(URL, files, 'day.zip', { name: 'Test' }).then((result) => {
     isSaved = result;
   });
   await until(() => expect(isSaved).toBe(true));
@@ -112,7 +124,7 @@ function controlledBody() {
 it('writes the body to the part file while it arrives', async () => {
   const { body, send, end } = controlledBody();
   vi.stubGlobal('fetch', async () => new Response(body));
-  const download = downloadFile(URL, path, { name: 'Test' });
+  const download = downloadFile(URL, files, 'day.zip', { name: 'Test' });
   send('trades of ');
   await vi.waitFor(() => expect(readFileSync(`${path}.part`, 'utf8')).toBe('trades of '));
   expect(existsSync(path)).toBe(false);
@@ -129,7 +141,10 @@ it('checks the checksum of a streamed body', async () => {
   fetch
     .mockImplementationOnce(async () => new Response(SHA256))
     .mockImplementationOnce(async () => new Response(body));
-  const download = downloadFile(URL, path, { name: 'Test', sha256Url: `${URL}.CHECKSUM` });
+  const download = downloadFile(URL, files, 'day.zip', {
+    name: 'Test',
+    sha256Url: `${URL}.CHECKSUM`,
+  });
   await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
   send('trades of the night');
   end();
@@ -145,7 +160,7 @@ it('starts again when nothing arrives for a while', async () => {
     .mockResolvedValueOnce(new Response(stalled.body))
     .mockResolvedValueOnce(new Response(BODY));
   vi.stubGlobal('fetch', fetch);
-  const download = downloadFile(URL, path, { name: 'Test', stallMs: 10_000 });
+  const download = downloadFile(URL, files, 'day.zip', { name: 'Test', stallMs: 10_000 });
   stalled.send('trades');
   await vi.waitFor(() => expect(readFileSync(`${path}.part`, 'utf8')).toBe('trades'));
   await vi.advanceTimersByTimeAsync(9_000);
@@ -159,9 +174,11 @@ it('gives up a download that keeps stalling, with the reason', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   vi.stubGlobal('fetch', async () => new Response(controlledBody().body));
   let error: unknown;
-  downloadFile(URL, path, { name: 'Test', stallMs: 10_000 }).catch((reason: unknown) => {
-    error = reason;
-  });
+  downloadFile(URL, files, 'day.zip', { name: 'Test', stallMs: 10_000 }).catch(
+    (reason: unknown) => {
+      error = reason;
+    },
+  );
   await until(() => expect(error).toBeDefined());
   expect(String(error)).toContain('Test sent nothing for 10 s');
   expect(existsSync(path)).toBe(false);
@@ -176,9 +193,11 @@ it('removes the part file when the last attempt fails', async () => {
   });
   vi.stubGlobal('fetch', fetch);
   let error: unknown;
-  downloadFile(URL, path, { name: 'Test', stallMs: 10_000 }).catch((reason: unknown) => {
-    error = reason;
-  });
+  downloadFile(URL, files, 'day.zip', { name: 'Test', stallMs: 10_000 }).catch(
+    (reason: unknown) => {
+      error = reason;
+    },
+  );
   await vi.waitFor(() => expect(readFileSync(`${path}.part`, 'utf8')).toBe('trades'));
   await until(() => expect(error).toBeDefined());
   expect(fetch).toHaveBeenCalledTimes(4);
@@ -191,7 +210,7 @@ it('waits for a slow download as long as data keeps coming', async () => {
   const fetch = vi.fn(async () => new Response(body));
   vi.stubGlobal('fetch', fetch);
   const part = `${path}.part`;
-  const download = downloadFile(URL, path, { name: 'Test' });
+  const download = downloadFile(URL, files, 'day.zip', { name: 'Test' });
   // Ten minutes in all, far beyond any fixed timeout, but never a minute without data.
   for (let i = 1; i <= 20; i++) {
     send('x');

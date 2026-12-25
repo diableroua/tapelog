@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { zipSingle } from '../../archive/fixtures/zipSingle.ts';
 import { unzipRows } from '../../archive/unzipRows.ts';
+import { archiveFolder } from '../../node/index.ts';
 import { parseAggTrades } from './parseAggTrades.ts';
 
 const HEADER =
@@ -30,9 +31,10 @@ it('parses an archive read in several batches, with the header only in the first
       { length: 16_000 },
       (_, i) => `${i + 1},44820.2,0.5,${i},${i},${1797552000000 + i},${i % 2 === 0}`,
     );
-    const path = join(dir, 'BTCUSDT-aggTrades-2026-12-18.zip');
-    writeFileSync(path, zipSingle(HEADER + rows.join('\n')));
-    const batches = await Array.fromAsync(unzipRows(path, (lines) => parseAggTrades(lines)));
+    const name = 'BTCUSDT-aggTrades-2026-12-18.zip';
+    writeFileSync(join(dir, name), zipSingle(HEADER + rows.join('\n')));
+    const zip = await archiveFolder(dir).open(name);
+    const batches = await Array.fromAsync(unzipRows(zip, (lines) => parseAggTrades(lines)));
     expect(batches.length).toBeGreaterThan(1);
     const trades = batches.flat();
     expect(trades.map((trade) => trade.id)).toEqual(rows.map((_, i) => i + 1));

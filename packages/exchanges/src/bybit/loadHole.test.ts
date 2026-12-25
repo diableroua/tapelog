@@ -6,6 +6,7 @@ import { DAY, HOUR, type Trade } from '@tapelog/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { HistoryLimit } from '../HistoryLimit.ts';
 import type { Hole } from '../types.ts';
+import { archiveFolder } from '../node/index.ts';
 import { BybitExchange } from './BybitExchange.ts';
 import { readFixture, readText } from './fixtures/readFixture.ts';
 import type { RawRestTrade } from './trades.ts';
@@ -82,7 +83,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const load = async (hole: Hole, exchange = new BybitExchange(dir)) => {
+const load = async (hole: Hole, exchange = new BybitExchange(archiveFolder(dir))) => {
   const ids: Trade['id'][] = [];
   for await (const batch of exchange.loadHole(BTC, hole))
     ids.push(...batch.map((trade) => trade.id));
@@ -132,7 +133,7 @@ it('loads the days before yesterday, then fails at once for the part of today th
   const before = { id: 'b', ts: todayTs + 12 * HOUR - 1000 };
   const error =
     'Bybit has trades of today only since 2026-12-22T11:59:40.000Z, and no archive of today yet';
-  const exchange = new BybitExchange(dir);
+  const exchange = new BybitExchange(archiveFolder(dir));
   const loaded: Trade['id'][] = [];
   const loading = async () => {
     const hole = { after: { id: headIds[3]!, ts: 1797724800446 }, fromTs: 0, before };
@@ -239,7 +240,7 @@ it('fails on an archive that was cut short, and downloads it again at the next a
 it('does not read a day again for a hole that starts at its last trade', async () => {
   vi.setSystemTime(NEXT_TS + DAY + 12 * HOUR);
   latest = [restTrade('later', NEXT_TS + DAY + 12 * HOUR)];
-  const exchange = new BybitExchange(dir);
+  const exchange = new BybitExchange(archiveFolder(dir));
   const first = {
     after: { id: headIds[3]!, ts: 1797724800446 },
     fromTs: 0,

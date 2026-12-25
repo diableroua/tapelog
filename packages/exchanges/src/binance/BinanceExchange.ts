@@ -1,4 +1,5 @@
 import type { Instrument, MarketType } from '@tapelog/contracts';
+import type { ArchiveFiles } from '../archive/ArchiveFiles.ts';
 import type { Exchange, Hole, StreamHandlers, TradePoint } from '../types.ts';
 import { openSocket } from '../openSocket.ts';
 import { loadHole } from '../sequential/loadHole.ts';
@@ -8,19 +9,19 @@ import { ENDPOINTS } from './endpoints.ts';
 import { BinanceRest, parseTrade, type RawTrade } from './rest.ts';
 import { toTickers, type RawStats, type RawSymbol } from './tickers.ts';
 
-/** One type of Binance market. Daily archives are kept in archiveDir: types share symbols, so each needs its own. */
+/** One type of Binance market. Types share symbols, so each needs its own place for daily archives. */
 export class BinanceExchange implements Exchange {
   readonly name = 'Binance';
 
   readonly type: MarketType;
 
-  #archiveDir: string;
+  #archives: ArchiveFiles;
 
   #rest: BinanceRest;
 
-  constructor(type: MarketType, archiveDir: string) {
+  constructor(type: MarketType, archives: ArchiveFiles) {
     this.type = type;
-    this.#archiveDir = archiveDir;
+    this.#archives = archives;
     this.#rest = new BinanceRest(ENDPOINTS[type].rest, ENDPOINTS[type].intervalMs);
   }
 
@@ -67,6 +68,6 @@ export class BinanceExchange implements Exchange {
 
   /** Trades of a closed UTC day, undefined when Binance has not published it. Research reads archives with it. */
   readDay(instrument: Instrument, day: string) {
-    return readArchiveDay(this.#archiveDir, ENDPOINTS[this.type].archive, instrument, day);
+    return readArchiveDay(this.#archives, ENDPOINTS[this.type].archive, instrument, day);
   }
 }

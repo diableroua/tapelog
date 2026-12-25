@@ -1,10 +1,8 @@
-import { createReadStream } from 'node:fs';
-import { join } from 'node:path';
-import { pipeline } from 'node:stream';
-import { createGunzip } from 'node:zlib';
 import { SECOND, isoDay, type Trade } from '@tapelog/core';
+import type { ArchiveFiles } from '../archive/ArchiveFiles.ts';
 import { downloadFile } from '../archive/downloadFile.ts';
 import { deleteOldDays, readArchive } from '../archive/readArchive.ts';
+import { unpack } from '../archive/unpack.ts';
 import { sideOf } from './trades.ts';
 
 const BASE = 'https://public.bybit.com/trading';
@@ -52,30 +50,28 @@ export async function* parseArchive(
   if (isRow(rest)) yield [parseRow(rest)];
 }
 
-/** The text of a gzip file, decompressed while it is read: a day is about 91 MB packed and 2.6M rows. */
-function gunzipped(path: string): AsyncIterable<string> {
-  // pipeline destroys both streams when either fails or the reader stops early, and the error ends the iteration,
-  // so the callback has nothing left to do.
-  const text = pipeline(createReadStream(path), createGunzip(), () => {});
-  return text.setEncoding('latin1');
+/** The text of a gzip file, unpacked while it is read: a day is about 91 MB packed and 2.6M rows. */
+async function* gunzipped(archive: Blob): AsyncGenerator<string> {
+  const decoder = new TextDecoder('latin1');
+  for await (const chunk of unpack(archive, 'gzip')) yield decoder.decode(chunk);
 }
 
 /**
- * The trades of a closed UTC day, downloaded once into dir and read as a stream. Undefined when Bybit has not
+ * The trades of a closed UTC day, downloaded once and read as a stream. Undefined when Bybit has not
  * published the day: it does around 01:10 UTC the next day. Days older than the history kept are deleted.
  */
 export async function readArchiveDay(
-  dir: string,
+  files: ArchiveFiles,
   symbol: string,
   dayTs: number,
 ): Promise<AsyncIterable<Trade[]> | undefined> {
   const name = `${symbol}${isoDay(dayTs)}.csv.gz`;
-  const path = join(dir, name);
   const url = `${BASE}/${encodeURIComponent(symbol)}/${encodeURIComponent(name)}`;
-  await deleteOldDays(dir, Date.now());
+  await deleteOldDays(files, Date.now());
   return readArchive(
-    path,
-    () => downloadFile(url, path, { name: 'Bybit archive' }),
-    () => parseArchive(gunzipped(path)),
+    files,
+    name,
+    () => downloadFile(url, files, name, { name: 'Bybit archive' }),
+    (archive) => parseArchive(gunzipped(archive)),
   );
 }

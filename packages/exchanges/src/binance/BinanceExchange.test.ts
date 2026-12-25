@@ -1,6 +1,7 @@
 import { DAY } from '@tapelog/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { settle } from '../testing/fakeTime.ts';
+import { noArchives } from '../testing/noArchives.ts';
 import { BinanceExchange } from './BinanceExchange.ts';
 
 const BTC = { symbol: 'BTCUSDT', contractSize: null };
@@ -36,7 +37,7 @@ const aggTrade = (id: number) =>
 
 function openStream(after?: { id: number; ts: number }) {
   const got: [number | string, boolean][] = [];
-  const close = new BinanceExchange('usdm', 'unused').openStream(
+  const close = new BinanceExchange('usdm', noArchives).openStream(
     BTC,
     {
       onTrade: (trade, isNext) => got.push([trade.id, isNext]),
@@ -100,7 +101,7 @@ it('takes the history of a spot ticker from its first trade, numbered from 0, wh
       ),
     );
     const hole = { after: undefined, fromTs, before: { id: 3, ts: firstTs + 3 } };
-    const loading = Array.fromAsync(new BinanceExchange('spot', 'unused').loadHole(BTC, hole));
+    const loading = Array.fromAsync(new BinanceExchange('spot', noArchives).loadHole(BTC, hole));
     const trades = (await settle(loading)).flat();
     expect(trades.map((trade) => trade.id)).toEqual([0, 1, 2]);
     // Days older than about 2 years are passed without asking REST: it is first asked from the first midnight
@@ -152,7 +153,7 @@ describe('history of a futures ticker listed after the hole starts', () => {
     );
   }
   const load = (type: 'usdm' | 'coinm', firstId: number) =>
-    settle(Array.fromAsync(new BinanceExchange(type, 'unused').loadHole(BTC, hole(firstId))));
+    settle(Array.fromAsync(new BinanceExchange(type, noArchives).loadHole(BTC, hole(firstId))));
 
   // docs/exchanges.md, Binance futures: the first trade of a ticker has id 1, on spot id 0.
   it.each(['usdm', 'coinm'] as const)('on %s starts from a first trade with id 1', async (type) => {

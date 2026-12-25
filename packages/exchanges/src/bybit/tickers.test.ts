@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { settle } from '../testing/fakeTime.ts';
+import { noArchives } from '../testing/noArchives.ts';
 import { BybitExchange } from './BybitExchange.ts';
 import { readFixture } from './fixtures/readFixture.ts';
 import type { RawInstrument, RawTicker } from './tickers.ts';
@@ -44,7 +45,7 @@ it('offers trading USDT perpetuals, reading every page of instruments', async ()
       : new Response('', { status: 404 });
   });
   // USDC perpetuals (BTCPERP) and dated futures (BTCUSDT-01JAN27) are left out.
-  expect(await settle(new BybitExchange('unused').listTickers())).toEqual([
+  expect(await settle(new BybitExchange(noArchives).listTickers())).toEqual([
     {
       symbol: 'BTCUSDT',
       base: 'BTC',
@@ -68,7 +69,7 @@ it('passes on an error answer', async () => {
   vi.mocked(fetch).mockResolvedValue(
     Response.json({ retCode: 10001, retMsg: 'params error', result: {} }),
   );
-  await expect(settle(new BybitExchange('unused').listTickers())).rejects.toThrow(
+  await expect(settle(new BybitExchange(noArchives).listTickers())).rejects.toThrow(
     'Bybit REST 10001 params error',
   );
 });
@@ -80,7 +81,7 @@ it('tries a request again after a server error', async () => {
       return new Response('', { status: 503 });
     return Response.json({ retCode: 0, retMsg: 'OK', result: { list: [] } });
   });
-  expect(await settle(new BybitExchange('unused').listTickers())).toEqual([]);
+  expect(await settle(new BybitExchange(noArchives).listTickers())).toEqual([]);
   expect(fetch).toHaveBeenCalledTimes(3);
 });
 
@@ -96,6 +97,6 @@ it('tries a request again when Bybit answers that it is busy', async () => {
     }
     return Response.json({ retCode: 0, retMsg: 'OK', result: { list: [] } });
   });
-  expect(await settle(new BybitExchange('unused').listTickers())).toEqual([]);
+  expect(await settle(new BybitExchange(noArchives).listTickers())).toEqual([]);
   expect(fetch).toHaveBeenCalledTimes(4);
 });

@@ -1,5 +1,6 @@
 import type { Instrument } from '@tapelog/contracts';
 import { DAY, HOUR } from '@tapelog/core';
+import type { ArchiveFiles } from '../archive/ArchiveFiles.ts';
 import { openSocket } from '../openSocket.ts';
 import { loadHole, type SequentialTrade } from '../sequential/loadHole.ts';
 import { passNew } from '../sequential/passNew.ts';
@@ -29,20 +30,20 @@ interface Message {
 /** The pong is plain text. */
 const parse = (text: string): Message => (text === 'pong' ? {} : (JSON.parse(text) as Message));
 
-/** OKX swaps settled in USDT. Daily archives are kept in archiveDir. */
+/** OKX swaps settled in USDT. */
 export class OkxExchange implements Exchange {
   readonly name = 'OKX';
 
   readonly type = 'usdm';
 
-  #archiveDir: string;
+  #archives: ArchiveFiles;
 
   #rest = new OkxRest();
 
   #listedTs = new Map<string, number | undefined>();
 
-  constructor(archiveDir: string) {
-    this.#archiveDir = archiveDir;
+  constructor(archives: ArchiveFiles) {
+    this.#archives = archives;
   }
 
   async listTickers() {
@@ -76,7 +77,7 @@ export class OkxExchange implements Exchange {
     const { symbol } = instrument;
     const contract = contractOf(instrument);
     const sources = {
-      readDay: (day: string) => readArchiveDay(this.#archiveDir, symbol, contract, day),
+      readDay: (day: string) => readArchiveDay(this.#archives, symbol, contract, day),
       tradesFrom: (id: number) => this.#rest.tradesFrom(symbol, contract, id),
       tradesSince: (ts: number) => this.#rest.tradesSince(symbol, contract, ts),
       restDepthMs: REST_DEPTH_MS,

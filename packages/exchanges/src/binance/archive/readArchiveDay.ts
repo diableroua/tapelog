@@ -1,5 +1,5 @@
-import { join } from 'node:path';
 import type { Instrument } from '@tapelog/contracts';
+import type { ArchiveFiles } from '../../archive/ArchiveFiles.ts';
 import { downloadFile } from '../../archive/downloadFile.ts';
 import { readArchive } from '../../archive/readArchive.ts';
 import { unzipRows } from '../../archive/unzipRows.ts';
@@ -11,17 +11,17 @@ import { parseAggTrades } from './parseAggTrades.ts';
  * downloaded once, checked against its checksum, and kept: research reads it.
  */
 export async function readArchiveDay(
-  dir: string,
+  files: ArchiveFiles,
   base: string,
   { symbol, contractSize }: Instrument,
   day: string,
 ): Promise<AsyncIterable<SequentialTrade[]> | undefined> {
   const name = `${symbol}-aggTrades-${day}.zip`;
-  const path = join(dir, name);
   const url = `${base}/${encodeURIComponent(symbol)}/${encodeURIComponent(name)}`;
   return readArchive(
-    path,
-    () => downloadFile(url, path, { name: 'Binance archive', sha256Url: `${url}.CHECKSUM` }),
-    () => unzipRows(path, (lines) => parseAggTrades(lines, contractSize)),
+    files,
+    name,
+    () => downloadFile(url, files, name, { name: 'Binance archive', sha256Url: `${url}.CHECKSUM` }),
+    (zip) => unzipRows(zip, (lines) => parseAggTrades(lines, contractSize)),
   );
 }

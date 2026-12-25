@@ -7,6 +7,7 @@ import {
   HyperliquidExchange,
   OkxExchange,
 } from '@tapelog/exchanges';
+import { archiveFolder } from '@tapelog/exchanges/node';
 import { Recorder } from './feed/index.ts';
 import { handleStop } from './handleStop.ts';
 import { LayoutFile, layoutPathOf } from './layout/index.ts';
@@ -42,11 +43,11 @@ export async function startService({ port, origins }: Options) {
   const recorder = new Recorder({
     storage,
     exchanges: [
-      new BinanceExchange('spot', 'data/binance/spot'),
-      new BinanceExchange('usdm', 'data/binance'),
-      new BinanceExchange('coinm', 'data/binance/coinm'),
-      new OkxExchange('data/okx'),
-      new BybitExchange('data/bybit'),
+      new BinanceExchange('spot', archiveFolder('data/binance/spot')),
+      new BinanceExchange('usdm', archiveFolder('data/binance')),
+      new BinanceExchange('coinm', archiveFolder('data/binance/coinm')),
+      new OkxExchange(archiveFolder('data/okx')),
+      new BybitExchange(archiveFolder('data/bybit')),
       new HyperliquidExchange(),
     ],
   });

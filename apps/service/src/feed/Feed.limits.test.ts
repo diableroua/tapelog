@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { DAY, HOUR, MINUTE, isoDay } from '@tapelog/core';
 import { BybitExchange } from '@tapelog/exchanges';
+import { archiveFolder } from '@tapelog/exchanges/node';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openStorage } from '../storage/index.ts';
 import { CLOCK_START, clock, freezeClock, idle } from '../testing/clock.ts';
@@ -84,7 +85,11 @@ const early = { id: 't1', ts: TODAY + 5 * MINUTE };
 const first = { id: 't2', ts: TODAY + 30 * MINUTE };
 
 function start(storage = openStorage(':memory:')) {
-  const feed = new Feed({ storage, market: bybit, exchange: new BybitExchange(dir) });
+  const feed = new Feed({
+    storage,
+    market: bybit,
+    exchange: new BybitExchange(archiveFolder(dir)),
+  });
   feed.isConnected = true;
   const spans = () => storage.segments.list(0).map(({ firstId, lastId }) => [firstId, lastId]);
   /** Moves the clock to a time of today and tries again. */

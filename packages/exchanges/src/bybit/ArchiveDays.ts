@@ -1,4 +1,5 @@
 import { DAY, HOUR, MINUTE, dayStart, isoDay, isoTime, type Trade } from '@tapelog/core';
+import type { ArchiveFiles } from '../archive/ArchiveFiles.ts';
 import { HistoryLimit } from '../HistoryLimit.ts';
 import type { HoleCursor, HolePosition } from '../HoleCursor.ts';
 import type { Hole } from '../types.ts';
@@ -45,7 +46,7 @@ const isBefore = ({ id, ts }: HolePosition, part: Trade[], toTs: number) =>
 
 /** Bybit daily archives of closed UTC days, read for holes. */
 export class ArchiveDays {
-  #dir: string;
+  #files: ArchiveFiles;
 
   /**
    * The last trade of each day read in full, by symbol and day. A hole that starts with it starts at the next day,
@@ -53,9 +54,8 @@ export class ArchiveDays {
    */
   #lastIds = new Map<string, Trade['id']>();
 
-  /** Archives are kept in dir. */
-  constructor(dir: string) {
-    this.#dir = dir;
+  constructor(files: ArchiveFiles) {
+    this.#files = files;
   }
 
   /** The same hole, starting at the next day when its first end is the last trade of a day read before. */
@@ -72,7 +72,7 @@ export class ArchiveDays {
    */
   async *take(cursor: HoleCursor, symbol: string, endTs: number): AsyncGenerator<Trade[]> {
     const dayTs = dayStart(cursor.position.ts);
-    const parts = await readArchiveDay(this.#dir, symbol, dayTs);
+    const parts = await readArchiveDay(this.#files, symbol, dayTs);
     if (!parts) {
       const message = `Bybit has not published the archive of ${symbol} for ${isoDay(dayTs)} yet`;
       throw Date.now() < dayTs + LATE_AFTER_MS
