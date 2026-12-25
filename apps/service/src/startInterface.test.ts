@@ -9,7 +9,10 @@ vi.setConfig({ testTimeout: 20_000 }); // starts processes, slow while the whole
 
 const MODULE = pathToFileURL(join(import.meta.dirname, 'startInterface.ts')).href;
 const PROGRAM = join(import.meta.dirname, 'testing/fakeInterface.ts');
-/** A service in a process of its own, as the interface has to end with it. It ends when its input does. */
+/**
+ * A service in a process of its own, as the interface has to end with it. It ends when its input does. Any input runs
+ * what it does at its exit, and it lives on.
+ */
 const SERVICE = `const { startInterface } = await import(${JSON.stringify(MODULE)});
 startInterface({
   port: Number(process.argv[1]),
@@ -18,7 +21,7 @@ startInterface({
   onReady: () => console.log('ready'),
   onExit: (code) => console.log('exit', code),
 });
-process.stdin.resume().on('end', () => process.exit());`;
+process.stdin.on('data', () => process.emit('exit', 0)).on('end', () => process.exit());`;
 
 /** Starts the service and waits for its interface to connect to a port the system picked. */
 async function start() {
@@ -88,4 +91,11 @@ it('ends the interface with the service', async () => {
   const { service, ended } = await start();
   service.stdin.end();
   await ended;
+});
+
+it('ends the interface itself, as only Windows ends the children of a process that is gone', async () => {
+  const { service, ended } = await start();
+  service.stdin.write('exit');
+  await ended;
+  expect(service.exitCode).toBe(null); // still running
 });
