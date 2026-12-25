@@ -1,6 +1,6 @@
 # Tapelog
 
-A local trade-tape terminal: market orders, their size and price effect, and the history of reactions at price levels. No charts, indicators or order book.
+A trade-tape terminal: market orders, their size and price effect, and the history of reactions at price levels. No charts, indicators or order book. It runs locally today; a hosted version with sign-in is planned.
 
 - What we build, metric definitions, current stage: `docs/spec.md`. Read before any task.
 - Exchange API behaviour: `docs/exchanges.md`. Read before working with exchange data.
