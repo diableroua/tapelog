@@ -18,8 +18,7 @@ Shows service data and calculates nothing about the market itself. React, CSS mo
 
 - `components/`: universal, know nothing about trading. `features/`: one folder per independent part. `hooks/`, `lib/`, `api/`: shared code. `app/` puts features together.
 - Dependencies go one way: `app` → `features` → `components` → `hooks` → `lib`, `api`. A feature never imports another feature.
-- One component per `.tsx` file, in a folder of its own with `index.ts` and, when needed, a CSS module with the same name.
-- Types, constants, helpers and hooks sit next to the components that share them. Helpers have tests.
+- One component per `.tsx` file, in a folder of its own with `index.ts` and, when needed, a CSS module with the same name. Types, constants, helpers and hooks sit next to the components that share them. Helpers have tests.
 - Do not present labels or levels as signals. Show unknown values as unknown, not as zero. Labels are off until the user turns them on.
 - A column marked `isIncomplete` (gaps of over 5 min in total in the period) makes the summary incomplete: its volume is a partial sum and the column does not confirm. Shorter gaps are still shown.
 - `levelOf` is the only `core` function used here. A column's level minus its shift is the reference level; a column that is not aligned is shown at its own prices.
@@ -29,6 +28,7 @@ Shows service data and calculates nothing about the market itself. React, CSS mo
 - Live data arrives twice a second. Subscribe with `useLive` in the component that shows it, not in `app/`. The exception is `useReaction` (`features/filters/useReaction.ts`), read in `Terminal`: it selects only the smallest reaction size the step allows, which rarely changes.
 - What `useLive` and `useStore` select is a value or an object already held: a new object at every call never stops redrawing. `StrictMode` runs effects twice in development, so an effect drops answers that come after its cleanup. It returns only a cleanup: put a call that returns something in braces (`scrollIntoView` gives a promise in new browsers, and React then empties the page).
 - Text fields use `DraftInput`: it keeps unfinished text until Enter or leaving the field. Tooltips use `tip()` of `components/Tooltip/`, never `title`: the browser hides a native tooltip when its text or the node under the pointer changes, and after 10 s. Windows clip their content: what opens over them (`SearchSelect`, `WindowMenu`, tooltips) is a popover placed by CSS anchors.
+- Use `useHover`, never `onPointerEnter`, `onPointerLeave` or their mouse twins: React misses them when the element under the pointer is removed.
 - Long tables redraw often: rows use `memo`, so pass them unchanged objects and stable callbacks. The levels grid keeps unchanged rows between polls (`reuseRows`) and reads the price only as level numbers, so a price tick does not redraw it.
 - `usePolling` aborts the old request on a new key and asks nothing while the tab is hidden. Levels of long periods are polled less often, and a period that has ended only once (`refreshMs`).
 - The levels grid is a CSS subgrid of the levels window, so its columns line up with the headers. Its scrollbar is not subtracted from the last track: those cells keep room for it.

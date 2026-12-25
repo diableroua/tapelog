@@ -1,5 +1,7 @@
+import { useRef } from 'react';
 import type { SeriesRow } from '../../../api';
 import { Panel, tip } from '../../../components';
+import { useHover } from '../../../hooks';
 import { DROP } from '../constants';
 import { isAtLevel, markedNote, rowKey } from '../helpers';
 import { TapeRow } from '../TapeRow';
@@ -28,6 +30,8 @@ function markOf(row: SeriesRow, highlight: Highlight | null) {
 /** Stands still while the pointer is over it. */
 export function TapeTable({ rows: loaded, error, tickSize, labels, highlight }: Props) {
   const { rows, isPaused, waiting, pause, resume } = usePause(loaded ?? []);
+  const scroller = useRef<HTMLDivElement>(null);
+  useHover(scroller, { onEnter: pause, onLeave: resume });
   return (
     <Panel
       title={
@@ -48,7 +52,7 @@ export function TapeTable({ rows: loaded, error, tickSize, labels, highlight }: 
       }
       empty={!rows.length && !error && (loaded ? 'No series of this size yet' : 'Loading…')}
       error={error}
-      scrollProps={{ onPointerEnter: pause, onPointerLeave: resume }}
+      scrollRef={scroller}
     >
       <div className={styles.tape}>
         <table className={styles.table}>
