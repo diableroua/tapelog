@@ -1,11 +1,11 @@
 import type { SeriesRow, Status } from '@tapelog/contracts';
 
-export type LiveState = {
+export interface LiveState {
   online: boolean;
   /** Grows with every connection: updates may have been missed before it. */
   connections: number;
   status: Status[];
-};
+}
 
 /** undefined until the service reports the market. */
 export const statusOf = ({ status }: LiveState, market: number) =>

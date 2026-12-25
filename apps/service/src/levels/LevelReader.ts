@@ -4,23 +4,27 @@ import type { Interval, LevelColumn, LevelDetail, LevelsView, Market } from '@ta
 import { levelsView } from './levelsView.ts';
 import { RECENT_MS, type Answer, type Job, type LevelQuery, type Task } from './types.ts';
 
-type Queued = {
+interface Queued {
   job: Job;
   signal: AbortSignal | undefined;
   resolve: (value: unknown) => void;
   reject: (error: unknown) => void;
-};
+}
 /** A worker, started at its first job, the job it runs and those waiting for it. */
-type Slot = { worker: Worker | undefined; running: Queued | undefined; queue: Queued[] };
+interface Slot {
+  worker: Worker | undefined;
+  running: Queued | undefined;
+  queue: Queued[];
+}
 
 /**
  * `offline`: spans without a connection since each market's last stored trade, see gapsOf; a market not in it had
  * none. `signal`: the query is no longer wanted.
  */
-export type ViewOptions = {
+export interface ViewOptions {
   offline?: ReadonlyMap<number, Interval[]>;
   signal?: AbortSignal | undefined;
-};
+}
 
 /** The screen shows up to four exchanges, and a core is left for live trades. */
 const WORKERS = Math.max(1, Math.min(4, availableParallelism() - 1));

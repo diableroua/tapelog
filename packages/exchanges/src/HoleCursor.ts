@@ -10,12 +10,12 @@ export type HolePosition = { id: Trade['id']; ts: number } | { id?: undefined; t
  * Trades in the order of the exchange from fromTs up to toTs, not including toTs, and none outside that time.
  * Every trade of that time is there, except in the first millisecond when `isCut`.
  */
-export type TradeSource = {
+export interface TradeSource {
   trades: Iterable<Trade>;
   fromTs: number;
   toTs: number;
   isCut?: boolean;
-};
+}
 
 /** The latest trades, oldest first. Trades in the millisecond of the oldest one may be cut off. */
 export const recentTrades = (trades: Trade[]): TradeSource => ({

@@ -9,13 +9,13 @@ import { SETTLE_LOOKBACK_MS, settle } from './settle.ts';
 const COMMIT_MS = 1000;
 const secondOf = (ts: number) => ts - (ts % SECOND);
 
-type Options = {
+interface Options {
   storage: Storage;
   market: Market;
   hole: StoredHole;
   fromTs: number;
   isRanking: boolean;
-};
+}
 
 /** Saves trades of one hole as a continuation of the segment before it. */
 export class HoleWriter {

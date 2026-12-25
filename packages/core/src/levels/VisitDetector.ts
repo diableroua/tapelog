@@ -1,7 +1,12 @@
 import type { Side, Tick } from '../series/index.ts';
 import { levelOf } from './levelOf.ts';
 
-export type Visit = { level: number; ts: number; price: number; approach: Side };
+export interface Visit {
+  level: number;
+  ts: number;
+  price: number;
+  approach: Side;
+}
 
 /** Finds visits: price enters a bucket after being at least one step away from it. */
 export class VisitDetector {

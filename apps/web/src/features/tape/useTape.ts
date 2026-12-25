@@ -7,7 +7,10 @@ import { mergeRows } from './helpers';
 
 const RETRY_MS = 5000;
 
-type Tape = { rows?: SeriesRow[]; error?: string };
+interface Tape {
+  rows?: SeriesRow[];
+  error?: string;
+}
 
 /** Stored series of the period, kept up to date by the live stream. rows is undefined while loading. */
 export function useTape(market: number, minUsd: number, period: Period): Tape {

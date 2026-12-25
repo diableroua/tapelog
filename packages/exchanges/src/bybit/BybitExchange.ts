@@ -13,13 +13,13 @@ const STREAM = 'wss://stream.bybit.com/v5/public/linear';
 const PING = '{"op":"ping"}';
 
 /** A stream message: the answer to subscribe or ping, or trades of a topic. */
-type Message = {
+interface Message {
   op?: string;
   success?: boolean;
   ret_msg?: string;
   topic?: string;
   data?: RawStreamTrade[];
-};
+}
 
 const parse = (text: string) => JSON.parse(text) as Message;
 const isSubscribed = (text: string) => {

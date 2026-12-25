@@ -1,5 +1,7 @@
 /** The part of process.stdout and process.stderr used here. */
-type Output = { write: (chunk: string | Uint8Array, ...rest: never[]) => boolean };
+interface Output {
+  write: (chunk: string | Uint8Array, ...rest: never[]) => boolean;
+}
 
 /**
  * Starts every line written to the stream with the UTC time, so nothing that prints has to add it. A stack gets the

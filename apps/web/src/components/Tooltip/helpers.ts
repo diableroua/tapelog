@@ -2,12 +2,12 @@
 type Source = 'pointer' | 'focus';
 
 /** `waiting` until the delay ends; `dismissed` by a click or a key until another element is entered. */
-export type TipState<E> = {
+export interface TipState<E> {
   anchor: E | null;
   by: Source | null;
   text: string;
   phase: 'waiting' | 'open' | 'dismissed';
-};
+}
 
 export type TipEvent<E> =
   | { type: 'enter'; by: Source; anchor: E; text: string }

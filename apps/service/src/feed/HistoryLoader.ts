@@ -5,7 +5,7 @@ import type { Segment, Storage } from '../storage/index.ts';
 import { findHoles, type FoundHole } from './findHole.ts';
 import { HoleWriter } from './HoleWriter.ts';
 
-type Options = {
+interface Options {
   storage: Storage;
   market: Market;
   exchange: Exchange;
@@ -14,9 +14,14 @@ type Options = {
   onWritten: () => void;
   /** Called after every change of the segment list or of a segment, before onWritten. Must not throw. */
   onSegments: () => void;
-};
+}
 /** `hasSaved`: some trades of the hole were stored before it failed. `isSaving`: storing them failed. */
-export type HoleFailure = { hole: FoundHole; error: unknown; hasSaved: boolean; isSaving: boolean };
+export interface HoleFailure {
+  hole: FoundHole;
+  error: unknown;
+  hasSaved: boolean;
+  isSaving: boolean;
+}
 
 /** Stored data could not be saved: unlike a short hole the exchange cannot fill, this is an error. */
 class SaveError extends Error {

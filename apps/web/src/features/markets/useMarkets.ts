@@ -3,7 +3,10 @@ import { request, type Market, type Venue } from '../../api';
 
 const RETRY_MS = 2000;
 
-type Recorded = { markets: Market[]; venues: Venue[] };
+interface Recorded {
+  markets: Market[];
+  venues: Venue[];
+}
 
 /** Recorded tickers and the venues of connected exchanges. Both undefined until the service answers. */
 export function useMarkets() {

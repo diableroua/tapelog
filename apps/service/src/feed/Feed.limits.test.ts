@@ -16,7 +16,10 @@ import { Feed } from './Feed.ts';
 const TODAY = CLOCK_START;
 const bybit = { ...market, exchange: 'Bybit' };
 
-type Row = { id: string; ts: number };
+interface Row {
+  id: string;
+  ts: number;
+}
 let dir: string;
 /** Trades of the published archives by day, and the latest trades, both oldest first. */
 let archives: Record<string, Row[]>;

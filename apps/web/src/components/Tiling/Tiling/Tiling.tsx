@@ -14,7 +14,7 @@ const DRAG_PX = 5;
 /** Controls on a title bar are used, not dragged. */
 const CONTROLS = 'button, input, select, textarea, label, a';
 
-type Props = {
+interface Props {
   /** May hold windows missing from `windows`: they take no space but keep their place. */
   root: TileNode | null;
   windows: Record<string, TileWindow>;
@@ -24,9 +24,13 @@ type Props = {
   onClose: (id: string) => void;
   /** Shown when no window is open. */
   empty: ComponentChildren;
-};
+}
 
-type Target = { id: string; drop: Drop; preview: Box };
+interface Target {
+  id: string;
+  drop: Drop;
+  preview: Box;
+}
 
 const px = ({ left, top, width, height }: Box) => ({
   left: `${left}px`,

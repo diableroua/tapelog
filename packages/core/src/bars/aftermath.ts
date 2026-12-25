@@ -5,12 +5,12 @@ import type { Bar } from './types.ts';
 
 const RETENTION_SEC = [10, 60, 300] as const;
 
-export type Aftermath = {
+export interface Aftermath {
   /** Move from the price before the series after 10 s, 1 min and 5 min, null if not known. */
   retention: (number | null)[];
   /** When at least half of the effect was lost, checked within 1 min. */
   revertedTs: number | null;
-};
+}
 
 /** What happened after a series, from bars known by `now`. Precision is one second. */
 export function aftermath(

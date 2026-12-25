@@ -2,7 +2,15 @@ import { expect, it } from 'vitest';
 import { asPrinted, coinsOf, minuteOf, readMinute } from '../minuteOracle.ts';
 import { readMessage } from './trades.ts';
 
-type Candle = { t: number; o: string; h: string; l: string; c: string; v: string; n: number };
+interface Candle {
+  t: number;
+  o: string;
+  h: string;
+  l: string;
+  c: string;
+  v: string;
+  n: number;
+}
 
 /**
  * BTC, 2026-12-23 10:25 UTC. recentTrades keeps only 10 trades, so the minute comes from the stream's trades

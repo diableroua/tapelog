@@ -1,11 +1,11 @@
 import styles from './ButtonGroup.module.css';
 
-type Props<T> = {
+interface Props<T> {
   value: T;
   options: readonly T[];
   format?: (value: T) => string;
   onChange: (value: T) => void;
-};
+}
 
 /** One choice out of a few, all visible. */
 export function ButtonGroup<T extends string | number>({

@@ -3,7 +3,7 @@ import { ColumnOffset } from '../../features/levels';
 import { ColumnPicker, type Coin } from '../../features/markets';
 import styles from './ColumnHead.module.css';
 
-type Props = {
+interface Props {
   exchange: string;
   coin: Coin;
   markets: Market[];
@@ -16,7 +16,7 @@ type Props = {
   onChoose: (market: Market) => void;
   onAdd: (venue: Venue, symbol: string) => Promise<Market>;
   onStop: (market: Market) => Promise<void>;
-};
+}
 
 /** Ticker and alignment of one exchange's levels. */
 export function ColumnHead({ market, column, isReference, hasLevels, ...picker }: Props) {

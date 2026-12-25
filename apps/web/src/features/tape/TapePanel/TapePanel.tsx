@@ -4,13 +4,13 @@ import { TapeTable } from '../TapeTable';
 import type { Highlight } from '../types';
 import { useTape } from '../useTape';
 
-type Props = {
+interface Props {
   market: Market;
   minUsd: number;
   period: Period;
   labels: boolean;
   highlight: Highlight | null;
-};
+}
 
 /** Loads the tape. New filters start a new table, so a pause never outlives its rows. */
 export function TapePanel({ market: { id, tickSize }, minUsd, period, labels, highlight }: Props) {

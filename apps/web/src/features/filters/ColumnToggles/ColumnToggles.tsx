@@ -1,6 +1,10 @@
 import styles from './ColumnToggles.module.css';
 
-type Props = { exchanges: string[]; hidden: string[]; onChange: (hidden: string[]) => void };
+interface Props {
+  exchanges: string[];
+  hidden: string[];
+  onChange: (hidden: string[]) => void;
+}
 
 /** A checkbox per exchange: unchecked ones have no column. */
 export function ColumnToggles({ exchanges, hidden, onChange }: Props) {

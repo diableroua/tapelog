@@ -1,7 +1,14 @@
 import type { Ticker } from '@tapelog/contracts';
 
-export type RawAsset = { name: string; szDecimals: number; isDelisted?: boolean };
-export type RawAssetContext = { markPx: string; dayNtlVlm: string };
+export interface RawAsset {
+  name: string;
+  szDecimals: number;
+  isDelisted?: boolean;
+}
+export interface RawAssetContext {
+  markPx: string;
+  dayNtlVlm: string;
+}
 /** The answer to metaAndAssetCtxs: assets and their contexts in the same order. */
 export type RawMeta = [{ universe: RawAsset[] }, RawAssetContext[]];
 

@@ -4,7 +4,7 @@ import { exactPrice } from '../../../lib';
 import { VolumeBar } from '../VolumeBar';
 import styles from './SummaryCell.module.css';
 
-type Props = {
+interface Props {
   price: number;
   step: number;
   summary: SummaryRow | undefined;
@@ -15,7 +15,7 @@ type Props = {
   isPartial: boolean;
   /** The last price is within the level. */
   isCurrent: boolean;
-};
+}
 
 /** Reference price, volume of all aligned markets and how many of the complete ones confirm the level. */
 export function SummaryCell({ price, step, summary, maxUsd, names, isPartial, isCurrent }: Props) {

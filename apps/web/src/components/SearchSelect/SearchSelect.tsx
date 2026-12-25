@@ -1,9 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import styles from './SearchSelect.module.css';
 
-type Option = { value: string; note: string };
+interface Option {
+  value: string;
+  note: string;
+}
 
-type Props = {
+interface Props {
   label: string;
   /** Shown while the list is closed. */
   value: string;
@@ -14,7 +17,7 @@ type Props = {
   empty: string;
   /** Nothing is chosen until the user clicks an option or presses Enter on it. */
   onChoose: (value: string) => void;
-};
+}
 
 /** A choice from a list too long to look through. */
 export function SearchSelect({ label, value, placeholder, search, empty, onChoose }: Props) {

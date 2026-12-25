@@ -3,7 +3,11 @@ import { EFFECT_BINS, SIZE_BINS } from './bins.ts';
 import { RollingRank } from './RollingRank.ts';
 
 /** Size class: index into the ranges split by classBounds. */
-export type Ranks = { sizeRank: number; efficiency: number | undefined; sizeClass: number };
+export interface Ranks {
+  sizeRank: number;
+  efficiency: number | undefined;
+  sizeClass: number;
+}
 
 /** Percentiles of series size and effect among series of the past window. */
 export class SeriesRanker {

@@ -5,4 +5,8 @@ export type LayoutNode =
   string | { dir: 'row' | 'column'; children: LayoutNode[]; sizes: number[] };
 
 /** Where the windows of the screen are. GET and PUT /api/layout; GET gives null when there is none. */
-export type Layout = { version: typeof LAYOUT_VERSION; root: LayoutNode | null; closed: string[] };
+export interface Layout {
+  version: typeof LAYOUT_VERSION;
+  root: LayoutNode | null;
+  closed: string[];
+}

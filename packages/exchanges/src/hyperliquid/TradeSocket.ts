@@ -14,7 +14,7 @@ const MAX_DELAY_MS = 30 * MINUTE;
 /** After this many connections in a row closed with subscriptions and no answer, the coins sent are checked. */
 const MAX_SILENT_CLOSES = 3;
 
-type Coin = {
+interface Coin {
   recent: RecentIds;
   onState: StreamHandlers['onState'];
   /** Hyperliquid listed the coin at the last check, undefined before the first one. Only a listed coin is subscribed. */
@@ -29,7 +29,7 @@ type Coin = {
   timeouts: number;
   /** Waits for the answer, the next check of the list or the next attempt. */
   timer?: NodeJS.Timeout;
-};
+}
 
 const request = (method: 'subscribe' | 'unsubscribe', coin: string) =>
   JSON.stringify({ method, subscription: { type: 'trades', coin } });

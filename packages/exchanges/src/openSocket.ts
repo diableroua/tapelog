@@ -2,7 +2,7 @@ const SILENCE_MS = 15_000;
 const MAX_DELAY_MS = 30_000;
 const PING_MS = 5000;
 
-type Options = {
+interface Options {
   /** Names the connection in the log, for example the exchange and the ticker. */
   name: string;
   /** Throw to restart the socket: the new connection then shows whether anything was lost. */
@@ -21,7 +21,7 @@ type Options = {
   isSubscribed?: (data: string) => boolean;
   /** Sent every 5 s while the socket is open. The reply is passed to onMessage like any other message. */
   ping?: string;
-};
+}
 
 /**
  * Keeps a WebSocket alive: reconnects with a growing random delay when it drops, goes silent or a handler throws.

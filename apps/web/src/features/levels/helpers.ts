@@ -182,11 +182,11 @@ export function lineOf(
 }
 
 /** `waiting`: the levels are there, but not yet the line of the price. `go`: scroll to it now. */
-export type ScrollState = {
+export interface ScrollState {
   rangePct: number;
   isFollowing: boolean;
   phase: 'loading' | 'waiting' | 'go' | 'done';
-};
+}
 
 type ScrollEvent =
   | {
@@ -227,13 +227,13 @@ export function nextScroll(state: ScrollState, event: ScrollEvent): ScrollState 
 }
 
 /** Where a line is in the scrolled content, and what the grid shows of it: the sticky heads cover its top. */
-type LinePlace = {
+interface LinePlace {
   top: number;
   height: number;
   scrollTop: number;
   viewHeight: number;
   headHeight: number;
-};
+}
 
 /** Whether the middle of a line is not in view: one that is only cut at an edge can still be read. */
 export function isOutOfView({

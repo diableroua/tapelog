@@ -5,7 +5,10 @@ import styles from './MinSizeInput.module.css';
 const HINT =
   'Smallest series in the tape, thousands of USD. The tape never shows series below the top 10% by size over 24 h';
 
-type Props = { value: number; onChange: (minUsd: number) => void };
+interface Props {
+  value: number;
+  onChange: (minUsd: number) => void;
+}
 
 export function MinSizeInput({ value, onChange }: Props) {
   const commit = (text: string) => {

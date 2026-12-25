@@ -6,7 +6,7 @@ import { defaultTicker, findTickers, recordedOf, type Coin } from '../helpers';
 import { TICKERS_REFRESH_MS, loadTickers } from '../tickers';
 import styles from './ColumnPicker.module.css';
 
-type Props = {
+interface Props {
   exchange: string;
   coin: Coin;
   markets: Market[];
@@ -15,7 +15,7 @@ type Props = {
   onChoose: (market: Market) => void;
   onAdd: (venue: Venue, symbol: string) => Promise<Market>;
   onStop: (market: Market) => Promise<void>;
-};
+}
 
 /** Ticker of the coin on one exchange. Recording starts only when the user asks for it. */
 export function ColumnPicker({ exchange, coin, markets, market, onChoose, onAdd, onStop }: Props) {

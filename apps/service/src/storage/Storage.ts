@@ -9,7 +9,7 @@ import { SegmentStore, type Segment } from './SegmentStore.ts';
 import { SeriesStore } from './SeriesStore.ts';
 
 /** Results of processing consecutive trades. */
-export type Batch = {
+export interface Batch {
   /** undefined when only series of already saved trades were closed. */
   trades: Omit<Segment, 'id'> | undefined;
   bars: Bar[];
@@ -17,10 +17,10 @@ export type Batch = {
   series: SeriesRow[];
   ranks: RankEntry[];
   join?: Join | undefined;
-};
+}
 
 /** All stored data. Code that needs a part of it asks for that part: Pick<Storage, 'bars'>. */
-export type Storage = {
+export interface Storage {
   markets: MarketStore;
   segments: SegmentStore;
   bars: BarStore;
@@ -34,7 +34,7 @@ export type Storage = {
   save: (market: number, batch: Batch, segmentId: number | undefined) => number | undefined;
   transaction: (work: () => void) => void;
   close: () => void;
-};
+}
 
 /** A read-only storage, as the level workers use, neither migrates nor writes. */
 export function openStorage(path: string, { isReadOnly = false } = {}): Storage {

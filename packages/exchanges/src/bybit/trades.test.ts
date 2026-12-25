@@ -3,7 +3,9 @@ import { parseArchive } from './archive.ts';
 import { readFixture } from './fixtures/readFixture.ts';
 import { restTrades, streamTrades, type RawRestTrade, type RawStreamTrade } from './trades.ts';
 
-type Answer = { result: { list: RawRestTrade[] } };
+interface Answer {
+  result: { list: RawRestTrade[] };
+}
 const rest = readFixture<Answer>('recent-trade-BTCUSDT.json').result.list;
 /** Stream messages of the same minutes as the REST answer. */
 const stream = readFixture<string[]>('stream-BTCUSDT.json').map(

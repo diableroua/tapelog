@@ -6,7 +6,10 @@ import styles from './PeriodPicker.module.css';
 const NAMES = [...(Object.keys(PERIODS) as (keyof typeof PERIODS)[]), 'custom'] as const;
 const EDGES = ['from', 'to'] as const;
 
-type Props = { value: Period; onChange: (period: Period) => void };
+interface Props {
+  value: Period;
+  onChange: (period: Period) => void;
+}
 
 export function PeriodPicker({ value, onChange }: Props) {
   const choose = (name: Period['name']) =>

@@ -1,14 +1,14 @@
 import type { Trade } from '@tapelog/core';
 
 /** A trade in the stream and in recentTrades. B: the aggressor bought, A: the aggressor sold (checked live). */
-export type RawTrade = {
+export interface RawTrade {
   coin: string;
   side: 'A' | 'B';
   px: string;
   sz: string;
   time: number;
   tid: number;
-};
+}
 
 /** Sizes are in coins. */
 export const parseTrade = ({ side, px, sz, time, tid }: RawTrade): Trade => ({
@@ -19,8 +19,14 @@ export const parseTrade = ({ side, px, sz, time, tid }: RawTrade): Trade => ({
   side: side === 'B' ? 1 : -1,
 });
 
-type Message = { channel: string; data: unknown };
-type Answer = { method: string; subscription: { coin: string } };
+interface Message {
+  channel: string;
+  data: unknown;
+}
+interface Answer {
+  method: string;
+  subscription: { coin: string };
+}
 
 /** True for the answer to a subscription or an unsubscription. */
 export const isSubscriptionAnswer = (text: string) =>

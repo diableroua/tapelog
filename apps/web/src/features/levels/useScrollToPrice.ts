@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { isOutOfView, nextScroll, scrollTo, type ScrollState } from './helpers';
 import type { GridRow } from './types';
 
-type Options = {
+interface Options {
   rangePct: number;
   isLoaded: boolean;
   rows: GridRow[];
@@ -13,7 +13,7 @@ type Options = {
   isFollowing: boolean;
   /** The keys brought the focus to a cell. */
   isByKeys: boolean;
-};
+}
 
 const HEAD = '[role="columnheader"]';
 

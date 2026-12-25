@@ -13,7 +13,7 @@ import { UNRANKED, type MarketRanker } from './MarketRanker.ts';
 
 const NO_AFTERMATH = { ret10: null, ret60: null, ret300: null, revertedTs: null };
 
-type Options = {
+interface Options {
   storage: Pick<Storage, 'save'>;
   market: Market;
   /** Without a ranker all series are stored and wait for rankPending. */
@@ -22,7 +22,7 @@ type Options = {
   segmentId?: number | undefined;
   /** The last price in that segment, so that the first trade can start a series. */
   priceBefore?: number | undefined;
-};
+}
 
 /** Turns consecutive trades of one market into stored rows. */
 export class Ingest {

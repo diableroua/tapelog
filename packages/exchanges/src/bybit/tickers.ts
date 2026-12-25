@@ -1,6 +1,6 @@
 import type { Ticker } from '@tapelog/contracts';
 
-export type RawInstrument = {
+export interface RawInstrument {
   symbol: string;
   contractType: string;
   status: string;
@@ -11,9 +11,13 @@ export type RawInstrument = {
   launchTime: string;
   /** A number as text with trailing zeros, such as "0.10". */
   priceFilter: { tickSize: string };
-};
+}
 /** turnover24h is the volume in USDT. */
-export type RawTicker = { symbol: string; lastPrice: string; turnover24h: string };
+export interface RawTicker {
+  symbol: string;
+  lastPrice: string;
+  turnover24h: string;
+}
 
 const isOffered = ({ contractType, quoteCoin, status }: RawInstrument) =>
   contractType === 'LinearPerpetual' && quoteCoin === 'USDT' && status === 'Trading';

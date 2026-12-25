@@ -6,8 +6,14 @@ import { Feed, statusGaps } from './Feed.ts';
 
 const TICKERS_FOR_MS = 10 * MINUTE;
 
-type Recording = { feed: Feed; closeStream: () => void };
-type Options = { storage: Storage; exchanges: Exchange[] };
+interface Recording {
+  feed: Feed;
+  closeStream: () => void;
+}
+interface Options {
+  storage: Storage;
+  exchanges: Exchange[];
+}
 
 const keyOf = ({ exchange, type }: Venue) => `${exchange}:${type}`;
 

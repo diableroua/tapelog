@@ -1,6 +1,6 @@
 import { MAX_LAG_MS, toBps, type Side, type Trade } from '@tapelog/core';
 
-export type Outcome<T> = {
+export interface Outcome<T> {
   event: T;
   horizonMs: number;
   entryTs: number;
@@ -9,10 +9,17 @@ export type Outcome<T> = {
   exitPrice: number;
   /** Price move in the direction of side, before costs. */
   retBps: number;
-};
+}
 
-type Signal = { knownTs: number; side: Side };
-type Entry<T> = { event: T; ts: number; price: number };
+interface Signal {
+  knownTs: number;
+  side: Side;
+}
+interface Entry<T> {
+  event: T;
+  ts: number;
+  price: number;
+}
 
 /** Enters and exits at the first trade after the target time. Events must arrive in time order. */
 export class OutcomeTracker<T extends Signal> {

@@ -11,7 +11,7 @@ export function loadTickers(venue: Venue): Promise<Ticker[]> {
   const key = `${venue.exchange}:${venue.type}`;
   const cached = cache.get(key);
   if (cached && Date.now() - cached.at < CACHE_MS) return cached.tickers;
-  const tickers = request<Ticker[]>('tickers', venue);
+  const tickers = request<Ticker[]>('tickers', { ...venue });
   cache.set(key, { at: Date.now(), tickers });
   // A failure is not kept: the next request tries again.
   tickers.catch(() => cache.get(key)?.tickers === tickers && cache.delete(key));

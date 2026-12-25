@@ -1,4 +1,4 @@
-export type SeriesRow = {
+export interface SeriesRow {
   market: number;
   knownTs: number;
   side: 1 | -1;
@@ -16,4 +16,4 @@ export type SeriesRow = {
   ret60: number | null;
   ret300: number | null;
   revertedTs: number | null;
-};
+}

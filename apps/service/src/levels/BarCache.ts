@@ -8,12 +8,12 @@ type Reader = Pick<Storage, 'bars' | 'segments'>;
  * Bars of a market from fromTs to the latest stored second, read when the market had these segments, and the
  * period starts asked for recently.
  */
-type Entry = {
+interface Entry {
   fromTs: number;
   segments: Segment[];
   bars: Bar[];
   starts: { fromTs: number; askedAt: number }[];
-};
+}
 
 /** Later than any stored second. */
 const END = Number.MAX_SAFE_INTEGER;

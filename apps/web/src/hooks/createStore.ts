@@ -1,9 +1,9 @@
 /** A value that components read with `useStore`, without passing it down through the components between. */
-export type Store<T> = {
+export interface Store<T> {
   get: () => T;
   set: (value: T) => void;
   subscribe: (listener: () => void) => () => void;
-};
+}
 
 /** Tells the listeners only about a value that is not the same as before. */
 export function createStore<T>(value: T): Store<T> {

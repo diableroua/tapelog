@@ -4,7 +4,7 @@ import type { Visit } from './VisitDetector.ts';
 
 export type Result = 'held' | 'broken' | 'none';
 
-export type Reaction<T> = {
+export interface Reaction<T> {
   visit: T;
   result: Result;
   entryTs: number;
@@ -13,9 +13,14 @@ export type Reaction<T> = {
   exitPrice: number;
   /** Move against the approach, before costs. */
   fadeBps: number;
-};
+}
 
-type Active<T> = { visit: T; ts: number; price: number; xBps: number };
+interface Active<T> {
+  visit: T;
+  ts: number;
+  price: number;
+  xBps: number;
+}
 
 /**
  * Prices strictly between which a reaction entered at `price` cannot reach X either way, whatever its approach.

@@ -10,9 +10,12 @@ import type { LevelsState } from '../LevelsSource';
 import styles from './LevelsBoard.module.css';
 
 /** One exchange on the screen, with the ticker of the coin it shows, if it records one. */
-export type Column = { exchange: string; market: Market | undefined };
+export interface Column {
+  exchange: string;
+  market: Market | undefined;
+}
 
-type Props = {
+interface Props {
   columns: Column[];
   /** False when no connected exchange offers the type and none of it is recorded. */
   hasExchanges: boolean;
@@ -33,7 +36,7 @@ type Props = {
   onChoose: (market: Market) => void;
   onAdd: (venue: Venue, symbol: string) => Promise<Market>;
   onStop: (market: Market) => Promise<void>;
-};
+}
 
 /** The levels window: the summary on the left, then a column per exchange, its header over its levels. */
 export function LevelsBoard({

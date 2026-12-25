@@ -1,7 +1,7 @@
 import type { Ticker } from '@tapelog/contracts';
 
 /** An item of public/instruments. ctVal is in ctValCcy, the coin. */
-export type RawInstrument = {
+export interface RawInstrument {
   instId: string;
   state: string;
   settleCcy: string;
@@ -10,9 +10,13 @@ export type RawInstrument = {
   ctValCcy: string;
   tickSz: string;
   listTime: string;
-};
+}
 /** An item of market/tickers. volCcy24h is in coins. */
-export type RawTicker = { instId: string; last: string; volCcy24h: string };
+export interface RawTicker {
+  instId: string;
+  last: string;
+  volCcy24h: string;
+}
 
 /** Only swaps settled in USDT are offered. Others are settled in the coin, and pre-open ones do not trade yet. */
 const isUsdtSwap = ({ state, settleCcy, ctType }: RawInstrument) =>

@@ -1,7 +1,7 @@
 import type { SeriesRow } from './series.ts';
 import type { Interval } from './status.ts';
 
-export type LevelRow = {
+export interface LevelRow {
   level: number;
   price: number;
   buyUsd: number;
@@ -14,21 +14,24 @@ export type LevelRow = {
   broken: number;
   lastVisitTs: number | null;
   largest: { usd: number; side: 1 | -1; label: SeriesRow['label'] } | null;
-};
+}
 
-export type VisitRow = {
+export interface VisitRow {
   ts: number;
   price: number;
   approach: 1 | -1;
   /** null until it is decided, unknown when the needed trades are missing. */
   result: 'held' | 'broken' | 'none' | 'unknown' | null;
-};
+}
 
 /** GET /api/level */
-export type LevelDetail = { visits: VisitRow[]; series: SeriesRow[] };
+export interface LevelDetail {
+  visits: VisitRow[];
+  series: SeriesRow[];
+}
 
 /** Levels of one market. Its level minus `shift` is the reference market's level at the same price. */
-export type LevelColumn = {
+export interface LevelColumn {
   market: number;
   /** null when the market cannot be compared with the reference: it is left out of the summary. */
   shift: number | null;
@@ -46,17 +49,20 @@ export type LevelColumn = {
    * gaps are still listed in `gaps`.
    */
   isIncomplete: boolean;
-};
+}
 
 /** Volume of the aligned columns at one level of the reference market. */
-export type SummaryRow = {
+export interface SummaryRow {
   level: number;
   price: number;
   buyUsd: number;
   sellUsd: number;
   /** Markets whose volume here is at or above their confirmation threshold, in column order. */
   confirmedBy: number[];
-};
+}
 
 /** GET /api/levels?markets=: the first market is the reference. Summary rows from the highest. */
-export type LevelsView = { columns: LevelColumn[]; summary: SummaryRow[] };
+export interface LevelsView {
+  columns: LevelColumn[];
+  summary: SummaryRow[];
+}

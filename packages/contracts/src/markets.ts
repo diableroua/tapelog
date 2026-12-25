@@ -3,14 +3,17 @@ export const MARKET_TYPES = ['spot', 'usdm', 'coinm'] as const;
 export type MarketType = (typeof MARKET_TYPES)[number];
 
 /** One type of market on one exchange. GET /api/venues */
-export type Venue = { exchange: string; type: MarketType };
+export interface Venue {
+  exchange: string;
+  type: MarketType;
+}
 
 /** What has to be known about a ticker to read its trades. */
-export type Instrument = {
+export interface Instrument {
   symbol: string;
   /** Size of one contract in the exchange's own unit, null when trade sizes are in coins. Only its connector reads it. */
   contractSize: number | null;
-};
+}
 
 /** A ticker offered by an exchange. GET /api/tickers */
 export type Ticker = Instrument & {

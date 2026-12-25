@@ -8,7 +8,7 @@ const PAUSE_MS = 60_000;
 /** How long the limiter holds requests back after an answer that the server is busy. */
 const BUSY_PAUSE_MS = 2000;
 
-type Options<T> = {
+interface Options<T> {
   /** Whose requests these are, for errors. */
   name: string;
   limiter: RateLimiter;
@@ -19,7 +19,7 @@ type Options<T> = {
    * `rate` holds requests back like a 429, `busy` for only 2 s. undefined for any other answer.
    */
   busyOf?: (answer: T) => 'rate' | 'busy' | undefined;
-};
+}
 
 /** The pause that a 429 asks for: retry-after is in seconds. */
 const pauseOf = (response: Response, pauseMs: number) => {

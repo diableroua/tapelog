@@ -3,13 +3,13 @@ import { MinSizeInput } from '../../features/filters';
 import { Connection, StatusMark } from '../../features/status';
 import type { Period } from '../../lib';
 
-type Props = {
+interface Props {
   exchange: string;
   market: Market | undefined;
   minUsd: number;
   period: Period;
   onMinUsd: (market: number, minUsd: number) => void;
-};
+}
 
 /**
  * Title of a tape window: the exchange, its ticker, connection and missing data, and the smallest series shown.

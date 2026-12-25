@@ -4,7 +4,11 @@ import { bps, exactPrice, time, tone } from '../../../lib';
 
 const UNKNOWN_HINT = 'Not known yet, or there was no trade within 10 s of the needed time';
 
-type Props = { mark: Mark; tickSize: number; onRemove: (id: number) => void };
+interface Props {
+  mark: Mark;
+  tickSize: number;
+  onRemove: (id: number) => void;
+}
 
 export function MarkRow({ mark, tickSize, onRemove }: Props) {
   return (

@@ -11,7 +11,11 @@ const PAGES = 8;
 /** The limits count over 2 s. */
 const PAUSE_MS = 2000;
 
-type Reply<T> = { code: string; msg: string; data: T };
+interface Reply<T> {
+  code: string;
+  msg: string;
+  data: T;
+}
 
 /**
  * Codes that a later attempt may not get, per the API docs: service unavailable, timeout, systems busy, system error,

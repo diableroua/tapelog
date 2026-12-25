@@ -8,13 +8,20 @@ const URL = 'https://api.bybit.com/v5/market';
 /** Far below Bybit's limit per IP, and every connection makes only one request when it opens. */
 const INTERVAL_MS = 100;
 
-type Answer<T> = { retCode: number; retMsg: string; result: T };
+interface Answer<T> {
+  retCode: number;
+  retMsg: string;
+  result: T;
+}
 
 /** Codes that a later attempt may not get, per the API docs: server timeout and server error. */
 const BUSY = new Set([10000, 10016]);
 /** Too many visits, and system level frequency protection. */
 const RATE_LIMIT = new Set([10006, 10429]);
-type Page<T> = { list: T[]; nextPageCursor?: string };
+interface Page<T> {
+  list: T[];
+  nextPageCursor?: string;
+}
 
 /** Public market data of linear contracts. */
 export class BybitRest {

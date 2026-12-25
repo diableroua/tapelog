@@ -6,12 +6,12 @@ import { findCoins, unionOfBases, type Coin } from '../helpers';
 import { TICKERS_REFRESH_MS, loadTickers } from '../tickers';
 import styles from './CoinPicker.module.css';
 
-type Props = {
+interface Props {
   venues: Venue[];
   markets: Market[];
   coin: Coin;
   onChange: (coin: Coin) => void;
-};
+}
 
 /** Type of market, then a coin listed or recorded on any exchange of that type. Nothing starts recording here. */
 export function CoinPicker({ venues, markets, coin, onChange }: Props) {

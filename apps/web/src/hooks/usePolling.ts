@@ -5,7 +5,11 @@ const RETRY_MS = 5000;
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-type State<T> = { key: string; data?: T; error?: string };
+interface State<T> {
+  key: string;
+  data?: T;
+  error?: string;
+}
 
 /**
  * Repeats a request every `everyMs`, or loads once when it is null. A new key starts over and aborts the request of

@@ -8,7 +8,7 @@ const BATCH = 20_000;
 /** A shorter hole loads faster through REST than from a daily archive. */
 const ARCHIVE_MIN_MS = 30 * MINUTE;
 
-export type Sources = {
+export interface Sources {
   /** Trades of an archive day by its name in batches, undefined when it is not published. */
   readDay: (
     day: string,
@@ -19,9 +19,9 @@ export type Sources = {
   /** How far back REST finds trades. */
   restDepthMs: number;
   now: () => number;
-};
+}
 
-export type Options = {
+export interface Options {
   /** The exchange, for error messages. */
   name: string;
   /** Where archive days start, from UTC midnight: OKX days start at 16:00 UTC the day before, so -8 h. */
@@ -30,7 +30,7 @@ export type Options = {
   listedTs?: number;
   /** True for the first trade of a ticker: it proves that days without an archive before it had no trades. */
   isFirst?: (trade: SequentialTrade) => boolean;
-};
+}
 
 const missing = (from: number, to: number) => new Error(`Missing trades ${from}–${to}`);
 

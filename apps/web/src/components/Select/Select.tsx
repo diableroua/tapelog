@@ -1,10 +1,10 @@
-type Props<T> = {
+interface Props<T> {
   label: string;
   value: T;
   options: readonly T[];
   format: (value: T) => string;
   onChange: (value: T) => void;
-};
+}
 
 export function Select<T extends string | number>({
   label,

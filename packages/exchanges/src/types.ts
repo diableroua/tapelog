@@ -4,15 +4,15 @@ import type { Trade } from '@tapelog/core';
 export type TradePoint = Pick<Trade, 'id' | 'ts'>;
 
 /** Missing trades between two stored ones. */
-export type Hole = {
+export interface Hole {
   /** The last trade before the hole. Without it history starts at fromTs. */
   after: TradePoint | undefined;
   fromTs: number;
   /** The first trade after the hole. */
   before: TradePoint;
-};
+}
 
-export type StreamHandlers = {
+export interface StreamHandlers {
   /**
    * isNext is true when no trade was missed since the previous one. Duplicates are not passed on.
    * - Consecutive ids (Binance, OKX): the trade's id is the previous id + 1.
@@ -27,7 +27,7 @@ export type StreamHandlers = {
    */
   onMissed: (after: TradePoint, before: TradePoint) => void;
   onState: (isConnected: boolean) => void;
-};
+}
 
 /**
  * Everything the terminal needs from one type of market on an exchange. Only the connector knows addresses,

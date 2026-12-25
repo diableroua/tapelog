@@ -5,13 +5,13 @@ import type { Field } from '../constants';
 import { Reactions } from '../Reactions';
 import { VolumeBar } from '../VolumeBar';
 
-type Props = {
+interface Props {
   row: LevelRow;
   fields: Field[];
   /** Volume of the largest level of the column, for the length of the bar. */
   maxUsd: number;
   labels: boolean;
-};
+}
 
 const VALUES: Record<Field, (row: LevelRow, maxUsd: number, labels: boolean) => JSX.Element> = {
   volume: (row, maxUsd) => <VolumeBar buyUsd={row.buyUsd} sellUsd={row.sellUsd} maxUsd={maxUsd} />,

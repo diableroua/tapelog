@@ -4,13 +4,13 @@ import { LABEL_LETTERS, bps, exactPrice, memo, time, tone, usd } from '../../../
 import { DROP, LARGE_RANK } from '../constants';
 import styles from './TapeRow.module.css';
 
-type Props = {
+interface Props {
   row: SeriesRow;
   tickSize: number;
   labels: boolean;
   /** The series ended at the chosen level or at the one pointed at. */
   mark: 'chosen' | 'pointed' | null;
-};
+}
 
 export const TapeRow = memo(({ row, tickSize, labels, mark }: Props) => (
   <tr class={mark ? styles[mark] : ''}>

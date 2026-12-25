@@ -1,7 +1,7 @@
 import type { MarketType } from '@tapelog/contracts';
 import { DAY } from '@tapelog/core';
 
-type Endpoints = {
+interface Endpoints {
   stream: string;
   /** Sends something every second, so silence means a lost connection even when the ticker does not trade. */
   heartbeat: string;
@@ -13,7 +13,7 @@ type Endpoints = {
   /** The id of the first trade of a ticker. */
   firstId: number;
   archive: string;
-};
+}
 
 const ARCHIVE = 'https://data.binance.vision/data';
 

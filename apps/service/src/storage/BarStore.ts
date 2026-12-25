@@ -9,18 +9,24 @@ const FIELDS = 'ts, open, high, low, close';
  */
 const MAX_DIFFS = 50_000;
 
-export type LevelVolume = {
+export interface LevelVolume {
   level: number;
   buyUsd: number;
   sellUsd: number;
   trades: number;
   recentUsd: number;
-};
+}
 
-export type CloseDiff = { refClose: number; diff: number };
+export interface CloseDiff {
+  refClose: number;
+  diff: number;
+}
 
 /** The second in which older trades meet stored newer ones. hasOpen: the older ones include its first trade. */
-export type Join = { ts: number; hasOpen: boolean };
+export interface Join {
+  ts: number;
+  hasOpen: boolean;
+}
 
 /** Prices by second and volume by minute and level. Parts of one second or minute are added up. */
 export class BarStore {

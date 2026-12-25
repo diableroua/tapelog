@@ -3,7 +3,7 @@ import type { Ticker } from '@tapelog/contracts';
 /** Level volume and series sizes are in dollars, so only dollars and dollar stablecoins are offered. */
 const DOLLARS = new Set(['USD', 'USDT', 'USDC', 'FDUSD', 'USD1']);
 
-export type RawSymbol = {
+export interface RawSymbol {
   symbol: string;
   baseAsset: string;
   quoteAsset: string;
@@ -13,9 +13,14 @@ export type RawSymbol = {
   contractType?: string;
   contractSize?: number;
   filters: { filterType: string; tickSize?: string }[];
-};
+}
 /** For coin-settled futures volume is in contracts, and there is no quoteVolume. */
-export type RawStats = { symbol: string; lastPrice: string; volume: string; quoteVolume?: string };
+export interface RawStats {
+  symbol: string;
+  lastPrice: string;
+  volume: string;
+  quoteVolume?: string;
+}
 
 /** Binance publishes no archives for the next quarter of coin-settled futures, so their history cannot be loaded. */
 const hasHistory = ({ contractSize, contractType }: RawSymbol) =>

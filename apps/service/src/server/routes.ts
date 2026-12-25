@@ -8,7 +8,7 @@ import { readLevelQuery, readMarket, readMarkets, readNumber, readVenue } from '
 
 const MAX_SERIES = 500;
 
-export type Services = {
+export interface Services {
   storage: Pick<Storage, 'series' | 'marks' | 'bars'>;
   levels: Pick<LevelReader, 'view' | 'detail'>;
   recorder: Pick<
@@ -16,7 +16,7 @@ export type Services = {
     'venues' | 'markets' | 'tickers' | 'add' | 'stop' | 'status' | 'offline'
   >;
   layout: Pick<LayoutFile, 'read' | 'write'>;
-};
+}
 /** `signal` aborts when the client stops waiting for the answer. `body` is the parsed JSON body of a PUT. */
 export type Routes = Record<
   string,

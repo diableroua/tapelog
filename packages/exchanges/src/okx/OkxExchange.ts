@@ -19,7 +19,12 @@ const REST_DEPTH_MS = 85 * DAY;
 /** OKX numbers the trades of an instrument from 1. */
 const isFirstTrade = (trade: SequentialTrade) => trade.id === 1;
 
-type Message = { event?: string; code?: string; msg?: string; data?: RawTrade[] };
+interface Message {
+  event?: string;
+  code?: string;
+  msg?: string;
+  data?: RawTrade[];
+}
 
 /** The pong is plain text. */
 const parse = (text: string): Message => (text === 'pong' ? {} : (JSON.parse(text) as Message));

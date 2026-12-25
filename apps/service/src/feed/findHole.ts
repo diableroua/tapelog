@@ -7,7 +7,10 @@ const START_TOLERANCE_MS = MINUTE;
 export const SHORT_RETRY_MS = DEFAULTS.windowMs;
 
 /** `left` is undefined when the start of the history itself is missing. */
-export type StoredHole = { left: Segment | undefined; right: Segment };
+export interface StoredHole {
+  left: Segment | undefined;
+  right: Segment;
+}
 /** `isLate`: series after the hole are ranked already, so it is filled only until 24 h after it are stored. */
 export type FoundHole = StoredHole & { isShort: boolean; isLate: boolean };
 
@@ -25,7 +28,7 @@ export function isShortHole(segments: Segment[], index: number): boolean {
   return index > 0 && areShortHoles(holes);
 }
 
-type Options = {
+interface Options {
   startTs: number;
   /**
    * When the last ranked series became known. Holes before it are late: series after them have been ranked and
@@ -34,7 +37,7 @@ type Options = {
   rankedTs: number | null;
   /** Holes to pass over, by the first trade after them: ids of segments change when holes are filled. */
   skipped?: Set<Segment['firstId']> | undefined;
-};
+}
 
 /**
  * The holes since startTs that still have to be filled, oldest first. A short or late hole is tried until 24 h after

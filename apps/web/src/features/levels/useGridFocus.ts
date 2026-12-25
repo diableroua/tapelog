@@ -3,7 +3,10 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { GridRow } from './types';
 
 /** A cell of the grid: the reference level of its line and its column, SUMMARY_COLUMN for the summary. */
-export type GridCell = { level: number; column: number };
+export interface GridCell {
+  level: number;
+  column: number;
+}
 
 export const SUMMARY_COLUMN = -1;
 

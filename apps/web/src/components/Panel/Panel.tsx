@@ -1,7 +1,7 @@
 import type { ComponentChildren, HTMLAttributes, Ref } from 'preact';
 import styles from './Panel.module.css';
 
-type Props = {
+interface Props {
   /** A line above the content; none when the window title says it all. */
   title?: ComponentChildren;
   children: ComponentChildren;
@@ -11,7 +11,7 @@ type Props = {
   scrollRef?: Ref<HTMLDivElement>;
   /** Attributes of the scrolling area. */
   scrollProps?: HTMLAttributes<HTMLDivElement>;
-};
+}
 
 /** A block whose content scrolls on its own. */
 export function Panel({ title, children, empty, error, scrollRef, scrollProps }: Props) {

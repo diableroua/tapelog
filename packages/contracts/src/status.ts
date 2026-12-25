@@ -1,8 +1,11 @@
 import type { SeriesRow } from './series.ts';
 
-export type Interval = { fromTs: number; toTs: number };
+export interface Interval {
+  fromTs: number;
+  toTs: number;
+}
 
-export type Status = {
+export interface Status {
   market: number;
   connected: boolean;
   lastTs: number | null;
@@ -15,7 +18,10 @@ export type Status = {
    * 0, before anything was recorded.
    */
   gaps: Interval[];
-};
+}
 
 /** One message of /api/stream. */
-export type LiveUpdate = { status: Status[]; series: SeriesRow[] };
+export interface LiveUpdate {
+  status: Status[];
+  series: SeriesRow[];
+}

@@ -1,4 +1,4 @@
-export type Mark = {
+export interface Mark {
   id: number;
   market: number;
   ts: number;
@@ -6,4 +6,4 @@ export type Mark = {
   direction: 1 | -1;
   /** Move in the expected direction after 5, 15 and 60 min, bps before costs. */
   moves: (number | null)[];
-};
+}

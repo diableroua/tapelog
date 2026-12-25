@@ -6,7 +6,7 @@ import type { GridRow } from '../types';
 import { SUMMARY_COLUMN } from '../useGridFocus';
 import styles from './GridLine.module.css';
 
-type Props = {
+interface Props {
   row: GridRow;
   step: number;
   fields: Field[];
@@ -24,7 +24,7 @@ type Props = {
   isSelected: boolean;
   /** Column of the cell that takes the tab stop of the grid, null when it is on another line. */
   focusColumn: number | null;
-};
+}
 
 /** One level across the summary and every column. Pointer, keys and clicks are handled by the grid. */
 export const GridLine = memo((props: Props) => {

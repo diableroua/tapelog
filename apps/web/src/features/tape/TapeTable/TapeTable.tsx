@@ -9,14 +9,14 @@ import styles from './TapeTable.module.css';
 
 const RETENTION_HINT = 'Move from the price before the series, bps in its direction';
 
-type Props = {
+interface Props {
   /** undefined while loading. */
   rows: SeriesRow[] | undefined;
   error: string | undefined;
   tickSize: number;
   labels: boolean;
   highlight: Highlight | null;
-};
+}
 
 /** Stands still while the pointer is over it. */
 export function TapeTable({ rows: loaded, error, tickSize, labels, highlight }: Props) {

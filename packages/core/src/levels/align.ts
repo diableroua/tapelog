@@ -1,10 +1,10 @@
 /** How a market's prices relate to the reference market's. null when they cannot be compared. */
-export type Alignment = {
+export interface Alignment {
   /** Median of the market's close minus the reference close over common seconds. */
   offset: number | null;
   /** The offset in whole steps: the market's level minus the shift is the reference's level. */
   shift: number | null;
-};
+}
 
 const ascending = (values: number[]) => values.toSorted((a, b) => a - b);
 

@@ -2,13 +2,13 @@ import type { Side } from '@tapelog/core';
 import type { Database } from './Database.ts';
 
 /** What ranking needs to know about a series of any size. sizeClass is null until it is ranked. */
-export type RankEntry = {
+export interface RankEntry {
   knownTs: number;
   side: Side;
   size: number;
   effect: number;
   sizeClass: number | null;
-};
+}
 
 /** All series of the last days in rank form: they are what new series are compared with. */
 export class RankStore {

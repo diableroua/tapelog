@@ -16,7 +16,7 @@ import styles from './LevelsGrid.module.css';
 
 const NO_COVERAGE = { confirming: [], incomplete: [] };
 
-type Props = {
+interface Props {
   view: LevelsView | undefined;
   /** The last request failed: the rows shown are from an earlier one. */
   error: string | undefined;
@@ -35,7 +35,7 @@ type Props = {
   selected: number | null;
   onHover: (level: number | null) => void;
   onSelect: (choice: LevelChoice) => void;
-};
+}
 
 /** Levels of every column on the reference scale with their summary: one grid, one scroll. */
 export function LevelsGrid(props: Props) {

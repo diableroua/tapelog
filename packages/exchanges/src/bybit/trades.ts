@@ -3,16 +3,22 @@ import type { Side, Trade } from '@tapelog/core';
 type RawSide = 'Buy' | 'Sell';
 
 /** A trade in the stream. S is the taker side, v the size in coins, T the time in ms. */
-export type RawStreamTrade = { T: number; S: RawSide; v: string; p: string; i: string };
+export interface RawStreamTrade {
+  T: number;
+  S: RawSide;
+  v: string;
+  p: string;
+  i: string;
+}
 
 /** A trade of REST recent-trade, the same trade as in the stream under other names. */
-export type RawRestTrade = {
+export interface RawRestTrade {
   execId: string;
   time: string;
   side: RawSide;
   size: string;
   price: string;
-};
+}
 
 /** Every side in Bybit data is the taker's. */
 export const sideOf = (side: string): Side => (side === 'Buy' ? 1 : -1);

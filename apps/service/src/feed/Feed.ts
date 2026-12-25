@@ -31,7 +31,11 @@ const LOGGED_KEEP = 100;
 /** How long a cut is remembered by trade time: connectors report trades missed in the last 2 min. */
 const CUT_KEEP_MS = 2 * MINUTE;
 
-type Options = { storage: Storage; market: Market; exchange: Exchange };
+interface Options {
+  storage: Storage;
+  market: Market;
+  exchange: Exchange;
+}
 
 /**
  * All gaps up to now, see Status.gaps: time before the first stored trade is missing too. One entry per hole that
@@ -77,7 +81,10 @@ const isQuiet = ({ hole, isSaving }: HoleFailure) => (hole.isShort || hole.isLat
 /** A failure counts against its hole only when nothing of it was stored and storing did not fail. */
 const isCounted = ({ hasSaved, isSaving }: HoleFailure) => !hasSaved && !isSaving;
 /** Counted failures of one hole, and when the first of them was. */
-type Attempts = { failures: number; sinceTs: number };
+interface Attempts {
+  failures: number;
+  sinceTs: number;
+}
 
 /** Whether both trades lie inside the segment, `after` not at its end and `before` not at its start. */
 const holds = ({ firstId, lastId, fromTs, toTs }: Segment, after: TradePoint, before: TradePoint) =>

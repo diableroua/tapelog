@@ -2,13 +2,13 @@ import styles from './WindowMenu.module.css';
 
 const ID = 'window-menu';
 
-type Props = {
+interface Props {
   windows: { id: string; name: string; isOpen: boolean }[];
   /** Nothing can be changed. */
   isDisabled: boolean;
   onToggle: (id: string, isOpen: boolean) => void;
   onReset: () => void;
-};
+}
 
 /** Opens and closes windows, and puts them all back where they were at first. Closes on a click outside. */
 export function WindowMenu({ windows, isDisabled, onToggle, onReset }: Props) {

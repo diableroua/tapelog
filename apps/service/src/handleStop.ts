@@ -1,7 +1,7 @@
 /** SIGBREAK is Ctrl+Break and SIGHUP a closed console window on Windows. */
 export const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP'] as const;
 
-type Parts = {
+interface Parts {
   timer: ReturnType<typeof setInterval>;
   recorder: { close: () => void };
   server: { close: () => void };
@@ -10,7 +10,7 @@ type Parts = {
   unlock: () => void;
   exit: (code: number) => void;
   on: (signal: (typeof STOP_SIGNALS)[number], stop: () => void) => void;
-};
+}
 
 /**
  * Stops the service on any of the signals. Returns the stop function.

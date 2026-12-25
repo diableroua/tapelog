@@ -8,7 +8,12 @@ const PARTIAL_HINT =
   'Partial sum: some exchanges have gaps of over 5 min in total in this period, so the volume is at least this';
 
 /** `isPartial`: the volume lacks the trades of some gaps, so it is a lower bound. */
-type Props = { buyUsd: number; sellUsd: number; maxUsd: number; isPartial?: boolean };
+interface Props {
+  buyUsd: number;
+  sellUsd: number;
+  maxUsd: number;
+  isPartial?: boolean;
+}
 
 export function VolumeBar({ buyUsd, sellUsd, maxUsd, isPartial = false }: Props) {
   const total = buyUsd + sellUsd;

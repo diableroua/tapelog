@@ -6,7 +6,7 @@ import { lineOf, shiftOf, type LevelChoice } from '../../features/levels';
 import { TapePanel } from '../../features/tape';
 import type { LevelsState } from '../LevelsSource';
 
-type Props = {
+interface Props {
   market: Market;
   minUsd: number;
   period: Period;
@@ -17,7 +17,7 @@ type Props = {
   /** Reference level under the pointer or the keyboard focus in the levels window. */
   hovered: Store<number | null>;
   levels: Store<LevelsState>;
-};
+}
 
 /**
  * A tape with the series at the level pointed at, else at the chosen one, marked. Reads the hovered level and its

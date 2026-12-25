@@ -30,12 +30,12 @@ import { TapeHead } from '../TapeHead';
 import { TapeWindow } from '../TapeWindow';
 import styles from './Terminal.module.css';
 
-type Props = {
+interface Props {
   markets: Market[];
   venues: Venue[];
   onAdd: (venue: Venue, symbol: string) => Promise<Market>;
   onStop: (market: Market) => Promise<void>;
-};
+}
 
 const note = (text: string) => <p class={`${styles.note} dim`}>{text}</p>;
 

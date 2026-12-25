@@ -6,7 +6,13 @@ import { toCoins } from './types.ts';
 
 const LIMIT = 1000;
 
-export type RawTrade = { a: number; p: string; q: string; T: number; m: boolean };
+export interface RawTrade {
+  a: number;
+  p: string;
+  q: string;
+  T: number;
+  m: boolean;
+}
 
 /** m: the buyer was the maker, so the aggressor sold. */
 export function parseTrade(

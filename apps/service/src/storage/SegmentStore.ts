@@ -4,13 +4,13 @@ import type { Database } from './Database.ts';
 type TradePoint = Pick<Trade, 'id' | 'ts'>;
 
 /** A stretch of time with every trade processed. */
-export type Segment = {
+export interface Segment {
   id: number;
   firstId: Trade['id'];
   lastId: Trade['id'];
   fromTs: number;
   toTs: number;
-};
+}
 
 export class SegmentStore {
   #db: Database;

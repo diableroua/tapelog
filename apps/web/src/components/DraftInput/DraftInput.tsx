@@ -1,7 +1,7 @@
 import type { InputHTMLAttributes } from 'preact';
 import { useState } from 'preact/hooks';
 
-type Props = {
+interface Props {
   value: string;
   /** Called on Enter or when focus leaves, only with a changed text. */
   onCommit: (text: string) => void;
@@ -10,7 +10,7 @@ type Props = {
   placeholder?: string;
   class?: string | undefined;
   'aria-label'?: string;
-};
+}
 
 /** Keeps unfinished text to itself, so redraws around it cannot erase it. Escape restores the value. */
 export function DraftInput({ value, onCommit, ...rest }: Props) {

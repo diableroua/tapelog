@@ -2,7 +2,13 @@ import type { Instrument } from '@tapelog/contracts';
 import type { SequentialTrade } from '../sequential/loadHole.ts';
 
 /** A trade of the stream and of REST. */
-export type RawTrade = { tradeId: string; px: string; sz: string; side: string; ts: string };
+export interface RawTrade {
+  tradeId: string;
+  px: string;
+  sz: string;
+  side: string;
+  ts: string;
+}
 
 const NEWLINE = 10;
 const HEADER = Buffer.from('instrument_name,');

@@ -6,7 +6,11 @@ const MAX_OPTIONS = 50;
 /** The market type and coin the screen shows. */
 export type Coin = Pick<Market, 'type' | 'base'>;
 
-type Searchable = { name: string; volumeUsd: number | null; isRecorded: boolean };
+interface Searchable {
+  name: string;
+  volumeUsd: number | null;
+  isRecorded: boolean;
+}
 
 /** Items containing the text: recorded ones first, then those starting with it, then by volume. */
 function search<T extends Searchable>(items: T[], text: string): T[] {

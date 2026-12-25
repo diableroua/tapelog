@@ -10,13 +10,13 @@ const ATTEMPTS = 4;
 /** A download fails when nothing arrives for this long, however long the whole file takes. */
 const STALL_MS = 60_000;
 
-type Options = {
+interface Options {
   /** Whose file it is, for error messages. */
   name: string;
   /** A file whose first word is the SHA-256 of the download in hex. */
   sha256Url?: string;
   stallMs?: number;
-};
+}
 
 /** Reads a response, calling progress whenever data arrives, and stops at the signal. */
 type Reader<T> = (response: Response, progress: () => void, signal: AbortSignal) => Promise<T>;

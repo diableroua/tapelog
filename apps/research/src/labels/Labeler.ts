@@ -12,13 +12,13 @@ import {
 
 export type Label = 'pushed' | 'absorbed' | 'reverted';
 
-export type LabelEvent = {
+export interface LabelEvent {
   label: Label;
   knownTs: number;
   series: Series;
   sizeRank: number;
   efficiency: number;
-};
+}
 
 /** All labels of a stream of trades, including reversal, at the moment each became known. */
 export class Labeler {

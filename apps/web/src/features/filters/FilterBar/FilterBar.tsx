@@ -5,7 +5,7 @@ import { PeriodPicker } from '../PeriodPicker';
 import type { Filters } from '../types';
 import styles from './FilterBar.module.css';
 
-type Props = {
+interface Props {
   filters: Filters;
   /** Steps offered by all shown markets, empty while none is recorded. */
   steps: number[];
@@ -16,7 +16,7 @@ type Props = {
   onStep: (step: number) => void;
   /** Placed before the filters. */
   children?: ComponentChildren;
-};
+}
 
 export function FilterBar({ filters, steps, step, reaction, onChange, onStep, children }: Props) {
   return (

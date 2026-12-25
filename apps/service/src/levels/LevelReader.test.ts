@@ -14,13 +14,13 @@ import { levelColumn } from './levelsView.ts';
 import { RECENT_MS, type Job } from './types.ts';
 
 /** Every worker the reader starts, with the jobs sent to it. */
-type Recorded = {
+interface Recorded {
   jobs: Job[];
   /** The most jobs sent and not answered yet at any time. */
   maxWaiting: number;
   emit: (event: string, value: unknown) => void;
   terminate: () => Promise<number>;
-};
+}
 /** `starts`: how many of the next workers fail to start. */
 const { started, failing } = vi.hoisted(() => ({
   started: [] as Recorded[],

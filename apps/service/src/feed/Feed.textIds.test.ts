@@ -28,13 +28,13 @@ const all: Trade[] = makeTrades(8.4).map((trade, i) => ({
 /** Index of the first trade of a burst after ts, so that no series is cut. */
 const at = (ts: number) => all.findIndex((t, i) => t.ts > ts && t.ts - all[i - 1]!.ts > 500);
 
-type Venue = {
+interface Venue {
   hasArchives: boolean;
   /** The latest trades from REST when `end` trades have happened. */
   latest: (end: number) => Trade[];
   /** The trades a new connection starts with. */
   snapshot: (end: number) => Trade[];
-};
+}
 /** REST gives about 75 s of trades of a quiet ticker, and is what the connector starts every connection with. */
 const bybitLike: Venue = {
   hasArchives: true,

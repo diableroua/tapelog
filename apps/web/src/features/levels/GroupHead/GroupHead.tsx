@@ -5,13 +5,13 @@ import { FIELDS, type Field } from '../constants';
 import { GridHead } from '../GridHead';
 import { columnNote } from '../helpers';
 
-type Props = {
+interface Props {
   /** null for a column without levels. */
   market: number | null;
   column: LevelColumn | undefined;
   fields: Field[];
   isLast: boolean;
-};
+}
 
 /** Head of a column's levels: field names, and in one line why its levels are missing or partial. */
 export function GroupHead({ market, column, fields, isLast }: Props) {

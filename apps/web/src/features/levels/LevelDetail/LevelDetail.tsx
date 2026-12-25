@@ -9,14 +9,14 @@ import styles from './LevelDetail.module.css';
 const REFRESH_MS = 15_000;
 const RESULTS = { held: 'held', broken: 'broken', none: 'no reaction', unknown: 'unknown' };
 
-type Props = {
+interface Props {
   market: number;
   exchange: string;
   query: LevelQuery;
   /** The market's own level. */
   level: number;
   labels: boolean;
-};
+}
 
 /** Every visit and the largest series of one level of one market. */
 export function LevelDetail({ market, exchange, query, level, labels }: Props) {
