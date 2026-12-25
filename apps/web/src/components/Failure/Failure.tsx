@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { repeatUnless } from './repeatUnless';
 import styles from './Failure.module.css';
 
 interface Props {
@@ -10,15 +11,17 @@ interface Props {
 
 /** Shown in place of what could not be drawn. */
 export function Failure({ text, onRetry, retryMs }: Props) {
+  const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (retryMs === null) return undefined;
-    const timer = setTimeout(onRetry, retryMs);
-    return () => clearTimeout(timer);
+    // A retry that fails puts a new button here, and the focus would be lost with the old one.
+    const isFocused = () => document.activeElement === button.current;
+    return repeatUnless(isFocused, onRetry, retryMs);
   }, [onRetry, retryMs]);
   return (
     <span className={`${styles.failure} error`}>
       {text}
-      <button type="button" onClick={onRetry}>
+      <button ref={button} type="button" onClick={onRetry}>
         Try again
       </button>
     </span>
