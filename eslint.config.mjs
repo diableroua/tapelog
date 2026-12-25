@@ -10,10 +10,11 @@ const PACKAGES = [
   'apps/web',
   'packages/contracts',
   'packages/core',
+  'packages/engine',
   'packages/exchanges',
 ];
 /** Code that will run in a Web Worker too: types in tsconfig.browser.json. */
-const BROWSER = ['packages/exchanges/**/*.ts'];
+const BROWSER = ['packages/engine/**/*.ts', 'packages/exchanges/**/*.ts'];
 const NODE_GLOBALS = ['Buffer', 'global', 'process', 'require', 'setImmediate', 'clearImmediate'];
 const onlyInNode = 'Browsers do not have it.';
 

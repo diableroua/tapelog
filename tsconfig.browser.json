@@ -5,6 +5,6 @@
     "lib": ["esnext", "webworker"],
     "types": []
   },
-  "include": ["packages/exchanges/src"],
+  "include": ["packages/engine/src", "packages/exchanges/src"],
   "exclude": ["**/*.test.ts", "**/testing", "**/fixtures", "packages/*/src/node"]
 }

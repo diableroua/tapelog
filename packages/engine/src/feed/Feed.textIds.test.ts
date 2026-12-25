@@ -1,8 +1,8 @@
 import { DAY, MINUTE, SECOND, type Trade } from '@tapelog/core';
 import type { Exchange, Hole } from '@tapelog/exchanges';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HoleCursor, recentTrades } from '../../../../packages/exchanges/src/HoleCursor.ts';
-import { RecentIds } from '../../../../packages/exchanges/src/RecentIds.ts';
+import { HoleCursor, recentTrades } from '../../../exchanges/src/HoleCursor.ts';
+import { RecentIds } from '../../../exchanges/src/RecentIds.ts';
 import type { RankEntry, Storage } from '../storage/index.ts';
 import { clock, freezeClock, idle } from '../testing/clock.ts';
 import { dumpStored, settledSeries } from '../testing/compare.ts';

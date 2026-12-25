@@ -1,5 +1,5 @@
 import type { Interval, Market } from '@tapelog/contracts';
-import type { LevelQuery } from './types.ts';
+import type { LevelQuery } from '@tapelog/engine';
 
 /**
  * The levels of one market of a view, the details of one level, or the markets whose bars a worker keeps.

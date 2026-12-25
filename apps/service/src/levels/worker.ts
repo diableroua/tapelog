@@ -1,8 +1,6 @@
 import { parentPort, workerData } from 'node:worker_threads';
+import { BarCache, levelColumn, levelDetail } from '@tapelog/engine';
 import { openDatabase } from '../storage/index.ts';
-import { BarCache } from './BarCache.ts';
-import { levelDetail } from './levelDetail.ts';
-import { levelColumn } from './levelsView.ts';
 import type { Answer, Job } from './jobs.ts';
 
 const storage = openDatabase(workerData as string, { isReadOnly: true });

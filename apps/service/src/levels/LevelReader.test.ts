@@ -2,17 +2,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Market } from '@tapelog/contracts';
+import { BarCache, RECENT_MS, levelColumn, levelDetail } from '@tapelog/engine';
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
-import { Ingest } from '../feed/Ingest.ts';
+import { Ingest } from '../../../../packages/engine/src/feed/Ingest.ts';
 import { openDatabase } from '../storage/index.ts';
-import { market } from '../testing/market.ts';
-import { makeTrades } from '../testing/trades.ts';
-import { BarCache } from './BarCache.ts';
+import { market } from '../../../../packages/engine/src/testing/market.ts';
+import { makeTrades } from '../../../../packages/engine/src/testing/trades.ts';
 import { LevelReader } from './LevelReader.ts';
-import { levelDetail } from './levelDetail.ts';
-import { levelColumn } from './levelsView.ts';
 import type { Job } from './jobs.ts';
-import { RECENT_MS } from './types.ts';
 
 /** Every worker the reader starts, with the jobs sent to it. */
 interface Recorded {

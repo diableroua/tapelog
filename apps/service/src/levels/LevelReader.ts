@@ -1,9 +1,8 @@
 import { availableParallelism } from 'node:os';
 import { Worker } from 'node:worker_threads';
 import type { Interval, LevelColumn, LevelDetail, LevelsView, Market } from '@tapelog/contracts';
+import { RECENT_MS, levelsView, type LevelQuery } from '@tapelog/engine';
 import type { Answer, Job, Task } from './jobs.ts';
-import { levelsView } from './levelsView.ts';
-import { RECENT_MS, type LevelQuery } from './types.ts';
 
 interface Queued {
   job: Job;

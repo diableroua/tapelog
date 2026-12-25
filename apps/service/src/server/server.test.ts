@@ -12,7 +12,7 @@ import {
 } from '@tapelog/contracts';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { openDatabase } from '../storage/index.ts';
-import { market } from '../testing/market.ts';
+import { market } from '../../../../packages/engine/src/testing/market.ts';
 import { startServer } from './startServer.ts';
 
 const live: Status = {

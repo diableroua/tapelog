@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { openStorage, type Storage } from './Storage.ts';
+import { openStorage, type Storage } from '@tapelog/engine';
 
 /** How long closing waits for level workers in the middle of a read. */
 const CLOSE_WAIT_MS = 1000;
