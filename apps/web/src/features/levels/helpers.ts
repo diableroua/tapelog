@@ -43,7 +43,10 @@ export function inRange<T extends { level: number }>(
   return rows.filter((row) => row.level >= range.low && row.level <= range.high);
 }
 
-/** How often to ask for the levels of a period: null for a fixed period that has ended, as its data is final. */
+/**
+ * How often to ask for the levels of a period, by the time of the last request: null when that was after a fixed
+ * period had ended, as its data was final.
+ */
 export function refreshMs(period: Period, now: number): number | null {
   const { from, to } = bounds(period, now);
   if (to <= now) return null;

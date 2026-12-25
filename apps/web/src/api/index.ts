@@ -17,4 +17,5 @@ export {
   type VisitRow,
 } from '@tapelog/contracts';
 export { request } from './client';
+export { createQueryClient } from './createQueryClient';
 export { liveStream, statusOf, type LiveState } from './liveStream';

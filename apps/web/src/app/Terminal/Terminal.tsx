@@ -33,14 +33,12 @@ import styles from './Terminal.module.css';
 interface Props {
   markets: Market[];
   venues: Venue[];
-  onAdd: (venue: Venue, symbol: string) => Promise<Market>;
-  onStop: (market: Market) => Promise<void>;
 }
 
 const note = (text: string) => <p className={`${styles.note} dim`}>{text}</p>;
 
 /** Puts independent features together in windows. Features do not know about each other. */
-export function Terminal({ markets, venues, onAdd, onStop }: Props) {
+export function Terminal({ markets, venues }: Props) {
   const { filters, update, updateView, updateMarket } = useFilters(markets);
   const [choice, setChoice] = useState<LevelChoice | null>(null);
   /**
@@ -154,8 +152,6 @@ export function Terminal({ markets, venues, onAdd, onStop }: Props) {
           onFollowPrice={(followPrice) => update({ followPrice })}
           levels={levels}
           onChoose={choose}
-          onAdd={onAdd}
-          onStop={onStop}
         />
       ),
     },

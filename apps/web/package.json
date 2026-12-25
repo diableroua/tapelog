@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@tanstack/react-query": "5.108.9",
     "@tapelog/contracts": "workspace:*",
     "@tapelog/core": "workspace:*",
     "react": "^19.3.1",

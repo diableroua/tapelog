@@ -1,59 +1,36 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { LAYOUT_VERSION, request, type Layout } from '../../api';
 import { leavesOf, removeWindow, type TileNode } from '../../components';
-import { RETRY_MS, SAVE_MS } from './constants';
+import { SAVE_MS } from './constants';
 import { arrange, createSaver, defaultLayout, isTape, repairLayout } from './helpers';
-
-type Saved = Pick<Layout, 'root' | 'closed'>;
-
-const put = (saved: Saved, keepalive = false) =>
-  request('layout', {}, 'PUT', undefined, {
-    body: { version: LAYOUT_VERSION, ...saved },
-    keepalive,
-  });
+import { layoutQuery } from './queries';
 
 /**
- * The window layout kept by the service, saved a moment after each change. Until the service has answered, the
- * default is shown and nothing can change it, so the saved layout is never written over. `present` lists the
- * windows the screen has now, in its order; the layout also keeps the places of the others.
+ * The window layout kept by the service, saved a moment after each change. `present` lists the windows the screen has
+ * now, in its order; the layout also keeps the places of the others.
+ *
+ * The page may arrive with the layout already in it. It is shown at once, but nothing can change it until the service
+ * has answered this page: on a reload the server draws the new page before the old one has sent its last change, so
+ * the layout in the page can be the one before it, and a change would write that over the saved one.
  */
 export function useLayout(present: string[]) {
-  /** Undefined until the service answers, null for the default. */
-  const [saved, setSaved] = useState<Saved | null | undefined>(undefined);
-  const [isFailed, setFailed] = useState(false);
+  const client = useQueryClient();
+  const {
+    data: layout,
+    isFetchedAfterMount: isReady,
+    failureReason,
+  } = useQuery({ ...layoutQuery, refetchOnMount: 'always' });
   const [saveError, setSaveError] = useState<string | null>(null);
+  const { mutate } = useMutation({
+    mutationFn: ({ next, keepalive }: { next: Layout; keepalive: boolean }) =>
+      request('layout', {}, 'PUT', undefined, { body: next, keepalive }),
+    onSuccess: () => setSaveError(null),
+    onError: ({ message }) => setSaveError(message),
+  });
   const [saver] = useState(() =>
-    createSaver<Saved>(
-      (next, keepalive) =>
-        put(next, keepalive).then(
-          () => setSaveError(null),
-          (error: Error) => setSaveError(error.message),
-        ),
-      SAVE_MS,
-    ),
+    createSaver<Layout>((next, keepalive) => mutate({ next, keepalive }), SAVE_MS),
   );
-
-  useEffect(() => {
-    let isActive = true;
-    let timer: ReturnType<typeof setTimeout>;
-    const load = () =>
-      request<Layout | null>('layout')
-        .then((layout) => {
-          if (!isActive) return;
-          setFailed(false);
-          setSaved(repairLayout(layout));
-        })
-        .catch(() => {
-          if (!isActive) return;
-          setFailed(true);
-          timer = setTimeout(load, RETRY_MS);
-        });
-    void load();
-    return () => {
-      isActive = false;
-      clearTimeout(timer);
-    };
-  }, []);
 
   useEffect(() => {
     const onHide = () => saver.flush(true);
@@ -64,6 +41,7 @@ export function useLayout(present: string[]) {
     };
   }, [saver]);
 
+  const saved = useMemo(() => repairLayout(layout ?? null), [layout]);
   const key = present.join('\n');
   const closed = saved?.closed ?? [];
   const root = useMemo(() => {
@@ -71,15 +49,15 @@ export function useLayout(present: string[]) {
     const placed = saved ? saved.root : defaultLayout(windows.filter(isTape));
     return arrange(placed, saved?.closed ?? [], windows);
   }, [saved, key]);
-  const isReady = saved !== undefined;
-  const save = (next: Saved) => {
-    if (saver.change(next, isReady)) setSaved(next);
+  const save = (changed: Pick<Layout, 'root' | 'closed'>) => {
+    const next: Layout = { version: LAYOUT_VERSION, ...changed };
+    if (saver.change(next, isReady)) client.setQueryData(layoutQuery.queryKey, next);
   };
   const shown = leavesOf(root).filter((id) => present.includes(id));
   return {
     isReady,
     /** The service could not be asked; it is asked again. */
-    isFailed,
+    isFailed: !isReady && failureReason !== null,
     saveError,
     root,
     isOpen: (id: string) => shown.includes(id),

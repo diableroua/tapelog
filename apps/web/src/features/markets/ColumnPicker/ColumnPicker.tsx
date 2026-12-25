@@ -1,9 +1,9 @@
-import { useState } from 'react';
-import type { Market, Venue } from '../../../api';
+import { useQuery } from '@tanstack/react-query';
+import type { Market } from '../../../api';
 import { SearchSelect, tip } from '../../../components';
-import { usePolling } from '../../../hooks';
 import { defaultTicker, findTickers, recordedOf, type Coin } from '../helpers';
-import { TICKERS_REFRESH_MS, loadTickers } from '../tickers';
+import { tickersQuery } from '../queries';
+import { useAddMarket, useStopMarket } from '../useMarkets';
 import styles from './ColumnPicker.module.css';
 
 interface Props {
@@ -13,48 +13,41 @@ interface Props {
   /** The ticker the column shows, undefined when the exchange does not record the coin. */
   market: Market | undefined;
   onChoose: (market: Market) => void;
-  onAdd: (venue: Venue, symbol: string) => Promise<Market>;
-  onStop: (market: Market) => Promise<void>;
 }
 
 /** Ticker of the coin on one exchange. Recording starts only when the user asks for it. */
-export function ColumnPicker({ exchange, coin, markets, market, onChoose, onAdd, onStop }: Props) {
-  const [isBusy, setIsBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+export function ColumnPicker({ exchange, coin, markets, market, onChoose }: Props) {
+  const adding = useAddMarket(onChoose);
+  const stopping = useStopMarket();
+  const isBusy = adding.isPending || stopping.isPending;
+  const failure = adding.error ?? stopping.error;
   const venue = { exchange, type: coin.type };
-  const { data: tickers, error } = usePolling(
-    () => loadTickers(venue),
-    TICKERS_REFRESH_MS,
-    `${exchange}:${coin.type}`,
-  );
+  const { data: tickers, failureReason } = useQuery(tickersQuery(venue));
   const ofCoin = tickers?.filter((ticker) => ticker.base === coin.base) ?? [];
   const recorded = recordedOf(markets, exchange, coin);
   const offer = market ? undefined : defaultTicker(ofCoin, coin.base);
 
-  const run = async (work: () => Promise<void>) => {
-    setIsBusy(true);
-    setFailure(null);
-    try {
-      await work();
-    } catch (reason) {
-      setFailure(String(reason));
-    } finally {
-      setIsBusy(false);
-    }
+  /** A failure is shown until the next action. */
+  const forgetFailure = () => {
+    adding.reset();
+    stopping.reset();
   };
   const choose = (symbol: string) => {
-    void run(async () =>
-      onChoose(recorded.find((item) => item.symbol === symbol) ?? (await onAdd(venue, symbol))),
-    );
+    forgetFailure();
+    const known = recorded.find((item) => item.symbol === symbol);
+    if (known) onChoose(known);
+    else adding.mutate({ venue, symbol });
   };
   const stop = (stopped: Market) => {
     const message = `Stop recording ${stopped.symbol} on ${exchange}? Stored data stays.`;
-    if (window.confirm(message)) void run(() => onStop(stopped));
+    if (!window.confirm(message)) return;
+    forgetFailure();
+    stopping.mutate(stopped);
   };
   const isListed = ofCoin.length > 0 || recorded.length > 0;
   let absence = 'Loading…';
   if (tickers) absence = 'Not listed';
-  else if (error) absence = 'Cannot load tickers';
+  else if (failureReason) absence = 'Cannot load tickers';
 
   return (
     <div className={styles.picker}>
@@ -92,7 +85,7 @@ export function ColumnPicker({ exchange, coin, markets, market, onChoose, onAdd,
         </button>
       )}
       {!isListed && <span className="dim">{absence}</span>}
-      {failure && <span className="error">{failure}</span>}
+      {failure && <span className="error">{String(failure)}</span>}
     </div>
   );
 }

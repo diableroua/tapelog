@@ -1,57 +1,68 @@
-import { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo } from 'react';
 import { liveStream, request, statusOf, type SeriesRow } from '../../api';
-import { useLive } from '../../hooks';
+import { polling, useLive } from '../../hooks';
 import { bounds, type Period } from '../../lib';
 import { MAX_ROWS } from './constants';
 import { mergeRows } from './helpers';
 
-const RETRY_MS = 5000;
-
 interface Tape {
-  rows?: SeriesRow[];
+  rows?: SeriesRow[] | undefined;
   error?: string;
 }
 
 /** Stored series of the period, kept up to date by the live stream. rows is undefined while loading. */
 export function useTape(market: number, minUsd: number, period: Period): Tape {
-  const key = JSON.stringify([market, minUsd, period]);
-  const [state, setState] = useState<Tape & { key: string }>();
-  const [attempt, setAttempt] = useState(0);
+  const client = useQueryClient();
+  // Updates may have been missed before a connection, and labels appear when history has been loaded: a change of
+  // either is another key, so the tape is read again.
   const connections = useLive((live) => live.connections);
-  // Labels appear when history has been loaded, so the tape is read again.
   const isLoading = useLive((live) => statusOf(live, market)?.loadingTs != null);
+  const tape = JSON.stringify([market, minUsd, period]);
+  const queryKey = useMemo(
+    () => ['series', tape, connections, isLoading],
+    [tape, connections, isLoading],
+  );
 
-  useEffect(() => {
-    let isActive = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    /** Updates that arrive before the stored rows. */
-    let early: SeriesRow[] | null = [];
-    const apply = (rows: SeriesRow[], updates: SeriesRow[]) =>
-      mergeRows(rows, updates, period.name !== 'custom', MAX_ROWS);
-
-    const unsubscribe = liveStream.subscribe((_, series) => {
-      const updates = series.filter((row) => row.market === market && row.usd >= minUsd);
-      if (!updates.length) return;
-      if (early) early.push(...updates);
-      else setState((old) => old?.rows && { ...old, rows: apply(old.rows, updates) });
+  /** Calls `onRows` with the live series that belong to this tape. */
+  const follow = (onRows: (rows: SeriesRow[]) => void) =>
+    liveStream.subscribe((_, series) => {
+      const own = series.filter((row) => row.market === market && row.usd >= minUsd);
+      if (own.length) onRows(own);
     });
-    request<SeriesRow[]>('series', { market, minUsd, ...bounds(period, Date.now() + 60_000) })
-      .then((rows) => {
-        if (!isActive) return;
-        setState({ key, rows: apply(rows.slice(0, MAX_ROWS), early ?? []) });
-        early = null;
-      })
-      .catch((error: unknown) => {
-        if (!isActive) return;
-        setState({ key, error: String(error) });
-        timer = setTimeout(() => setAttempt((count) => count + 1), RETRY_MS);
-      });
-    return () => {
-      isActive = false;
-      clearTimeout(timer);
-      unsubscribe();
-    };
-  }, [key, market, minUsd, period, connections, isLoading, attempt]);
+  const merge = (rows: SeriesRow[], updates: SeriesRow[]) =>
+    mergeRows(rows, updates, period.name !== 'custom', MAX_ROWS);
 
-  return state?.key === key ? state : {};
+  const { data: rows, failureReason } = useQuery({
+    queryKey,
+    queryFn: async ({ signal }) => {
+      /** Updates that arrive before the stored rows. */
+      const early: SeriesRow[] = [];
+      const stop = follow((updates) => early.push(...updates));
+      try {
+        const params = { market, minUsd, ...bounds(period, Date.now() + 60_000) };
+        const stored = await request<SeriesRow[]>('series', params, 'GET', signal);
+        return merge(stored.slice(0, MAX_ROWS), early);
+      } finally {
+        stop();
+      }
+    },
+    // The same tape read again: its rows stay until the new ones are here.
+    placeholderData: (shown, previous) => (previous?.queryKey[1] === tape ? shown : undefined),
+    // `mergeRows` keeps the rows that did not change. React Query would compare them by their place in the list, and
+    // give copies of all when a new row comes on top.
+    structuralSharing: false,
+    ...polling<SeriesRow[]>(() => null),
+  });
+
+  useEffect(
+    () =>
+      follow((updates) =>
+        client.setQueryData<SeriesRow[]>(queryKey, (shown) => shown && merge(shown, updates)),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the key names everything `follow` and `merge` read
+    [client, queryKey],
+  );
+
+  return failureReason ? { error: String(failureReason) } : { rows };
 }
