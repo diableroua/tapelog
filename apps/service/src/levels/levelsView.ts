@@ -24,6 +24,23 @@ const REFERENCE: Alignment = { offset: 0, shift: 0 };
 
 const volumeOf = (row: LevelRow) => row.buyUsd + row.sellUsd;
 
+/** Alignment by the close differences over the period, checked against the reference's last common price. */
+function align(
+  storage: Reader,
+  reference: number,
+  market: number,
+  { fromTs, toTs, step }: LevelQuery,
+) {
+  const diffs = storage.bars.closeDiffs(reference, market, fromTs, toTs);
+  const price = diffs.at(-1)?.refClose ?? 0; // without common seconds there is no offset to check
+  return alignShift(
+    diffs.map((row) => row.diff),
+    step,
+    price,
+    DEFAULTS.maxOffsetShare,
+  );
+}
+
 /**
  * Levels of a market, aligned to the reference market unless it is the reference itself. `offline`: spans without
  * a connection since its last stored trade, see gapsOf.
@@ -45,29 +62,6 @@ export function levelColumn(
     gaps,
     isIncomplete: !areShortHoles(gaps),
   };
-}
-
-/** The columns and their sum aligned to the first column, the reference. */
-export const levelsView = (columns: LevelColumn[], step: number): LevelsView => ({
-  columns,
-  summary: summarize(columns, step),
-});
-
-/** Alignment by the close differences over the period, checked against the reference's last common price. */
-function align(
-  storage: Reader,
-  reference: number,
-  market: number,
-  { fromTs, toTs, step }: LevelQuery,
-) {
-  const diffs = storage.bars.closeDiffs(reference, market, fromTs, toTs);
-  const price = diffs.at(-1)?.refClose ?? 0; // without common seconds there is no offset to check
-  return alignShift(
-    diffs.map((row) => row.diff),
-    step,
-    price,
-    DEFAULTS.maxOffsetShare,
-  );
 }
 
 /**
@@ -99,3 +93,9 @@ function summarize(columns: LevelColumn[], step: number): SummaryRow[] {
   }
   return [...summary.values()].sort((a, b) => b.level - a.level);
 }
+
+/** The columns and their sum aligned to the first column, the reference. */
+export const levelsView = (columns: LevelColumn[], step: number): LevelsView => ({
+  columns,
+  summary: summarize(columns, step),
+});

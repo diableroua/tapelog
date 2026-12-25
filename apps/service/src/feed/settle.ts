@@ -14,28 +14,14 @@ type Stores = Pick<Storage, 'series' | 'bars'>;
 /** Series further apart than this are settled with separate reads, so that old ones do not read all bars between. */
 const MAX_GROUP_MS = HOUR;
 
-/** Fills in what happened after series of [fromTs, toTs), as known by `now`. Returns the changed rows. */
-export function settle(
-  storage: Stores,
-  market: number,
-  fromTs: number,
-  now: number,
-  toTs = now,
-): SeriesRow[] {
-  const changed: SettledRow[] = [];
-  let group: SeriesRow[] = [];
-  const finish = () => {
-    if (group.length) changed.push(...settleGroup(storage, market, group, now));
-    group = [];
-  };
-  for (const row of storage.series.unsettled(market, fromTs, toTs)) {
-    if (group.length && row.knownTs - group[0]!.knownTs > MAX_GROUP_MS) finish();
-    group.push(row);
-  }
-  finish();
-  if (changed.length) storage.series.saveAftermath(changed);
-  return changed.map(({ settled: _, ...row }) => row);
+function withAftermath(row: SeriesRow, bars: Bar[], now: number): SeriesRow {
+  const { retention, revertedTs } = aftermath(row, bars, now);
+  const [ret10, ret60, ret300] = retention as [number | null, number | null, number | null];
+  return { ...row, ret10, ret60, ret300, revertedTs: row.label === 'pushed' ? revertedTs : null };
 }
+
+const isChanged = (row: SeriesRow, next: SeriesRow) =>
+  (['ret10', 'ret60', 'ret300', 'revertedTs'] as const).some((field) => next[field] !== row[field]);
 
 function settleGroup(
   { bars: store }: Stores,
@@ -58,11 +44,25 @@ function settleGroup(
   return changed;
 }
 
-function withAftermath(row: SeriesRow, bars: Bar[], now: number): SeriesRow {
-  const { retention, revertedTs } = aftermath(row, bars, now);
-  const [ret10, ret60, ret300] = retention as [number | null, number | null, number | null];
-  return { ...row, ret10, ret60, ret300, revertedTs: row.label === 'pushed' ? revertedTs : null };
+/** Fills in what happened after series of [fromTs, toTs), as known by `now`. Returns the changed rows. */
+export function settle(
+  storage: Stores,
+  market: number,
+  fromTs: number,
+  now: number,
+  toTs = now,
+): SeriesRow[] {
+  const changed: SettledRow[] = [];
+  let group: SeriesRow[] = [];
+  const finish = () => {
+    if (group.length) changed.push(...settleGroup(storage, market, group, now));
+    group = [];
+  };
+  for (const row of storage.series.unsettled(market, fromTs, toTs)) {
+    if (group.length && row.knownTs - group[0]!.knownTs > MAX_GROUP_MS) finish();
+    group.push(row);
+  }
+  finish();
+  if (changed.length) storage.series.saveAftermath(changed);
+  return changed.map(({ settled: _, ...row }) => row);
 }
-
-const isChanged = (row: SeriesRow, next: SeriesRow) =>
-  (['ret10', 'ret60', 'ret300', 'revertedTs'] as const).some((field) => next[field] !== row[field]);

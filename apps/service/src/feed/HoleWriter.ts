@@ -17,6 +17,18 @@ interface Options {
   isRanking: boolean;
 }
 
+function rankerAfter(storage: Storage, market: number, left: Segment | undefined): MarketRanker {
+  if (!left) return new MarketRanker();
+  const segments = storage.segments.list(market);
+  return rankerAt(
+    storage,
+    market,
+    segments,
+    segments.findIndex(({ id }) => id === left.id),
+    left.toTs + 1,
+  );
+}
+
 /** Saves trades of one hole as a continuation of the segment before it. */
 export class HoleWriter {
   #storage: Storage;
@@ -81,16 +93,4 @@ export class HoleWriter {
     this.#settledTs = this.#reachedTs;
     this.#committedAt = Date.now();
   }
-}
-
-function rankerAfter(storage: Storage, market: number, left: Segment | undefined): MarketRanker {
-  if (!left) return new MarketRanker();
-  const segments = storage.segments.list(market);
-  return rankerAt(
-    storage,
-    market,
-    segments,
-    segments.findIndex(({ id }) => id === left.id),
-    left.toTs + 1,
-  );
 }

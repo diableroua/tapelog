@@ -30,6 +30,10 @@ export function usePolling<T>(
     let timer: ReturnType<typeof setTimeout> | undefined;
     let isDue = false;
 
+    const whenShown = (work: () => Promise<void>) => {
+      if (document.hidden) isDue = true;
+      else void work();
+    };
     const run = async () => {
       let delay = everyMs;
       try {
@@ -41,11 +45,7 @@ export function usePolling<T>(
         setState((old) => ({ ...(old.key === key ? old : { key }), error: messageOf(error) }));
         delay ??= RETRY_MS;
       }
-      if (delay !== null) timer = setTimeout(runWhenShown, delay);
-    };
-    const runWhenShown = () => {
-      if (document.hidden) isDue = true;
-      else void run();
+      if (delay !== null) timer = setTimeout(() => whenShown(run), delay);
     };
     const resume = () => {
       if (document.hidden || !isDue) return;
@@ -54,7 +54,7 @@ export function usePolling<T>(
     };
 
     document.addEventListener('visibilitychange', resume);
-    runWhenShown();
+    whenShown(run);
     return () => {
       controller.abort();
       clearTimeout(timer);

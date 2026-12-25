@@ -51,18 +51,6 @@ it('upgrades a database made before versions were counted', () => {
   }
 });
 
-it('opens a database read-only without changing its schema', () => {
-  const { path, keep } = tempDatabase();
-  makeVersion3(path, `(2, 'Binance', 'coinm', 'BTCUSD_PERP', 100, 0.1, 10)`);
-  const reader = keep(openStorage(path, { isReadOnly: true }));
-  expect(reader.segments.list(0)).toEqual([]);
-  expect(() => reader.segments.add(0, { firstId: 1, lastId: 1, fromTs: 0, toTs: 0 })).toThrow(
-    /readonly/,
-  );
-  reader.close();
-  expect(userVersion(keep(new DatabaseSync(path)))).toBe(3);
-});
-
 /** A database left by the version that recorded only Binance, holding the given extra tickers. */
 function makeVersion3(path: string, values: string) {
   const old = new DatabaseSync(path);
@@ -77,6 +65,18 @@ function makeVersion3(path: string, values: string) {
 
 const userVersion = (db: DatabaseSync) =>
   (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+
+it('opens a database read-only without changing its schema', () => {
+  const { path, keep } = tempDatabase();
+  makeVersion3(path, `(2, 'Binance', 'coinm', 'BTCUSD_PERP', 100, 0.1, 10)`);
+  const reader = keep(openStorage(path, { isReadOnly: true }));
+  expect(reader.segments.list(0)).toEqual([]);
+  expect(() => reader.segments.add(0, { firstId: 1, lastId: 1, fromTs: 0, toTs: 0 })).toThrow(
+    /readonly/,
+  );
+  reader.close();
+  expect(userVersion(keep(new DatabaseSync(path)))).toBe(3);
+});
 
 it('leaves a database at its old version when a step of an upgrade fails', () => {
   const { path, keep } = tempDatabase();

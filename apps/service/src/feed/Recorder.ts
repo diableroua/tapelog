@@ -17,6 +17,10 @@ interface Options {
 
 const keyOf = ({ exchange, type }: Venue) => `${exchange}:${type}`;
 
+function venueOf({ name, type }: Exchange): Venue {
+  return { exchange: name, type };
+}
+
 /** Records the tickers chosen by the user, each through a connection of its own. */
 export class Recorder {
   #storage: Storage;
@@ -145,8 +149,4 @@ export class Recorder {
     recording?.closeStream();
     recording?.feed.close();
   }
-}
-
-function venueOf({ name, type }: Exchange): Venue {
-  return { exchange: name, type };
 }
