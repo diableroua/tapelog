@@ -58,11 +58,10 @@ export function LevelsBoard({
   const { data: view, error } = useStore(levels, (value) => value);
   const primary = columns.find(({ market }) => market)?.market;
   const columnOf = (market: Market) => view?.columns.find((column) => column.market === market.id);
-  const nothing = columns.length
-    ? `${coin.base} is not recorded on the exchanges shown. Start recording it in a column above.`
-    : hasExchanges
-      ? 'Every exchange is hidden. Tick one in the filters.'
-      : `No connected exchange offers ${TYPE_NAMES[coin.type]} markets. Choose another type.`;
+  let nothing = `No connected exchange offers ${TYPE_NAMES[coin.type]} markets. Choose another type.`;
+  if (columns.length) {
+    nothing = `${coin.base} is not recorded on the exchanges shown. Start recording it in a column above.`;
+  } else if (hasExchanges) nothing = 'Every exchange is hidden. Tick one in the filters.';
 
   return (
     <div class={styles.board} style={{ '--columns': columns.length }}>

@@ -46,5 +46,7 @@ export function time(ts: number, withSeconds = true): string {
 }
 
 /** Global class for the colour of a signed value. */
-export const tone = (value: number | null) =>
-  value === null || value === 0 ? '' : value > 0 ? 'up' : 'down';
+export function tone(value: number | null) {
+  if (value === null || value === 0) return '';
+  return value > 0 ? 'up' : 'down';
+}

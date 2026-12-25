@@ -58,8 +58,10 @@ export class BybitRest {
 
   /** Throws at once on an error code other than a busy one: asking again would not change the answer. */
   async #get<T>(path: string, attempts?: number): Promise<T> {
-    const busyOf = ({ retCode }: Answer<T>) =>
-      RATE_LIMIT.has(retCode) ? 'rate' : BUSY.has(retCode) ? 'busy' : undefined;
+    const busyOf = ({ retCode }: Answer<T>) => {
+      if (RATE_LIMIT.has(retCode)) return 'rate';
+      return BUSY.has(retCode) ? 'busy' : undefined;
+    };
     const options = { name: 'Bybit REST', limiter: this.#limiter, attempts, busyOf };
     const { retCode, retMsg, result } = await fetchJson<Answer<T>>(
       `${URL}/${path}`,

@@ -18,6 +18,13 @@ interface Props {
   highlight: Highlight | null;
 }
 
+function markOf(row: SeriesRow, highlight: Highlight | null) {
+  if (!highlight) return null;
+  const { step, shift, level, isChosen } = highlight;
+  if (!isAtLevel(row.lastPrice, step, shift, level)) return null;
+  return isChosen ? 'chosen' : 'pointed';
+}
+
 /** Stands still while the pointer is over it. */
 export function TapeTable({ rows: loaded, error, tickSize, labels, highlight }: Props) {
   const { rows, isPaused, waiting, pause, resume } = usePause(loaded ?? []);
@@ -73,14 +80,7 @@ export function TapeTable({ rows: loaded, error, tickSize, labels, highlight }: 
                 row={row}
                 tickSize={tickSize}
                 labels={labels}
-                mark={
-                  highlight &&
-                  isAtLevel(row.lastPrice, highlight.step, highlight.shift, highlight.level)
-                    ? highlight.isChosen
-                      ? 'chosen'
-                      : 'pointed'
-                    : null
-                }
+                mark={markOf(row, highlight)}
               />
             ))}
           </tbody>

@@ -23,12 +23,11 @@ const idsOf = (list: RawRestTrade[]) => list.map((trade) => trade.execId).revers
 let answers: ((list: RawRestTrade[] | Error | Response) => void)[];
 beforeEach(() => {
   answers = [];
-  const answer = (list: RawRestTrade[] | Error | Response) =>
-    list instanceof Error
-      ? Promise.reject(list)
-      : list instanceof Response
-        ? list
-        : Response.json({ retCode: 0, retMsg: 'OK', result: { list } });
+  const answer = (list: RawRestTrade[] | Error | Response) => {
+    if (list instanceof Error) return Promise.reject(list);
+    if (list instanceof Response) return list;
+    return Response.json({ retCode: 0, retMsg: 'OK', result: { list } });
+  };
   vi.stubGlobal(
     'fetch',
     vi.fn(() => new Promise((resolve) => answers.push((list) => resolve(answer(list))))),

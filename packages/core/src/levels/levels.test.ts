@@ -93,7 +93,8 @@ describe('ReactionTracker', () => {
       });
       if (!end) return [];
       const fade = toBps(entryPrice, end[1], side);
-      const result = end[0] - entryTs >= 30_000 ? 'none' : fade >= 10 ? 'held' : 'broken';
+      let result = fade >= 10 ? 'held' : 'broken';
+      if (end[0] - entryTs >= 30_000) result = 'none';
       return [{ entryTs, exitTs: end[0], result }];
     });
     const byEntry = <T extends { entryTs: number }>(items: T[]) =>

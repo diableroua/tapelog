@@ -39,6 +39,13 @@ const quietRange = (price: number, xBps: number) => ({
 const reactionBps = (step: number, xBps: number, price: number) =>
   Math.max(xBps, (step / price) * 10_000) * (1 - 1e-9);
 
+/** undefined while neither X nor the horizon is reached. */
+function resultOf(fadeBps: number, xBps: number, lateMs: number): Result | undefined {
+  if (lateMs >= 0) return 'none';
+  if (fadeBps >= xBps) return 'held';
+  return fadeBps <= -xBps ? 'broken' : undefined;
+}
+
 /**
  * Which comes first from the entry price: X against the approach, X along it, or the horizon.
  * X is `xBps`, but never less than one step at the entry price: a smaller move can stay inside the level.
@@ -89,8 +96,7 @@ export class ReactionTracker<T extends Visit> {
         const lateMs = trade.ts - ts - this.#horizonMs;
         if (lateMs > this.#maxLagMs) return false;
         const fadeBps = toBps(price, trade.price, visit.approach === 1 ? -1 : 1);
-        const result =
-          lateMs >= 0 ? 'none' : fadeBps >= xBps ? 'held' : fadeBps <= -xBps ? 'broken' : undefined;
+        const result = resultOf(fadeBps, xBps, lateMs);
         if (!result) return true;
         done.push({
           visit,

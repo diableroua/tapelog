@@ -48,7 +48,9 @@ export function useGridFocus(
     if (isByKeys && !grid.current?.contains(document.activeElement)) setIsByKeys(false);
   });
   const has = (level: number | null | undefined) => rows.some((row) => row.level === level);
-  const level = has(focused?.level) ? focused!.level : has(home) ? home : (rows[0]?.level ?? null);
+  let level = rows[0]?.level ?? null;
+  if (has(focused?.level)) level = focused!.level;
+  else if (has(home)) level = home;
   const active: GridCell | null =
     level === null ? null : { level, column: focused?.column ?? SUMMARY_COLUMN };
 

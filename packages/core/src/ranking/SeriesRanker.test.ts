@@ -13,7 +13,7 @@ describe('SeriesRanker', () => {
   const probe = (size: number, effect = 300) => {
     const ranker = new SeriesRanker({ windowMs: 1_000_000, classBounds: [90, 99] });
     for (let i = 0; i < 1000; i++) {
-      const sizeClass = i < 900 ? 0 : i < 990 ? 1 : 2;
+      const sizeClass = [900, 990].filter((bound) => i >= bound).length;
       ranker.add(i, 2 * i, [100, 300, 500][sizeClass]!, sizeClass);
     }
     return ranker.rank(1000, size, effect);

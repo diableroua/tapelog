@@ -223,7 +223,8 @@ export function nextScroll(state: ScrollState, event: ScrollEvent): ScrollState 
     const canGo = !isHeld || !state.isFollowing;
     return { ...next, phase: canGo && (isDue || isOut) ? 'go' : 'done' };
   }
-  return { ...next, phase: !isDue ? 'done' : hasPrice ? 'go' : 'waiting' };
+  if (!isDue) return { ...next, phase: 'done' };
+  return { ...next, phase: hasPrice ? 'go' : 'waiting' };
 }
 
 /** Where a line is in the scrolled content, and what the grid shows of it: the sticky heads cover its top. */

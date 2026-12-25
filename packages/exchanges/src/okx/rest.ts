@@ -64,8 +64,10 @@ export class OkxRest {
     const query = new URLSearchParams(
       Object.entries(params).map(([key, value]) => [key, String(value)]),
     );
-    const busyOf = ({ code }: Reply<T>) =>
-      code === RATE_LIMIT ? 'rate' : BUSY.has(code) ? 'busy' : undefined;
+    const busyOf = (reply: Reply<T>) => {
+      if (reply.code === RATE_LIMIT) return 'rate';
+      return BUSY.has(reply.code) ? 'busy' : undefined;
+    };
     const options = { name: 'OKX REST', limiter: this.#limiter, pauseMs: PAUSE_MS, busyOf };
     const { code, msg, data } = await fetchJson<Reply<T>>(
       `${URL}/${path}?${query}`,

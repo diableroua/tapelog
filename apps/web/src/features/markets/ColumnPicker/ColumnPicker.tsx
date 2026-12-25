@@ -51,6 +51,9 @@ export function ColumnPicker({ exchange, coin, markets, market, onChoose, onAdd,
     if (window.confirm(message)) void run(() => onStop(market));
   };
   const isListed = ofCoin.length > 0 || recorded.length > 0;
+  let absence = 'Loading…';
+  if (tickers) absence = 'Not listed';
+  else if (error) absence = 'Cannot load tickers';
 
   return (
     <div class={styles.picker}>
@@ -86,11 +89,7 @@ export function ColumnPicker({ exchange, coin, markets, market, onChoose, onAdd,
           Record {offer.symbol}
         </button>
       )}
-      {!isListed && (
-        <span class="dim">
-          {tickers ? 'Not listed' : error ? 'Cannot load tickers' : 'Loading…'}
-        </span>
-      )}
+      {!isListed && <span class="dim">{absence}</span>}
       {failure && <span class="error">{failure}</span>}
     </div>
   );

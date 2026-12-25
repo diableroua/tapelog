@@ -94,7 +94,7 @@ export function insertWindow(
       children: isFirst ? [id, other] : [other, id],
       sizes: isFirst ? [share, 1 - share] : [1 - share, share],
     });
-  const targets = target === null ? [] : typeof target === 'string' ? [target] : target;
+  const targets = typeof target === 'string' ? [target] : (target ?? []);
   const holdsAll = (other: TileNode) => targets.every((each) => leavesOf(other).includes(each));
   const visit = (other: TileNode): TileNode | null => {
     if (typeof other === 'string') return place(other);
@@ -130,7 +130,10 @@ export function insertWindow(
 }
 
 export const swapWindows = (node: TileNode | null, a: string, b: string) =>
-  mapLeaves(node, (id) => (id === a ? b : id === b ? a : id));
+  mapLeaves(node, (id) => {
+    if (id === a) return b;
+    return id === b ? a : id;
+  });
 
 /** Moves window `id` onto `target` as `drop` says. */
 export function moveWindow(node: TileNode | null, id: string, target: string, drop: Drop) {
@@ -233,5 +236,8 @@ export function dragSizes(splitter: Splitter, px: number, minPx: number): number
   const pair = sizes[before]! + sizes[after]!;
   const min = Math.min(minPx / unit, pair / 2);
   const first = Math.min(pair - min, Math.max(min, sizes[before]! + px / unit));
-  return sizes.map((size, i) => (i === before ? first : i === after ? pair - first : size));
+  return sizes.map((size, i) => {
+    if (i === before) return first;
+    return i === after ? pair - first : size;
+  });
 }

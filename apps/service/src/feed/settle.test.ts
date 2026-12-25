@@ -40,7 +40,7 @@ function storeSeries(label: SeriesRow['label']) {
     trades: 3,
     effectBps: 200,
     sizeRank: 99.5,
-    efficiency: label === 'pushed' ? 95 : label === 'absorbed' ? 5 : 50,
+    efficiency: label ? { pushed: 95, absorbed: 5 }[label] : 50,
     label,
     ret10: null,
     ret60: null,

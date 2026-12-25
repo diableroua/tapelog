@@ -15,8 +15,10 @@ interface Searchable {
 /** Items containing the text: recorded ones first, then those starting with it, then by volume. */
 function search<T extends Searchable>(items: T[], text: string): T[] {
   const query = text.trim().toUpperCase();
-  const rank = ({ name, isRecorded }: T) =>
-    isRecorded ? 0 : name.toUpperCase().startsWith(query) ? 1 : 2;
+  const rank = ({ name, isRecorded }: T) => {
+    if (isRecorded) return 0;
+    return name.toUpperCase().startsWith(query) ? 1 : 2;
+  };
   return items
     .filter(({ name }) => name.toUpperCase().includes(query))
     .sort((a, b) => rank(a) - rank(b) || (b.volumeUsd ?? 0) - (a.volumeUsd ?? 0))

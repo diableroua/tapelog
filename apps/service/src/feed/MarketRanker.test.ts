@@ -41,7 +41,7 @@ const past: RankEntry[] = Array.from({ length: 100 }, (_, k) => ({
   side: 1,
   size: 2 * k,
   effect: k >= 90 && k < 99 ? (k - 89) * 100 : 0,
-  sizeClass: k < 90 ? 0 : k < 99 ? 1 : 2,
+  sizeClass: [90, 99].filter((bound) => k >= bound).length,
 }));
 /** Covered since 1000, so a probe from 1000 + DAY on is past the warm-up, and the past entries are in its window. */
 const COVERED_FROM = 1000;

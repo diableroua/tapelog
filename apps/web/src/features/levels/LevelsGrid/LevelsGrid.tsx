@@ -90,11 +90,10 @@ export function LevelsGrid(props: Props) {
     props.onSelect({ market, level: cell.level + shift, aligned: cell.level, reference, step });
   };
 
-  const note = !view
-    ? !error && 'Loading…'
-    : !all.length
-      ? 'No data for this period yet'
-      : !rows.length && `No trades within ±${rangePct}% of the price`;
+  let note: string | false = false;
+  if (!view) note = !error && 'Loading…';
+  else if (!all.length) note = 'No data for this period yet';
+  else if (!rows.length) note = `No trades within ±${rangePct}% of the price`;
   return (
     <div
       ref={grid}
