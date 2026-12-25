@@ -25,103 +25,103 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 
 | Rule | Tests | Verdict |
 |---|---|---|
-| Series: same side, pauses ≤ 50 ms, known 50 ms after last trade | `series/SeriesBuilder.test.ts:8` | proven (C9, C10) |
-| Effect in bps from price before to last price, signed by side | `series/SeriesBuilder.test.ts:8`, `levels/levels.test.ts:38` | proven (C11) |
-| First trade starts a series only with a known price before it | `series/SeriesBuilder.test.ts:25` | proven |
+| Series: same side, pauses ≤ 50 ms, known 50 ms after last trade | `series/SeriesBuilder.test.ts:14` | proven (C9, C10) |
+| Effect in bps from price before to last price, signed by side | `series/SeriesBuilder.test.ts:14`, `levels/levels.test.ts:38` | proven (C11) |
+| First trade starts a series only with a known price before it | `series/SeriesBuilder.test.ts:43` | proven |
 | Percentile: equal values count half, window of the past 24 h | `ranking/RollingRank.test.ts:6` (seeded, direct count) | proven (C7, C8) |
 | Size classes 0–90, 90–99, 99–100; efficiency ranked within the class | `ranking/SeriesRanker.test.ts:23,28,33` | proven (C5, C6) |
 | Pushed: efficiency ≥ 80 and effect > 0 | `ranking/labelOf.test.ts:10,16` | proven (C1, C4) |
 | Absorbed: efficiency ≤ 20 | `ranking/labelOf.test.ts:22` | proven (C2) |
 | Labels only at size percentile ≥ 99 | `ranking/labelOf.test.ts:29` | proven (C3) |
 | `sizeBin`, `effectBin` (stored ranks depend on them) | `ranking/bins.test.ts:6,13,20,28` | proven (C16) |
-| Retention at 10 s, 1 min, 5 min; unknown before its time | `bars/bars.test.ts:40,56` | proven (C13) |
-| Retention unknown without a bar in the 10 s before | `bars/bars.test.ts:66` (exactly 10 s and 1 ms more) | proven (C12) |
-| Reverted: lost ≥ 50 % of a positive effect, sell side from the high | `bars/bars.test.ts:48,79` | proven (C14) |
-| Reverted only within 1 min | `bars/bars.test.ts:73` | proven (C15) |
-| Bars and minute × level cells | `bars/bars.test.ts:8` | proven |
+| Retention at 10 s, 1 min, 5 min; unknown before its time | `bars/bars.test.ts:56,72` | proven (C13) |
+| Retention unknown without a bar in the 10 s before | `bars/bars.test.ts:86` (exactly 10 s and 1 ms more) | proven (C12) |
+| Reverted: lost ≥ 50 % of a positive effect, sell side from the high | `bars/bars.test.ts:64,99` | proven (C14) |
+| Reverted only within 1 min | `bars/bars.test.ts:93` | proven (C15) |
+| Bars and minute × level cells | `bars/bars.test.ts:20` | proven |
 | Level bucket, edge price goes up | `levels/levels.test.ts:26` | proven (C17) |
 | New visit only after a move of one step away | `levels/levels.test.ts:15` | proven (C18) |
-| Held/broken: which X comes first, a move of exactly X counts; none at the horizon | `levels/levels.test.ts:38,50,74,108` | proven (C19, C20) |
-| X never less than one step at the entry price, both directions; exactly one step counts whatever the rounding, also when X equals the step | `levels/levels.test.ts:126,145,165,177`, `levels/levelHistory.test.ts:38,50` | proven (C30–C37) |
-| Unknown result after a data gap (parts never joined) | `levels/levelHistory.test.ts:56`, `levels/levels.test.ts:190` | proven |
-| Order of high and low inside a 1 s bar (rising: open, low, high, close) | `levels/levelHistory.test.ts:23` | proven (C21) |
+| Held/broken: which X comes first, a move of exactly X counts; none at the horizon | `levels/levels.test.ts:38,50,74,110` | proven (C19, C20) |
+| X never less than one step at the entry price, both directions; exactly one step counts whatever the rounding, also when X equals the step | `levels/levels.test.ts:132,156,176,191`, `levels/levelHistory.test.ts:44,56` | proven (C30–C37) |
+| Unknown result after a data gap (parts never joined) | `levels/levelHistory.test.ts:66`, `levels/levels.test.ts:207` | proven |
+| Order of high and low inside a 1 s bar (rising: open, low, high, close) | `levels/levelHistory.test.ts:29` | proven (C21) |
 | Base step ≈ 0.02 % of price, 1/2/5 × 10ⁿ, tick allows | `levels/steps.test.ts:4,13` | proven (C25 equivalent, see below) |
-| Alignment: median offset, shift rounded, no −0, > 2 % not aligned | `levels/align.test.ts:26-41` | proven (C22) |
-| Confirmation: nearest-rank 80th percentile | `levels/align.test.ts:49` | proven (C23) |
+| Alignment: median offset, shift rounded, no −0, > 2 % not aligned | `levels/align.test.ts:26-44` | proven (C22) |
+| Confirmation: nearest-rank 80th percentile | `levels/align.test.ts:52` | proven (C23) |
 | Short holes: total ≤ 5 min | `params.test.ts:4` | proven (C24) |
-| Batch equals trade by trade; volume conserved (bars, cells, series) | `properties.test.ts:33,90,110,120,140` (seeds 1–3) | proven (C26–C29) |
+| Batch equals trade by trade; volume conserved (bars, cells, series) | `properties.test.ts:41,100,120,136,157` (seeds 1–3) | proven (C26–C29) |
 | No lookahead: series, ranks, labels and aftermath at t ignore trades after t | `properties.test.ts:179` (seeds 1–3) | proven (LA1–LA4) |
 
 ## packages/exchanges
 
 | Rule | Tests | Verdict |
 |---|---|---|
-| Consecutive ids: a jump is not next, repeats dropped (Binance, OKX) | `binance/BinanceExchange.test.ts:45`, `okx/OkxExchange.test.ts:102` | proven (E1, E2) |
-| Restart continues after the stored trade (`after`) | `binance/...:59,69`, `okx/...:114`, `RecentIds.test.ts:280-328`, `bybit/BybitExchange.test.ts:208`, `hyperliquid/...:192` | proven (E2, E6) |
-| `loadHole` gives every trade or throws on a missing id | `sequential/loadHole.test.ts:58,73,137` | proven (E3, E5) |
-| Archive for closed days, REST for the rest; holes < 30 min via REST | `sequential/loadHole.test.ts:46,88,100,248,255,261` | proven (E4) |
-| Futures REST reaches 2 days: older holes from archives | `sequential/loadHole.test.ts:100` | proven |
-| First trade proves days without archive are empty: id 0 spot, id 1 futures | `binance/BinanceExchange.test.ts:79,142,147` | proven (E21) |
-| OKX archive days 16:00–16:00 UTC | `sequential/loadHole.test.ts:158-171`, `okx/OkxExchange.test.ts:147` | proven |
-| Same trade from stream, REST and archive (size in coins, ms, aggressor) | `binance/rest.test.ts:5,13`, `binance/archive/archive.test.ts`, `okx/trades.test.ts`, `bybit/trades.test.ts:15` | proven (E10, E11, E12) |
-| A recorded minute of trades sums to the exchange's own 1-minute candle | `binance/minute.test.ts:19,30`, `okx/minute.test.ts:46`, `bybit/minute.test.ts:18`, `hyperliquid/minute.test.ts:17` | proven (E22–E25) |
-| Bybit archive time: 4th decimal dropped | `bybit/archive.test.ts:40-56` | proven (E14) |
-| Bybit day read in parts that end where a ms ends | `bybit/loadHole.test.ts:227` | proven (BY1, BY2) |
+| Consecutive ids: a jump is not next, repeats dropped (Binance, OKX) | `binance/BinanceExchange.test.ts:53`, `okx/OkxExchange.test.ts:124` | proven (E1, E2) |
+| Restart continues after the stored trade (`after`) | `binance/...:59,69`, `okx/...:114`, `RecentIds.test.ts:303-351`, `bybit/BybitExchange.test.ts:226`, `hyperliquid/...:192` | proven (E2, E6) |
+| `loadHole` gives every trade or throws on a missing id | `sequential/loadHole.test.ts:62,77,145` | proven (E3, E5) |
+| Archive for closed days, REST for the rest; holes < 30 min via REST | `sequential/loadHole.test.ts:46,92,106,264,271,277` | proven (E4) |
+| Futures REST reaches 2 days: older holes from archives | `sequential/loadHole.test.ts:106` | proven |
+| First trade proves days without archive are empty: id 0 spot, id 1 futures | `binance/BinanceExchange.test.ts:87,158,163` | proven (E21) |
+| OKX archive days 16:00–16:00 UTC | `sequential/loadHole.test.ts:168-183`, `okx/OkxExchange.test.ts:170` | proven |
+| Same trade from stream, REST and archive (size in coins, ms, aggressor) | `binance/rest.test.ts:5,14`, `binance/archive/archive.test.ts`, `okx/trades.test.ts`, `bybit/trades.test.ts:17` | proven (E10, E11, E12) |
+| A recorded minute of trades sums to the exchange's own 1-minute candle | `binance/minute.test.ts:33,44`, `okx/minute.test.ts:47`, `bybit/minute.test.ts:18`, `hyperliquid/minute.test.ts:25` | proven (E22–E25) |
+| Bybit archive time: 4th decimal dropped | `bybit/archive.test.ts:44-60` | proven (E14) |
+| Bybit day read in parts that end where a ms ends | `bybit/loadHole.test.ts:268` | proven (BY1, BY2) |
 | A limit of the exchange is told from a failure by its type (`HistoryLimit`): Bybit days without an archive until 3 h after them, Hyperliquid trades beyond the last 10, but not a list that is empty or ends before the hole does | `bybit/loadHole.test.ts`, `hyperliquid/HyperliquidExchange.test.ts` | proven (BY3–BY5, HL1–HL6) |
-| Hyperliquid `B`/`A` aggressor side | `hyperliquid/HyperliquidExchange.test.ts:124` | proven (E13) |
+| Hyperliquid `B`/`A` aggressor side | `hyperliquid/HyperliquidExchange.test.ts:147` | proven (E13) |
 | `kPEPE` is `1000PEPE` | `hyperliquid/tickers.test.ts:5` | proven (E15) |
-| Unordered ids: snapshot past the last trade continues as next | `RecentIds.test.ts:108-170`, `bybit/...:165`, `hyperliquid/...:146` | proven (E6) |
-| Late trade or snapshot trade never received: reported once via `onMissed` | `RecentIds.test.ts:71,170-271`, `bybit/...:178` | proven (E7) |
-| `HoleCursor`: ends by id, cut oldest ms, refuses foreign sources | `HoleCursor.test.ts:37-130` | proven (E8, E9) |
-| Silence 15 s reconnects; pings; restart on handler error | `openSocket.test.ts:51-194` | proven (E16) |
-| An outage is logged at its start with the reason and at its end with its length since the last message, sleep of the PC included; retries and a close on purpose are not | `openSocket.test.ts:220-328` | proven (OS1–OS12) |
-| Retry codes (OKX 500xx, Bybit 10006/10429), 429 holds the limiter; 5 attempts 2/4/8/16 s apart | `fetchJson.test.ts:32,44,51,63,85`, `okx/rest.test.ts:75`, `bybit/tickers.test.ts:70` | proven (E17, DL5) |
-| OKX REST paging by id and by time | `okx/rest.test.ts:31-54` | proven (E20) |
-| Archives: two at once, 9 days kept, broken file deleted | `archive/readArchive.test.ts:30-127` (promise reactions drained, no real waits) | proven (E18, E19) |
-| Archive download: stall restarts, 4 attempts, part file removed, checksum | `archive/downloadFile.test.ts:45-188` | proven (DL1–DL4) |
-| Zip rows in batches that never cut a row | `archive/unzipRows.test.ts:20` | proven (UZ1) |
-| Hyperliquid: listed coins only, one socket, answer timeout restarts | `hyperliquid/HyperliquidExchange.test.ts:220-426` | proven (sampled) |
+| Unordered ids: snapshot past the last trade continues as next | `RecentIds.test.ts:119-181`, `bybit/...:165`, `hyperliquid/...:146` | proven (E6) |
+| Late trade or snapshot trade never received: reported once via `onMissed` | `RecentIds.test.ts:73,181-294`, `bybit/...:178` | proven (E7) |
+| `HoleCursor`: ends by id, cut oldest ms, refuses foreign sources | `HoleCursor.test.ts:39-157` | proven (E8, E9) |
+| Silence 15 s reconnects; pings; restart on handler error | `openSocket.test.ts:58-201` | proven (E16) |
+| An outage is logged at its start with the reason and at its end with its length since the last message, sleep of the PC included; retries and a close on purpose are not | `openSocket.test.ts:229-343` | proven (OS1–OS12) |
+| Retry codes (OKX 500xx, Bybit 10006/10429), 429 holds the limiter; 5 attempts 2/4/8/16 s apart | `fetchJson.test.ts:37,51,62,76,99`, `okx/rest.test.ts:94`, `bybit/tickers.test.ts:87` | proven (E17, DL5) |
+| OKX REST paging by id and by time | `okx/rest.test.ts:40-67` | proven (E20) |
+| Archives: two at once, 9 days kept, broken file deleted | `archive/readArchive.test.ts:40-143` (promise reactions drained, no real waits) | proven (E18, E19) |
+| Archive download: stall restarts, 4 attempts, part file removed, checksum | `archive/downloadFile.test.ts:45-204` | proven (DL1–DL4) |
+| Zip rows in batches that never cut a row | `archive/unzipRows.test.ts:22` | proven (UZ1) |
+| Hyperliquid: listed coins only, one socket, answer timeout restarts | `hyperliquid/HyperliquidExchange.test.ts:247-426` | proven (sampled) |
 
 ## apps/service
 
 | Rule | Tests | Verdict |
 |---|---|---|
 | Volume conservation in levels (every trade counted) | `levels/levels.test.ts:14` | proven (hand sum of trades) |
-| Batch equals trade by trade (late start, breaks, restart) | `feed/Feed.test.ts:79,151`, `feed/Feed.textIds.test.ts:136` | proven (FD1, FD4; one pass as reference) |
-| No loss when saving fails | `feed/Feed.test.ts:133,241`, `feed/Feed.failures.test.ts:84` | proven |
-| Warm-up 24 h: unranked 1 ms before, ranked at exactly 24 h | `feed/MarketRanker.test.ts:8,108,115,120`, `feed/Feed.test.ts:263` | proven (S3, S3b) |
-| Tape keeps series ≥ 90th size percentile | `feed/MarketRanker.test.ts:48` (hand-counted window) | proven (S1) |
-| Labels in the feed: size class and the 99th percentile | `feed/MarketRanker.test.ts:81,88,99` | proven (S3b, C3 through core) |
-| Reversal only for pushed series; retention filled in as known (`settle`) | `feed/settle.test.ts:54,64` | proven (S2) |
-| Short hole: tried at 0, 30, 90 s, then ranking goes on, no new warm-up | `feed/Feed.failures.test.ts:354,376,463,481,501`, `feed/Feed.test.ts:104` | proven (S4) |
-| Long hole: permanent after 1 h, ≥ 5 failures and 24 h stored | `feed/Feed.failures.test.ts:134,167,392`, `feed/Feed.test.ts:263` | proven (S5, FD2) |
-| Failure counting: connected, nothing stored, storing not failed | `feed/Feed.failures.test.ts:515-718` | proven (S6) |
-| Retry slows 30 s doubling to 30 min and no further | `feed/Feed.failures.test.ts:463,620` | proven (S7) |
+| Batch equals trade by trade (late start, breaks, restart) | `feed/Feed.test.ts:82,171`, `feed/Feed.textIds.test.ts:139` | proven (FD1, FD4; one pass as reference) |
+| No loss when saving fails | `feed/Feed.test.ts:153,271`, `feed/Feed.failures.test.ts:92` | proven |
+| Warm-up 24 h: unranked 1 ms before, ranked at exactly 24 h | `feed/MarketRanker.test.ts:14,122,129,134`, `feed/Feed.test.ts:298` | proven (S3, S3b) |
+| Tape keeps series ≥ 90th size percentile | `feed/MarketRanker.test.ts:58` (hand-counted window) | proven (S1) |
+| Labels in the feed: size class and the 99th percentile | `feed/MarketRanker.test.ts:91,98,109` | proven (S3b, C3 through core) |
+| Reversal only for pushed series; retention filled in as known (`settle`) | `feed/settle.test.ts:60,70` | proven (S2) |
+| Short hole: tried at 0, 30, 90 s, then ranking goes on, no new warm-up | `feed/Feed.failures.test.ts:369,391,478,502,524`, `feed/Feed.test.ts:119` | proven (S4) |
+| Long hole: permanent after 1 h, ≥ 5 failures and 24 h stored | `feed/Feed.failures.test.ts:142,175,407`, `feed/Feed.test.ts:298` | proven (S5, FD2) |
+| Failure counting: connected, nothing stored, storing not failed | `feed/Feed.failures.test.ts:538-746` | proven (S6) |
+| Retry slows 30 s doubling to 30 min and no further | `feed/Feed.failures.test.ts:478,646` | proven (S7) |
 | A limit of the exchange is logged as one line without a stack, once until its gap is filled, with what happens to the gap; failures keep their stack; the status shows both; lines name exchange and type | `feed/Feed.failures.test.ts` | proven (LL1–LL8) |
 | A hole on Bybit is said to be filled when the archive of its last day appears, not of an earlier one; its closed days still load before (real connector over a fake server) | `feed/Feed.limits.test.ts` | proven (BY6–BY9) |
-| Cut late hole: waits 3 attempts, then new warm-up; filled late keeps ranks | `feed/Feed.textIds.test.ts:336-365` | proven |
-| A short hole filled late is ranked against its full 24 h (`RANK_KEEP_MS`) | `feed/Feed.failures.test.ts:791` | proven (S31, S31c); 1 h margin open (S31b) |
-| A run is cut once | `feed/Feed.textIds.test.ts:202`, `RecentIds.test.ts:205` | proven |
-| A cut needs both trades inside the live segment, never at its first trade | `feed/Feed.textIds.test.ts:369,390` | proven (S8) |
-| `findHole`: oldest first, short and late until 24 h stored | `feed/findHole.test.ts:10-81` | proven (S23) |
-| Gaps: holes, offline spans after the last trade, never past now | `storage/gapsOf.test.ts`, `feed/Recorder.test.ts:152,172,219`, `levels/levelsView.test.ts:101-178` | proven (S10, S11) |
-| Levels: unknown after a hole; visits near the end decided after it | `levels/levels.test.ts:30,56,69` | proven (S20, S21) |
-| Summary: aligned sum, not aligned left out, incomplete adds but never confirms | `levels/levelsView.test.ts:52-143` | proven (S12, S13) |
-| SQL level rule equals `levelOf` | `storage/Storage.test.ts:202` | proven (S14) |
-| Common seconds, sampling at most 50 000 evenly by count | `storage/Storage.test.ts:233-288` | proven |
-| One writer: lock, freed when the holder is killed | `storage/Storage.test.ts:174,182` | proven (S15; handles closed before cleanup) |
-| Migrations, read-only workers, failed step keeps the old version, newer refused | `storage/Storage.test.ts:37-122` | proven (S24) |
-| Batch saved whole or not at all; save extends the given segment | `storage/Storage.test.ts:152,163` | proven |
-| `close()` saves the rest, nothing after | `feed/Feed.test.ts:151,218` | proven (S9, FD1) |
-| Stop on a signal: final save, database closed, then unlock; once, on every signal, whatever step fails, workers not awaited | `handleStop.test.ts:36-78` | proven (S29, S30, ST1–ST5) |
-| Closing the writer empties the WAL file while readers are open, waiting at most 1 s for them | `storage/Storage.test.ts:319,332` | proven (DB1–DB4; the limit as set on the connection, the wait itself is SQLite's) |
-| Every printed line starts with the UTC time | `stampLines.test.ts:13,29` | proven (LT1–LT3); its use in `main.ts` checked by hand |
-| A restarted stream starts after the last stored trade | `feed/Recorder.test.ts:136` | proven (S26) |
-| Bar cache equals a fresh read | `levels/BarCache.test.ts:31-181` | proven (sampled) |
-| Workers: one job at a time, abandoned skipped, replaced when stopped | `levels/LevelReader.test.ts:88-229` | proven (S25) |
-| Origin and Host guard on the real port; listen only on 127.0.0.1 | `server/server.test.ts:69,261,266` (free port, waits on events) | proven (S16, S17, S27) |
-| Live updates to every page; a page holding > 8 MB is dropped | `server/server.test.ts:276`, `server/EventStream.test.ts:27` | proven (S28) |
-| Layout file: unknown or broken gives none, atomic write, named after the database | `layout/layout.test.ts:15,46,65`, `layout/layoutPathOf.test.ts:6`, `server/server.test.ts:218` | proven (S18, S19) |
+| Cut late hole: waits 3 attempts, then new warm-up; filled late keeps ranks | `feed/Feed.textIds.test.ts:361-392` | proven |
+| A short hole filled late is ranked against its full 24 h (`RANK_KEEP_MS`) | `feed/Feed.failures.test.ts:819` | proven (S31, S31c); 1 h margin open (S31b) |
+| A run is cut once | `feed/Feed.textIds.test.ts:213`, `RecentIds.test.ts:226` | proven |
+| A cut needs both trades inside the live segment, never at its first trade | `feed/Feed.textIds.test.ts:396,417` | proven (S8) |
+| `findHole`: oldest first, short and late until 24 h stored | `feed/findHole.test.ts:20-117` | proven (S23) |
+| Gaps: holes, offline spans after the last trade, never past now | `storage/gapsOf.test.ts`, `feed/Recorder.test.ts:180,200,247`, `levels/levelsView.test.ts:140-231` | proven (S10, S11) |
+| Levels: unknown after a hole; visits near the end decided after it | `levels/levels.test.ts:36,75,94` | proven (S20, S21) |
+| Summary: aligned sum, not aligned left out, incomplete adds but never confirms | `levels/levelsView.test.ts:69-188` | proven (S12, S13) |
+| SQL level rule equals `levelOf` | `storage/Storage.test.ts:238` | proven (S14) |
+| Common seconds, sampling at most 50 000 evenly by count | `storage/Storage.test.ts:281-340` | proven |
+| One writer: lock, freed when the holder is killed | `storage/Storage.test.ts:205,213` | proven (S15; handles closed before cleanup) |
+| Migrations, read-only workers, failed step keeps the old version, newer refused | `storage/Storage.test.ts:37-143` | proven (S24) |
+| Batch saved whole or not at all; save extends the given segment | `storage/Storage.test.ts:173,192` | proven |
+| `close()` saves the rest, nothing after | `feed/Feed.test.ts:171,248` | proven (S9, FD1) |
+| Stop on a signal: final save, database closed, then unlock; once, on every signal, whatever step fails, workers not awaited | `handleStop.test.ts:38-80` | proven (S29, S30, ST1–ST5) |
+| Closing the writer empties the WAL file while readers are open, waiting at most 1 s for them | `storage/Storage.test.ts:375,388` | proven (DB1–DB4; the limit as set on the connection, the wait itself is SQLite's) |
+| Every printed line starts with the UTC time | `stampLines.test.ts:16,32` | proven (LT1–LT3); its use in `main.ts` checked by hand |
+| A restarted stream starts after the last stored trade | `feed/Recorder.test.ts:164` | proven (S26) |
+| Bar cache equals a fresh read | `levels/BarCache.test.ts:40-204` | proven (sampled) |
+| Workers: one job at a time, abandoned skipped, replaced when stopped | `levels/LevelReader.test.ts:97-253` | proven (S25) |
+| Origin and Host guard on the real port; listen only on 127.0.0.1 | `server/server.test.ts:90,307,312` (free port, waits on events) | proven (S16, S17, S27) |
+| Live updates to every page; a page holding > 8 MB is dropped | `server/server.test.ts:325`, `server/EventStream.test.ts:33` | proven (S28) |
+| Layout file: unknown or broken gives none, atomic write, named after the database | `layout/layout.test.ts:19,61,80`, `layout/layoutPathOf.test.ts:6`, `server/server.test.ts:252` | proven (S18, S19) |
 | Marks enter 1 s later, exit after the horizon | `marks/listMarks.test.ts:5` | proven (S22) |
 | `settle` reads bars from 11 s before the first series (`LEAD_MS`) | none | missing (S32 survives) |
 
@@ -129,21 +129,21 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 
 | Rule | Tests | Verdict |
 |---|---|---|
-| Unknown shown as unknown, not zero | `lib/format.test.ts:30` | proven (W3) |
+| Unknown shown as unknown, not zero | `lib/format.test.ts:34` | proven (W3) |
 | Labels off by default | `features/filters/helpers.test.ts:24` | proven (W4) |
 | Gaps of the service cut to the period, short ones kept | `features/status/helpers.test.ts:9` | proven (W1) |
-| Incomplete columns do not confirm; m counts complete aligned columns | `features/levels/helpers.test.ts:75` | proven (W2) |
-| Summary shown as "≥" when partial, incomplete exchanges named | `features/levels/helpers.test.ts:211,217` | proven (W16) |
-| Columns on the reference scale; not aligned at own prices | `features/levels/helpers.test.ts:49,67` | proven |
-| Market search: recorded first, at most 50 | `features/markets/helpers.test.ts:74` | proven (W9) |
+| Incomplete columns do not confirm; m counts complete aligned columns | `features/levels/helpers.test.ts:91` | proven (W2) |
+| Summary shown as "≥" when partial, incomplete exchanges named | `features/levels/helpers.test.ts:236,242` | proven (W16) |
+| Columns on the reference scale; not aligned at own prices | `features/levels/helpers.test.ts:56,83` | proven |
+| Market search: recorded first, at most 50 | `features/markets/helpers.test.ts:103` | proven (W9) |
 | Stores notify only on a new value | `hooks/createStore.test.ts:4` | proven (W10) |
-| Steps offered: shared by all shown columns | `features/filters/helpers.test.ts:74` | proven (W8) |
-| Reaction sizes offered: at least one step, else "1 step"; the remembered size returns; no switching around the limit; an unknown price refuses no size | `features/filters/helpers.test.ts:93,103,112,124` | proven (W17–W26) |
+| Steps offered: shared by all shown columns | `features/filters/helpers.test.ts:81` | proven (W8) |
+| Reaction sizes offered: at least one step, else "1 step"; the remembered size returns; no switching around the limit; an unknown price refuses no size | `features/filters/helpers.test.ts:102,112,121,134` | proven (W17–W26) |
 | Tape: new rows on top, limit, fixed period not extended | `features/tape/helpers.test.ts:8,20` | proven (W5) |
 | Marks mean after fees | `features/marks/helpers.test.ts:4` | proven (W6) |
 | Tiling: split, swap, remove, resize, hidden kept | `components/Tiling/helpers.test.ts` | proven (W7) |
-| Default layout, hidden tape back in place, reopened levels above tapes | `features/layout/helpers.test.ts:11-137` | proven (W11, W12, W13) |
-| Layout not saved before the service answered; saved 0.5 s after a change, at once on hide (`createSaver`) | `features/layout/helpers.test.ts:163,171,184` | proven (W14) |
+| Default layout, hidden tape back in place, reopened levels above tapes | `features/layout/helpers.test.ts:22-158` | proven (W11, W12, W13) |
+| Layout not saved before the service answered; saved 0.5 s after a change, at once on hide (`createSaver`) | `features/layout/helpers.test.ts:184,192,205` | proven (W14) |
 | Paused tape: held rows still, newer ones counted as waiting (`pausedView`) | `features/tape/helpers.test.ts:36-62` | proven (W15) |
 | Tooltip: open while its element is entered, text follows, dismissed by a click or a key (`nextTip`) | `components/Tooltip/helpers.test.ts` | proven (W27–W30) |
 | Choosing the same level of the same market again forgets it (`chosenAfter`) | `features/levels/helpers.test.ts` | proven (W31, W32) |
@@ -158,10 +158,10 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 
 | Rule | Tests | Verdict |
 |---|---|---|
-| Labels at the moment known, warm-up 24 h | `labels/Labeler.test.ts:24,37` | proven (R1) |
-| Reverted when half of the move is lost within 1 min | `labels/Labeler.test.ts:24` | proven (R2) |
-| Past labels do not change when data is appended | `labels/Labeler.test.ts:42` | proven |
-| Entry at first trade ≥ 1 s after known; hole skips the case | `outcomes/outcomes.test.ts:10,24` | proven (R3) |
+| Labels at the moment known, warm-up 24 h | `labels/Labeler.test.ts:34,47` | proven (R1) |
+| Reverted when half of the move is lost within 1 min | `labels/Labeler.test.ts:34` | proven (R2) |
+| Past labels do not change when data is appended | `labels/Labeler.test.ts:56` | proven |
+| Entry at first trade ≥ 1 s after known; hole skips the case | `outcomes/outcomes.test.ts:16,35` | proven (R3) |
 | Block bootstrap: 2.5/97.5 % tails, blocks weighed by their cases | `stats/stats.test.ts:11,15,22,28` | proven (R6, R7) |
 | Costs 5 bps per side plus slippage; baseline by UTC hour of day | `costs.test.ts:5,32,42,49` | proven (R4, R5) |
 | Replay passes [from, end) in order, counts skipped ids, stops on a missing archive | `replay.test.ts:33,44,52` | proven (R8, R9) |
@@ -171,8 +171,8 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Rule | Tests | Verdict |
 |---|---|---|
 | Guides name existing paths | `guides.test.ts:22` | proven |
-| `core` has no package imports, Node API, DOM, timers, clock or unseeded randomness | `packages/core/src/purity.test.ts:42,79` (whole files, calls split over lines) | proven (P1–P8) |
-| History and live go through the same core code | `feed/Feed.test.ts:79` (indirect), `properties.test.ts:120` | proven |
+| `core` has no package imports, Node API, DOM, timers, clock or unseeded randomness | `packages/core/src/purity.test.ts:48,85` (whole files, calls split over lines) | proven (P1–P8) |
+| History and live go through the same core code | `feed/Feed.test.ts:82` (indirect), `properties.test.ts:136` | proven |
 
 ## Gaps of phase 1
 
@@ -181,18 +181,18 @@ All closed except the parts named in "Open items".
 | # | Rule | Closed by |
 |---|---|---|
 | 1–3 | Pushed ≥ 80 and effect > 0, absorbed ≤ 20, labels from the 99th percentile | `labelOf.test.ts` (C1–C4) |
-| 4 | Size classes, efficiency within the class | `SeriesRanker.test.ts`, `MarketRanker.test.ts:81` (C5) |
-| 5 | Tape from the 90th size percentile | `MarketRanker.test.ts:48` (S1) |
-| 6 | Reversal only for pushed series in `settle` | `settle.test.ts:54` (S2) |
-| 7–8 | Retention at 1 and 5 min, 10 s lag bound, reversal within 1 min | `bars.test.ts:56,66,73` (C12, C13, C15) |
+| 4 | Size classes, efficiency within the class | `SeriesRanker.test.ts`, `MarketRanker.test.ts:91` (C5) |
+| 5 | Tape from the 90th size percentile | `MarketRanker.test.ts:58` (S1) |
+| 6 | Reversal only for pushed series in `settle` | `settle.test.ts:60` (S2) |
+| 7–8 | Retention at 1 and 5 min, 10 s lag bound, reversal within 1 min | `bars.test.ts:72,86,93` (C12, C13, C15) |
 | 9 | `sizeBin`, `effectBin` | `bins.test.ts` (C16) |
-| 10–11 | Reaction at exactly X; high and low order in a bar | `levels.test.ts:108`, `levelHistory.test.ts:23` (C19, C21) |
+| 10–11 | Reaction at exactly X; high and low order in a bar | `levels.test.ts:108`, `levelHistory.test.ts:29` (C19, C21) |
 | 12–13 | No lookahead and batch equals trade by trade in core | `properties.test.ts` (LA1–LA4, C26–C29) |
-| 14 | Warm-up boundary | `MarketRanker.test.ts:108` (S3b) |
-| 15 | No cut at the first trade of the live segment | `Feed.textIds.test.ts:390` (S8) |
-| 16–18 | Bybit 4th decimal; short holes via REST; futures first id 1 | `bybit/archive.test.ts:56`, `sequential/loadHole.test.ts:248-261`, `BinanceExchange.test.ts:142` (E14, E4, E21) |
-| 19–20 | Retry cap 30 min; 5 attempts in `fetchJson` | `Feed.failures.test.ts:620`, `fetchJson.test.ts:85` (S7, E17) |
-| 21–23 | Listen on 127.0.0.1; server tests on a fixed port; EPERM masking in `Storage.test.ts` | `server.test.ts:261` (S27); free port and events (b13e886); handles closed first (cbe285d) |
+| 14 | Warm-up boundary | `MarketRanker.test.ts:122` (S3b) |
+| 15 | No cut at the first trade of the live segment | `Feed.textIds.test.ts:417` (S8) |
+| 16–18 | Bybit 4th decimal; short holes via REST; futures first id 1 | `bybit/archive.test.ts:60`, `sequential/loadHole.test.ts:264-277`, `BinanceExchange.test.ts:158` (E14, E4, E21) |
+| 19–20 | Retry cap 30 min; 5 attempts in `fetchJson` | `Feed.failures.test.ts:646`, `fetchJson.test.ts:99` (S7, E17) |
+| 21–23 | Listen on 127.0.0.1; server tests on a fixed port; EPERM masking in `Storage.test.ts` | `server.test.ts:307` (S27); free port and events (b13e886); handles closed first (cbe285d) |
 | 24–25 | Layout saving rule; "≥" summary | `createSaver`, `summaryVolume` helpers (W14, W16); the hook wiring stays open |
 | 26–27 | Research costs, baseline, bootstrap | `costs.test.ts`, `stats.test.ts` (R4–R7) |
 | 28 | `core` purity as a test | `purity.test.ts` (P1–P8) |
@@ -205,7 +205,7 @@ All closed except the parts named in "Open items".
 - **`useLayout` and `usePause` wiring** of `createSaver` and `pausedView` needs the DOM; no component tests by project rule.
 - **Sides of non-Binance candles:** OKX, Bybit and Hyperliquid candles have no volume bought, so the minute tests check volume, prices and (Hyperliquid) the count, not the aggressor side; sides are proven by the parser tests (E10, E13) only.
 - **`LEAD_MS` in `settle.ts`** (11 s of bars before the first series): S32 (1 s) survives every service test.
-- **`RANK_KEEP_MS` margins:** removing the 24 h window or the short-hole retry time fails `Feed.failures.test.ts:791` (S31, S31c), removing the extra hour does not (S31b): it is a safety margin with no boundary a test can reach without a fixture longer than the 9.8 days used.
+- **`RANK_KEEP_MS` margins:** removing the 24 h window or the short-hole retry time fails `Feed.failures.test.ts:819` (S31, S31c), removing the extra hour does not (S31b): it is a safety margin with no boundary a test can reach without a fixture longer than the 9.8 days used.
 - **`useReaction` wiring** (first known price, no levels asked before the first status, no redraw on a price tick) needs the DOM: looked at in headless Chrome only.
 - **Feed reference tests** compare with one pass of the same core code: right for "batch equals trade by trade", blind to a wrong rule shared by both (FD3 survives them; the rules have their own tests now).
 
@@ -215,7 +215,7 @@ All closed except the parts named in "Open items".
 |---|---|
 | C25 | `steps.ts` tie `>=` → `>` differs only when `step / target` equals `target / best` exactly; for neighbouring steps of 1/2/5 × 10ⁿ that needs a target of √2, √10 or √50 times a power of ten, which a price × 0.0002 in floating point does not reach exactly. |
 | FD3 | `Ingest` dropping trades over 4.9 coins changes the feed and its one-pass reference alike; not a mutant the reference tests can see (target of the core and level volume tests instead). |
-| DL5 | `retry` sleeping 4 × longer is invisible to `downloadFile.test.ts`, which checks only end states; it is killed by `fetchJson.test.ts:32,85`. |
+| DL5 | `retry` sleeping 4 × longer is invisible to `downloadFile.test.ts`, which checks only end states; it is killed by `fetchJson.test.ts:37,99`. |
 
 ## Load and determinism
 
