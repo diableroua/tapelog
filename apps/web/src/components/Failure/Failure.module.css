@@ -1,0 +1,9 @@
+.failure {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px;
+}
+.failure button {
+  padding: 0 7px;
+}
