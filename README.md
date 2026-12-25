@@ -41,6 +41,8 @@ pnpm check   # formatting, types and ESLint with the Airbnb rules
 pnpm test    # tests
 ```
 
+GitHub runs them for every pull request, and also looks for keys and passwords in the history and for known vulnerabilities in the libraries.
+
 Important rules are covered by tests that were shown to fail when the code is broken on purpose; `docs/tests.md` lists them.
 
 ## Documents
