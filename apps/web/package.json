@@ -4,6 +4,7 @@
   "type": "module",
   "dependencies": {
     "@tapelog/contracts": "workspace:*",
-    "@tapelog/core": "workspace:*"
+    "@tapelog/core": "workspace:*",
+    "preact": "^11.3.0"
   }
 }
