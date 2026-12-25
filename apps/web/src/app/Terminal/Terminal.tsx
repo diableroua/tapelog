@@ -150,7 +150,7 @@ export function Terminal({ markets, venues }: Props) {
     },
     status: {
       name: windowName('status'),
-      content: <StatusPanel markets={shown} period={period} />,
+      content: <StatusPanel markets={shown} period={period} hasCoin={view.base !== ''} />,
     },
     detail: {
       name: windowName('detail'),
@@ -174,7 +174,11 @@ export function Terminal({ markets, venues }: Props) {
       content: primary ? (
         <MarksPanel market={primary} />
       ) : (
-        note('Record a ticker of this coin to add marks.')
+        note(
+          view.base
+            ? 'Record a ticker of this coin to add marks.'
+            : 'Choose a coin and record its ticker to add marks.',
+        )
       ),
     },
   };
