@@ -4,7 +4,7 @@ import type { ArchiveFiles } from './ArchiveFiles.ts';
 /** Archives downloaded or read at once in the process: reading a busy day takes about 100 MB. */
 const TURNS = 2;
 /**
- * Days of archives kept: the service loads the last 8 days of history (`HISTORY_DAYS` in apps/service), and an OKX
+ * Days of archives kept: the service loads the last 8 days of history (`HISTORY_DAYS` in packages/engine), and an OKX
  * day starts at 16:00 UTC of the day before its name.
  */
 const KEEP_DAYS = 9;

@@ -43,6 +43,6 @@ node -e "new (require('node:sqlite').DatabaseSync)('data/tapelog.db', { readOnly
 TAPELOG_DB="$DB" TAPELOG_PORT=8390 node apps/service/src/main.ts
 ```
 
-Add a ticker with `curl -X POST -H 'Origin: http://127.0.0.1:8390' 'http://127.0.0.1:8390/api/markets?exchange=OKX&type=usdm&symbol=BTC-USDT-SWAP'`; changes need that Origin. A new database also records Binance USD-M BTCUSDT and ETHUSDT (`apps/service/src/storage/migrations.ts`). `GET /api/status` shows the connection, errors and the stored intervals. Volume by minute: `SELECT minute, sum(buyUsd + sellUsd) FROM cells WHERE market = ? GROUP BY minute` on the test database. Also stop and start the service to check the restart, and stop only the process you started.
+Add a ticker with `curl -X POST -H 'Origin: http://127.0.0.1:8390' 'http://127.0.0.1:8390/api/markets?exchange=OKX&type=usdm&symbol=BTC-USDT-SWAP'`; changes need that Origin. A new database also records Binance USD-M BTCUSDT and ETHUSDT (`packages/engine/src/storage/migrations.ts`). `GET /api/status` shows the connection, errors and the stored intervals. Volume by minute: `SELECT minute, sum(buyUsd + sellUsd) FROM cells WHERE market = ? GROUP BY minute` on the test database. Also stop and start the service to check the restart, and stop only the process you started.
 
 Exchange quirks must not leave the connector's folder.
