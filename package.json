@@ -7,7 +7,7 @@
     "node": ">=26"
   },
   "scripts": {
-    "start": "pnpm --filter @tapelog/web build && node apps/service/src/start.ts",
+    "start": "node apps/service/src/start.ts",
     "format": "prettier --write .",
     "test": "vitest run --exclude '.claude/**'",
     "check": "prettier --check . && tsc && tsc -p apps/web && pnpm lint",

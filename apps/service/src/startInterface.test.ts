@@ -3,7 +3,8 @@ import { once } from 'node:events';
 import { createServer, type AddressInfo, type Socket } from 'node:net';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
+import { buildInterface } from './startInterface.ts';
 
 vi.setConfig({ testTimeout: 20_000 }); // starts processes, slow while the whole suite runs
 
@@ -56,6 +57,17 @@ async function start() {
   };
   return { port, service, ended, tell, started: String(greeting), printed: () => printed };
 }
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+it('waits for the build of the interface, and fails when it does', async () => {
+  vi.stubEnv('BUILD_CODE', '0');
+  await buildInterface(PROGRAM);
+  vi.stubEnv('BUILD_CODE', '2');
+  await expect(buildInterface(PROGRAM)).rejects.toThrow('The interface could not be built (2)');
+});
 
 it('starts the interface on 127.0.0.1 only, with the address of the service', async () => {
   const { port, started } = await start();

@@ -32,7 +32,7 @@ Takes trades, stores results in SQLite, answers the interface. Path of a trade: 
 - Ranking passes a long hole only when it is given up, which needs 24 h stored after it, so it is never tried again, or after 3 failures when it is cut into ranked data. A late hole (before ranked series) is still filled until 24 h after it are stored (`feed/findHole.ts`), while the rank entries before it are kept (`RANK_KEEP_MS`): its own series are ranked against the 24 h before them, ranks after it stay, and the live ranker is rebuilt. Small series after it are not stored and old rank entries are deleted, so ranks after it are never redone. Ranking goes on across a short hole (`isShortHole`) after a few failed attempts.
 - `settle` must start from where it stopped, not from now: a quiet ticker can be silent for longer than its lookback.
 - The database can be in use by the user's running terminal. Test with `TAPELOG_PORT` and `TAPELOG_DB` on a separate port and file, and stop only what you started.
-- `pnpm start` rebuilds the interface files that a running terminal serves. The interface ending by itself stops the service, and it ends with the service, even a killed one.
+- `pnpm start` builds the interface into the .next folder of `apps/web`, which a running terminal serves its pages from. So it starts the service first and refuses, before it builds, when the port or the database is in use. A second terminal from the same folder with another port and database, or a build by hand, still breaks the page of the first: use another folder, or `src/main.ts` with the development server. The interface ending by itself stops the service, and it ends with the service, even a killed one.
 
 ## After a change
 
