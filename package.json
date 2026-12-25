@@ -2,6 +2,7 @@
   "name": "tapelog",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.29.0",
   "engines": {
     "node": ">=26"
   },
@@ -9,7 +10,8 @@
     "start": "vite build apps/web && node apps/service/src/main.ts",
     "format": "prettier --write .",
     "test": "vitest run --exclude '.claude/**'",
-    "check": "prettier --check . && tsc && tsc -p apps/web",
+    "check": "prettier --check . && tsc && tsc -p apps/web && pnpm lint",
+    "lint": "eslint --max-warnings 0 .",
     "check-history": "node apps/research/src/check-history.ts",
     "check-levels": "node apps/research/src/check-levels.ts"
   },

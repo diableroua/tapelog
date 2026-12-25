@@ -37,7 +37,7 @@ A pnpm workspace in TypeScript:
 ## Checks
 
 ```sh
-pnpm check   # formatting and types
+pnpm check   # formatting, types and ESLint with the Airbnb rules
 pnpm test    # tests
 ```
 
