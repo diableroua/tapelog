@@ -34,6 +34,18 @@ it('asks in the browser until the service answers, however often it fails', asyn
   client.clear();
 });
 
+it('tells of changed data before the screen is drawn, not in a later task', async () => {
+  const client = createQueryClient();
+  const onChange = vi.fn();
+  const observer = new QueryObserver(client, { queryKey: ['b'], enabled: false });
+  const stop = observer.subscribe(onChange);
+  client.setQueryData(['b'], 1);
+  await Promise.resolve(); // no timer runs
+  expect(onChange).toHaveBeenCalledTimes(1);
+  stop();
+  client.clear();
+});
+
 it('asks once on the server, so that the page does not wait', async () => {
   environmentManager.setIsServer(() => true);
   const client = createQueryClient();
