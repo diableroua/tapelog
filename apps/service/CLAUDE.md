@@ -4,7 +4,7 @@ Takes trades, stores results in SQLite, answers the interface. Path of a trade: 
 
 ## Where to look
 
-- Creating and connecting everything: `src/main.ts`, the only file that names an exchange; stopping on a signal: `src/handleStop.ts`; the time on every printed line: `src/stampLines.ts`, so no message adds it
+- Creating and connecting everything: `src/startService.ts`, the only file that names an exchange. `src/start.ts` runs the whole terminal: this service on a free port and the interface as its child process (`src/startInterface.ts`); `src/main.ts` runs the service alone; stopping on a signal: `src/handleStop.ts`; the time on every printed line: `src/stampLines.ts`, so no message adds it
 - Starting and stopping tickers: `feed/Recorder.ts`
 - Live trades, retries, the order of loading and ranking: `feed/Feed.ts`
 - Finding and filling holes: `feed/findHole.ts`, `feed/HistoryLoader.ts`, `feed/HoleWriter.ts`
@@ -18,7 +18,7 @@ Takes trades, stores results in SQLite, answers the interface. Path of a trade: 
 
 - `server/` is HTTP only, `levels/` and `marks/` only read; level workers open the database read-only and never migrate it. Their connections keep SQLite from emptying the WAL file by itself, so the writer does it in `Database.close`, waiting at most 1 s for their reads; a stop tells them to end but never awaits them. SQL stays in `storage/`. Other folders are imported through their `index.ts`; tests may reach inside.
 - Change the schema only by adding an entry to `storage/migrations.ts`. Bars change only with the segment list, in one transaction, or in the last second of the last segment: `levels/BarCache.ts` relies on it.
-- Keep the Host and Origin checks (`createGuard` of `packages/contracts/`), and listen only on 127.0.0.1.
+- Keep the Host and Origin checks (`createGuard` of `packages/contracts/`), and listen only on 127.0.0.1. The interface checks the browser's request itself (`apps/web/src/proxy.ts`), as this service then sees the Host that Next asks it by.
 
 ## Not visible from the code
 
@@ -32,7 +32,7 @@ Takes trades, stores results in SQLite, answers the interface. Path of a trade: 
 - Ranking passes a long hole only when it is given up, which needs 24 h stored after it, so it is never tried again, or after 3 failures when it is cut into ranked data. A late hole (before ranked series) is still filled until 24 h after it are stored (`feed/findHole.ts`), while the rank entries before it are kept (`RANK_KEEP_MS`): its own series are ranked against the 24 h before them, ranks after it stay, and the live ranker is rebuilt. Small series after it are not stored and old rank entries are deleted, so ranks after it are never redone. Ranking goes on across a short hole (`isShortHole`) after a few failed attempts.
 - `settle` must start from where it stopped, not from now: a quiet ticker can be silent for longer than its lookback.
 - The database can be in use by the user's running terminal. Test with `TAPELOG_PORT` and `TAPELOG_DB` on a separate port and file, and stop only what you started.
-- `pnpm start` rebuilds the interface files that a running terminal serves.
+- `pnpm start` rebuilds the interface files that a running terminal serves. The interface ending by itself stops the service, and it ends with the service, even a killed one.
 
 ## After a change
 

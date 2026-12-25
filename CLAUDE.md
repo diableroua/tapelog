@@ -17,8 +17,8 @@ A local trade-tape terminal: market orders, their size and price effect, and the
 
 ## Commands
 
-- `pnpm start`: build the interface and run the terminal at http://127.0.0.1:8377
-- Interface development: `TAPELOG_DEV=1 node apps/service/src/main.ts` and `pnpm exec vite apps/web`
+- `pnpm start`: build the interface and run the whole terminal at http://127.0.0.1:8377, one Ctrl+C stops it
+- Interface development at http://127.0.0.1:3000: `TAPELOG_DEV=1 node apps/service/src/main.ts` (the service alone) and `pnpm --filter @tapelog/web dev`
 - `pnpm test`, `pnpm check` (formatting, types and lint), `pnpm lint`, `pnpm format`
 - `pnpm check-history BTCUSDT`, `pnpm check-levels BTCUSDT`: test labels and levels on history. Do not add `--holdout` unless the user asks.
 

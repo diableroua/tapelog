@@ -13,14 +13,14 @@ interface Parts {
 }
 
 /**
- * Stops the service on any of the signals. Returns the stop function.
+ * Stops the service on any of the signals. Returns the stop function, which takes the exit code.
  * Once only: a second signal while stopping does nothing. A step that fails is logged and the others still run.
  * Synchronous and fast: Windows ends a closing console a few seconds after SIGHUP. So the level workers are only
  * told to stop, not awaited: that ends their reads, which would keep the database from emptying its WAL file.
  */
 export function handleStop({ timer, recorder, server, levels, storage, unlock, exit, on }: Parts) {
   let isStopping = false;
-  const stop = () => {
+  const stop = (code = 0) => {
     if (isStopping) return;
     isStopping = true;
     clearInterval(timer);
@@ -40,8 +40,8 @@ export function handleStop({ timer, recorder, server, levels, storage, unlock, e
         console.error('Stopping: a step failed', error);
       }
     }
-    exit(0);
+    exit(code);
   };
-  for (const signal of STOP_SIGNALS) on(signal, stop);
+  for (const signal of STOP_SIGNALS) on(signal, () => stop());
   return stop;
 }

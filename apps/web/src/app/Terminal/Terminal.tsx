@@ -13,7 +13,7 @@ import {
   useReaction,
   type Filters,
 } from '../../features/filters';
-import { tapeWindow, useLayout } from '../../features/layout';
+import { tapeWindow, useLayout, windowName, windowsOf } from '../../features/layout';
 import {
   chosenAfter,
   LevelDetail,
@@ -81,14 +81,7 @@ export function Terminal({ markets, venues }: Props) {
   if (selected !== choice) setChoice(null);
   useEscape(() => setChoice(null));
 
-  const present = [
-    'filters',
-    'levels',
-    ...columns.map(({ exchange }) => tapeWindow(exchange)),
-    'status',
-    'detail',
-    'marks',
-  ];
+  const present = windowsOf(columns.map(({ exchange }) => exchange));
   const layout = useLayout(present);
 
   const change = (patch: Partial<Filters>) => {
@@ -113,7 +106,7 @@ export function Terminal({ markets, venues }: Props) {
 
   const windows: Record<string, TileWindow> = {
     filters: {
-      name: 'Filters',
+      name: windowName('filters'),
       content: (
         <div className={styles.filters}>
           <FilterBar
@@ -135,7 +128,7 @@ export function Terminal({ markets, venues }: Props) {
       ),
     },
     levels: {
-      name: 'Levels',
+      name: windowName('levels'),
       content: (
         <LevelsBoard
           columns={columns}
@@ -155,9 +148,12 @@ export function Terminal({ markets, venues }: Props) {
         />
       ),
     },
-    status: { name: 'Status', content: <StatusPanel markets={shown} period={period} /> },
+    status: {
+      name: windowName('status'),
+      content: <StatusPanel markets={shown} period={period} />,
+    },
     detail: {
-      name: 'Level detail',
+      name: windowName('detail'),
       content:
         selected && opened && query ? (
           <LevelDetail
@@ -174,7 +170,7 @@ export function Terminal({ markets, venues }: Props) {
         ),
     },
     marks: {
-      name: 'Marks',
+      name: windowName('marks'),
       content: primary ? (
         <MarksPanel market={primary} />
       ) : (
@@ -184,8 +180,9 @@ export function Terminal({ markets, venues }: Props) {
   };
   for (const { exchange, market } of columns) {
     const minUsd = market ? minUsdOf(filters.markets[market.id]) : 0;
-    windows[tapeWindow(exchange)] = {
-      name: `Tape: ${exchange}`,
+    const id = tapeWindow(exchange);
+    windows[id] = {
+      name: windowName(id),
       title: (
         <TapeHead
           exchange={exchange}
@@ -218,7 +215,7 @@ export function Terminal({ markets, venues }: Props) {
         <WindowMenu
           windows={present.map((id) => ({
             id,
-            name: windows[id]!.name,
+            name: windowName(id),
             isOpen: layout.isOpen(id),
           }))}
           isDisabled={!layout.isReady}

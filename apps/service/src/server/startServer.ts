@@ -4,7 +4,6 @@ import { createGuard, type LiveUpdate } from '@tapelog/contracts';
 import { BadRequest } from './BadRequest.ts';
 import { EventStream } from './EventStream.ts';
 import { createRoutes, type Services } from './routes.ts';
-import { sendFile } from './sendFile.ts';
 
 /** The only body is a layout: a few KB. */
 const MAX_BODY = 32_768;
@@ -30,15 +29,14 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
 }
 
 type Options = Services & {
-  webRoot: string;
   /** 0 lets the system pick a free port, as tests do. */
   port: number;
-  /** Extra origins allowed to call the API, for the Vite dev server. */
+  /** Extra origins allowed to call the API: the interface is served from another port. */
   origins?: string[];
 };
 
-/** Interface files, API and live updates, for this computer only. */
-export function startServer({ webRoot, port, origins = [], ...services }: Options) {
+/** API and live updates, for this computer only. */
+export function startServer({ port, origins = [], ...services }: Options) {
   // Rebuilt from the real port once listening, which differs for port 0: requests come only after that.
   let isAllowed = createGuard(port, origins);
   const routes = createRoutes(services);
@@ -87,9 +85,7 @@ export function startServer({ webRoot, port, origins = [], ...services }: Option
     }
     const { pathname, searchParams } = url;
     if (pathname === '/api/stream') stream.add(res);
-    else if (pathname.startsWith('/api/'))
-      void answer(req, `${req.method} ${pathname}`, searchParams, res);
-    else void sendFile(webRoot, pathname, res);
+    else void answer(req, `${req.method} ${pathname}`, searchParams, res);
   });
   server.once('listening', () => {
     isAllowed = createGuard((server.address() as AddressInfo).port, origins);

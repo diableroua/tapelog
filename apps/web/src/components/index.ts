@@ -1,6 +1,7 @@
 export { ButtonGroup } from './ButtonGroup';
 export { DraftInput } from './DraftInput';
 export { ErrorBoundary } from './ErrorBoundary';
+export { Failure } from './Failure';
 export { Panel } from './Panel';
 export { SearchSelect } from './SearchSelect';
 export { Select } from './Select';

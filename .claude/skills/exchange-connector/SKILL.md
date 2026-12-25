@@ -5,7 +5,7 @@ description: Add or fix a Tapelog exchange connector (trade stream, REST, archiv
 
 1. Read `docs/exchanges.md` and `packages/exchanges/CLAUDE.md`. Check anything unverified against the live API and update the file with the date.
 2. Save small samples of real responses (stream, REST, archive) as test fixtures.
-3. Implement `Exchange` from `packages/exchanges/src/types.ts` in a folder of its own under `packages/exchanges/src/`, like the OKX one, and add it to `apps/service/src/main.ts`. Share `openSocket`, `RateLimiter` and `fetchJson`. Tests first, then code.
+3. Implement `Exchange` from `packages/exchanges/src/types.ts` in a folder of its own under `packages/exchanges/src/`, like the OKX one, and add it to `apps/service/src/startService.ts`. Share `openSocket`, `RateLimiter` and `fetchJson`. Tests first, then code.
 4. Run it live on a separate database (below) and compare volumes with the exchange's 1-minute candles. Explain or fix any difference.
 
 ## The interface

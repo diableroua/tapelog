@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { LAYOUT_VERSION, request, type Layout } from '../../api';
 import { leavesOf, removeWindow, type TileNode } from '../../components';
 import { SAVE_MS } from './constants';
-import { arrange, createSaver, defaultLayout, isTape, repairLayout } from './helpers';
+import { arrange, createSaver, defaultLayout, isTape, placeWindows, repairLayout } from './helpers';
 import { layoutQuery } from './queries';
 
 /**
@@ -44,11 +44,7 @@ export function useLayout(present: string[]) {
   const saved = useMemo(() => repairLayout(layout ?? null), [layout]);
   const key = present.join('\n');
   const closed = saved?.closed ?? [];
-  const root = useMemo(() => {
-    const windows = key.split('\n');
-    const placed = saved ? saved.root : defaultLayout(windows.filter(isTape));
-    return arrange(placed, saved?.closed ?? [], windows);
-  }, [saved, key]);
+  const root = useMemo(() => placeWindows(saved, key.split('\n')), [saved, key]);
   const save = (changed: Pick<Layout, 'root' | 'closed'>) => {
     const next: Layout = { version: LAYOUT_VERSION, ...changed };
     if (saver.change(next, isReady)) client.setQueryData(layoutQuery.queryKey, next);

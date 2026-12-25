@@ -17,7 +17,7 @@ const [, ...restrictedSyntax] = rules.base.style.rules['no-restricted-syntax'];
 const [, labelledControls] = rules.react.jsxA11y.rules['jsx-a11y/control-has-associated-label'];
 
 export default defineConfig(
-  globalIgnores(['**/dist/', 'data/', '.claude/worktrees/']),
+  globalIgnores(['**/dist/', '**/.next/', '**/next-env.d.ts', 'data/', '.claude/worktrees/']),
   { linterOptions: { reportUnusedDisableDirectives: 'error' } },
   plugins.stylistic,
   plugins.importX,
@@ -31,8 +31,10 @@ export default defineConfig(
       plugins.react,
       plugins.reactA11y,
       plugins.reactHooks,
-      configs.react.recommended,
-      configs.react.typescript,
+      plugins.next,
+      // Has the rules of React too.
+      configs.next.recommended,
+      configs.next.typescript,
     ],
   },
   prettier,
@@ -67,8 +69,8 @@ export default defineConfig(
     files: ['**/*.ts', '**/*.tsx'],
     languageOptions: {
       parserOptions: {
-        // The Vite config is in no tsconfig.
-        projectService: { allowDefaultProject: ['apps/web/vite.config.ts'] },
+        // The Next config is in no tsconfig.
+        projectService: { allowDefaultProject: ['apps/web/next.config.ts'] },
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -98,12 +100,11 @@ export default defineConfig(
       ...helpers.getImportSettings({ typescript: true, jsx: true }),
       // React is a dependency of apps/web, where the plugin does not look for its version.
       react: { version: '19.3' },
+      next: { rootDir: 'apps/web' },
     },
     rules: {
       // Stopping a recording is confirmed in the browser's own dialog: another one would change the interface.
       'no-alert': 'off',
-      // The compiler imports what JSX needs.
-      'react/react-in-jsx-scope': 'off',
       // React 19 has no defaultProps of functions, and TypeScript makes every use handle a missing prop.
       'react/require-default-props': 'off',
       // A period ends now, so what is shown of it is counted at the time of the redraw.
@@ -143,7 +144,7 @@ export default defineConfig(
         'error',
         {
           packageDir: [import.meta.dirname, `${import.meta.dirname}/${dir}`],
-          devDependencies: [...TESTS, '**/vite.config.ts'],
+          devDependencies: [...TESTS, '**/next.config.ts'],
         },
       ],
     },

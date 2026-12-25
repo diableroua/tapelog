@@ -143,6 +143,9 @@ export function parseFilters(json: string | null, markets: Market[]): Filters {
   };
 }
 
+/** The view of a new user: the coin of the first recorded market. */
+export const firstView = (markets: Market[]): View => parseFilters(null, markets).view;
+
 /** Reads thousands of dollars. Empty means no limit, undefined means the text is not a size. */
 export function parseMinSize(text: string): number | undefined {
   const value = Number(text.trim().replace(',', '.'));

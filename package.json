@@ -7,7 +7,7 @@
     "node": ">=26"
   },
   "scripts": {
-    "start": "vite build apps/web && node apps/service/src/main.ts",
+    "start": "pnpm --filter @tapelog/web build && node apps/service/src/start.ts",
     "format": "prettier --write .",
     "test": "vitest run --exclude '.claude/**'",
     "check": "prettier --check . && tsc && tsc -p apps/web && pnpm lint",
@@ -18,13 +18,11 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@typescript/native": "npm:typescript@^7.1.2",
-    "@vitejs/plugin-react": "^6.4.0",
     "eslint": "^9.39.5",
     "eslint-config-airbnb-extended": "^3.3.0",
     "eslint-config-prettier": "^10.2.0",
     "prettier": "^3.10.3",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   }
 }

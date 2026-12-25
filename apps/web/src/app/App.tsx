@@ -1,11 +1,17 @@
+'use client';
+
 import { Tooltip } from '../components';
 import { useMarkets } from '../features/markets';
+import { useIsHydrated } from '../hooks';
 import { Terminal } from './Terminal';
+import { TerminalShell } from './TerminalShell';
 
 /** Waits for the recorded tickers and the venues: everything else depends on them. */
 export function App() {
   const { markets, venues } = useMarkets();
+  const isHydrated = useIsHydrated();
   if (!markets || !venues) return <p>Connecting to the local service…</p>;
+  if (!isHydrated) return <TerminalShell markets={markets} venues={venues} />;
   return (
     <>
       <Terminal markets={markets} venues={venues} />

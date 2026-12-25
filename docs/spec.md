@@ -74,18 +74,20 @@ One coin of one market type. A column per exchange that offers the type. The scr
   - **Status:** price, connection, loading and gaps of every market shown. **Level detail** opens when a level is clicked, even if it was closed; closing it forgets the level. The U and D keys add marks while the marks window is open.
   - **Highlights:** each state looks different. In the levels the line under the pointer is grey, the chosen level is blue with a bar on the left, the cell focused with the keys has an outline, and the price of the level where the price is now is shown as a light tag. Focus left by a click is not shown, whatever keys are pressed later, until the arrow keys move it. The tapes mark with a bar the series at the level pointed at (with the pointer or the keys), grey, else at the chosen one, blue; the line above the tape names that level at the market's own prices and says which of the two it is. The largest 1% of series have their size in bold.
   - **Tooltips** stay open while the pointer or the keyboard focus is on their element, and follow its text when it changes. They close on a click or a key.
-- The layout (window tree, split ratios, closed windows) is configuration kept by the service beside the database, in a file named after it (`data/tapelog.layout.json`), saved half a second after a change. A missing, broken or unknown layout gives the default. Until the service has answered, the default is shown and cannot be changed, so a saved layout is never written over; a failed save is shown at the top. Filters stay in the browser.
+- The layout (window tree, split ratios, closed windows) is configuration kept by the service beside the database, in a file named after it (`data/tapelog.layout.json`), saved half a second after a change. A missing, broken or unknown layout gives the default. The page arrives with the saved layout, or with the default when the service did not answer; it cannot be changed until the browser has the latest one, so a saved layout is never written over; a failed save is shown at the top. Filters stay in the browser.
 
 ## Architecture
 
 ```
-exchanges → packages/exchanges → feed → SQLite → local API → web
+exchanges → packages/exchanges → feed → SQLite → local API → apps/web → browser
                                   └────── apps/service ─────┘
 feed uses packages/core for every calculation
 ```
 
-- TypeScript, pnpm workspaces, Vitest. SQLite through the built-in `node:sqlite`.
-- Only the service connects to exchanges. It listens only on `127.0.0.1` and checks `Origin`.
+- TypeScript, pnpm workspaces, Vitest. SQLite through the built-in `node:sqlite`. The interface is Next.js (App Router) with React Query.
+- Only the service connects to exchanges. It and the interface listen only on `127.0.0.1` and check `Host` and `Origin`.
+- **Running:** `pnpm start` builds the interface and starts two processes. The browser sees one address, `http://127.0.0.1:8377` (`TAPELOG_PORT`), the interface, which passes `/api/` on to the service on a free port. The service is the parent: a stop saves its data and ends both, and when the interface ends by itself, for example as its port is taken, the service stops too.
+- **Server rendering:** the page arrives with the windows in their saved places, the tickers and the venues. Trades, levels and prices are asked for by the browser only. When the service does not answer, the page opens and says that it is connecting.
 - Storage sits behind an interface so that a server can be added later.
 - **Stored:** 1-second OHLC bars, a "minute × base step" summary, large series with labels, gap intervals. Raw trades are not stored in the database; daily archives can be downloaded again.
 - **Loading:** the live stream starts at once. Behind it, the last 8 days load from daily archives and REST, as far as each exchange allows (see Exchanges below). Until that ends, live series have no efficiency or label.

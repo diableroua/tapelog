@@ -115,7 +115,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | `close()` saves the rest, nothing after | `feed/Feed.test.ts:171,248` | proven (S9, FD1) |
 | Stop on a signal: final save, database closed, then unlock; once, on every signal, whatever step fails, workers not awaited | `handleStop.test.ts:38-80` | proven (S29, S30, ST1–ST5) |
 | Closing the writer empties the WAL file while readers are open, waiting at most 1 s for them | `storage/Storage.test.ts:375,388` | proven (DB1–DB4; the limit as set on the connection, the wait itself is SQLite's) |
-| Every printed line starts with the UTC time | `stampLines.test.ts:16,32` | proven (LT1–LT3); its use in `main.ts` checked by hand |
+| Every printed line starts with the UTC time | `stampLines.test.ts:16,32` | proven (LT1–LT3); its use in `startService.ts` checked by hand |
 | A restarted stream starts after the last stored trade | `feed/Recorder.test.ts:164` | proven (S26) |
 | Bar cache equals a fresh read | `levels/BarCache.test.ts:40-204` | proven (sampled) |
 | Workers: one job at a time, abandoned skipped, replaced when stopped | `levels/LevelReader.test.ts:97-253` | proven (S25) |

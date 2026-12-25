@@ -20,7 +20,7 @@ function service(failing?: string) {
     steps.push(name);
     if (name === failing) throw new Error(`${name} failed`);
   };
-  const handlers = new Map<string, () => void>();
+  const handlers = new Map<string, (signal?: unknown) => void>();
   const parts = {
     recorder: { close: step('flush') },
     server: { close: step('server') },
@@ -61,6 +61,12 @@ it('logs a step that fails and still does the others', () => {
   }
 });
 
+it('exits with the code given when it is not stopped by a signal', () => {
+  const { steps, parts } = service();
+  handleStop({ ...parts, timer: timer() })(1);
+  expect(steps).toEqual([...ALL.slice(0, -1), 'exit 1']);
+});
+
 it('exits without waiting for the level workers to end', () => {
   const { steps, parts } = service();
   const levels = { close: () => new Promise(() => {}) };
@@ -83,7 +89,7 @@ it('stops on Ctrl+C, a kill, Ctrl+Break and a closed console window', () => {
     const { steps, handlers, parts } = service();
     handleStop({ ...parts, timer: timer() });
     expect([...handlers.keys()].sort()).toEqual(['SIGBREAK', 'SIGHUP', 'SIGINT', 'SIGTERM']);
-    handlers.get(signal)!();
+    handlers.get(signal)!(signal); // Node passes the name of the signal
     expect(steps).toEqual(ALL);
   }
 });

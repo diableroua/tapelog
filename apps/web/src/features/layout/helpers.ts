@@ -11,7 +11,20 @@ import { SIDE, TAPE, WINDOWS } from './constants';
 
 export const tapeWindow = (exchange: string) => `${TAPE}${exchange}`;
 export const isTape = (id: string) => id.startsWith(TAPE);
-const isKnown = (id: string) => isTape(id) || (WINDOWS as readonly string[]).includes(id);
+const isKnown = (id: string) => isTape(id) || Object.hasOwn(WINDOWS, id);
+
+export const windowName = (id: string) =>
+  isTape(id) ? `Tape: ${id.slice(TAPE.length)}` : (WINDOWS[id] ?? id);
+
+/** Every window of a screen with a column for each of these exchanges, in the order of the Windows menu. */
+export const windowsOf = (exchanges: string[]) => [
+  'filters',
+  'levels',
+  ...exchanges.map(tapeWindow),
+  'status',
+  'detail',
+  'marks',
+];
 
 /** Filters on top; levels over a row of tapes; status, level detail and marks on the right. */
 export function defaultLayout(tapes: string[]): TileNode | null {
@@ -93,6 +106,10 @@ export function arrange(
   }
   return arranged;
 }
+
+/** Where the windows of the screen are: as saved, else as at first. */
+export const placeWindows = (saved: Pick<Layout, 'root' | 'closed'> | null, present: string[]) =>
+  arrange(saved ? saved.root : defaultLayout(present.filter(isTape)), saved?.closed ?? [], present);
 
 /**
  * Sends the last of quick changes `delayMs` after it, or at once on `flush`. A change made before the service has

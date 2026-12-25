@@ -1,5 +1,11 @@
-/** Windows that are always on the screen, unless the user closes them. */
-export const WINDOWS = ['filters', 'levels', 'status', 'detail', 'marks'] as const;
+/** Windows that are always on the screen, unless the user closes them, with their names. */
+export const WINDOWS: Record<string, string> = {
+  filters: 'Filters',
+  levels: 'Levels',
+  status: 'Status',
+  detail: 'Level detail',
+  marks: 'Marks',
+};
 
 /** Windows stacked on the right side of the default layout. */
 export const SIDE: string[] = ['status', 'detail', 'marks'];

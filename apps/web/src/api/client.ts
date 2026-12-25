@@ -1,4 +1,10 @@
+import { serviceUrl } from './serviceUrl';
+
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+
+const isServer = typeof window === 'undefined';
+/** The page does not wait longer for its first data: the browser asks for what is missing. */
+const SERVER_WAIT_MS = 2000;
 
 /**
  * Calls the local service, with `body` sent as JSON; `keepalive` lets the call outlive the page. Throws with its
@@ -18,7 +24,12 @@ export async function request<T>(
     body === undefined
       ? {}
       : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } };
-  const response = await fetch(`/api/${path}?${query}`, { method, signal, keepalive, ...sent });
+  const response = await fetch(`${isServer ? serviceUrl() : ''}/api/${path}?${query}`, {
+    method,
+    signal: isServer ? AbortSignal.timeout(SERVER_WAIT_MS) : signal,
+    keepalive,
+    ...sent,
+  });
   if (response.ok) return (await response.json()) as T;
   // A refusal of the service has a message; without the service (a proxy answering) there is none.
   const refusal = (await response.json().catch(() => ({}))) as { error?: string };

@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import { request, type Market, type Ticker, type Venue } from '../../api';
-import { polling } from '../../hooks';
+// Read by the server too, which cannot load the hooks beside it.
+import { polling } from '../../hooks/polling';
 
 /** The terminal waits for these two at the start. After that only the user's own changes alter them. */
 const ONCE = { staleTime: Infinity, gcTime: Infinity, retryDelay: 2000 };

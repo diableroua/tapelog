@@ -2,10 +2,15 @@
   "name": "@tapelog/web",
   "private": true,
   "type": "module",
+  "scripts": {
+    "build": "next build",
+    "dev": "next dev --hostname 127.0.0.1 --port 3000"
+  },
   "dependencies": {
     "@tanstack/react-query": "5.108.9",
     "@tapelog/contracts": "workspace:*",
     "@tapelog/core": "workspace:*",
+    "next": "16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
