@@ -3,7 +3,7 @@ import { request, type SeriesRow, type VisitRow } from '../../../api';
 import { Panel } from '../../../components';
 import { polling } from '../../../hooks';
 import { levelTitle, time, tone, usd } from '../../../lib';
-import { toParams } from '../helpers';
+import { toParams, visitKeys } from '../helpers';
 import type { LevelQuery } from '../types';
 import styles from './LevelDetail.module.css';
 
@@ -33,6 +33,7 @@ export function LevelDetail({ market, exchange, query, level, labels }: Props) {
     ...polling<Detail>(() => REFRESH_MS),
   });
   const error = failureReason?.message;
+  const keys = visitKeys(data?.visits ?? []);
   return (
     <Panel
       title={
@@ -53,8 +54,8 @@ export function LevelDetail({ market, exchange, query, level, labels }: Props) {
             </tr>
           </thead>
           <tbody>
-            {data?.visits.map((visit) => (
-              <tr key={visit.ts}>
+            {data?.visits.map((visit, i) => (
+              <tr key={keys[i]}>
                 <td>{time(visit.ts)}</td>
                 <td>{visit.approach === 1 ? 'below' : 'above'}</td>
                 <td>{visit.result ? RESULTS[visit.result] : 'open'}</td>
