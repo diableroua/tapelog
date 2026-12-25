@@ -19,7 +19,7 @@ A local trade-tape terminal: market orders, their size and price effect, and the
 
 - `pnpm start`: build the interface and run the terminal at http://127.0.0.1:8377
 - Interface development: `TAPELOG_DEV=1 node apps/service/src/main.ts` and `pnpm exec vite apps/web`
-- `pnpm test`, `pnpm check` (formatting and types), `pnpm format`
+- `pnpm test`, `pnpm check` (formatting, types and lint), `pnpm lint`, `pnpm format`
 - `pnpm check-history BTCUSDT`, `pnpm check-levels BTCUSDT`: test labels and levels on history. Do not add `--holdout` unless the user asks.
 
 ## Rules
@@ -42,7 +42,7 @@ Each module marked above has its own `CLAUDE.md`: where to look for a task, what
 
 ## Style
 
-- Indent with tabs, width 4. Prettier decides the rest: run `pnpm format` after editing.
+- Airbnb style: 2 spaces, 100 columns, rules in `eslint.config.mjs`. A rule is an error or off with a reason there. Prettier decides the layout: run `pnpm format` after editing.
 - Minimal code and dependencies, nothing built ahead of the spec.
 - Add an interface where there are or will be several implementations, not for every class.
 - Everything committed is in English.
