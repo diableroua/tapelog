@@ -1,7 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
-
-/** Fields that use Escape themselves. A checkbox does not. */
-const FIELDS = 'input:not([type="checkbox"]), select, textarea';
+import { isField } from '../lib';
 
 /** Calls `action` on Escape, wherever the focus is, unless a field, an open menu or a drag takes the key. */
 export function useEscape(action: () => void) {
@@ -10,7 +8,7 @@ export function useEscape(action: () => void) {
 	useEffect(() => {
 		const onKeyDown = ({ key, target, defaultPrevented }: KeyboardEvent) => {
 			if (key !== 'Escape' || defaultPrevented) return;
-			if (target instanceof Element && target.matches(FIELDS)) return;
+			if (isField(target)) return;
 			if (document.querySelector('[popover="auto"]:popover-open')) return;
 			latest.current();
 		};

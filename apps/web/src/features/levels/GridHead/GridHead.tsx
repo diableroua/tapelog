@@ -20,7 +20,7 @@ type Props = {
 export function GridHead({ kind, isLast = false, notes, action, children }: Props) {
 	return (
 		<div role="columnheader" class={[styles.head, styles[kind], isLast && styles.last].filter(Boolean).join(' ')}>
-			{action && <span class={styles.wide}>{action}</span>}
+			{action && <span class={`${styles.wide} ${styles.action}`}>{action}</span>}
 			{notes.map(
 				(note) =>
 					note && (

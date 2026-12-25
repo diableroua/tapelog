@@ -13,9 +13,9 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 | Module | Proven | Weak | Flaky risk | Missing |
 |---|---|---|---|---|
 | packages/core | 26 | 0 | 0 | 0 |
-| packages/exchanges | 24 | 0 | 0 | 0 |
-| apps/service | 35 | 0 | 0 | 1 |
-| apps/web | 22 | 0 | 0 | 1 |
+| packages/exchanges | 25 | 0 | 0 | 0 |
+| apps/service | 37 | 0 | 0 | 1 |
+| apps/web | 23 | 0 | 0 | 1 |
 | apps/research | 7 | 0 | 0 | 0 |
 | Root rules | 3 | 0 | 0 | 0 |
 
@@ -57,7 +57,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Rule | Tests | Verdict |
 |---|---|---|
 | Consecutive ids: a jump is not next, repeats dropped (Binance, OKX) | `binance/BinanceExchange.test.ts:45`, `okx/OkxExchange.test.ts:102` | proven (E1, E2) |
-| Restart continues after the stored trade (`after`) | `binance/...:59,69`, `okx/...:114`, `RecentIds.test.ts:280-328`, `bybit/BybitExchange.test.ts:208`, `hyperliquid/...:191` | proven (E2, E6) |
+| Restart continues after the stored trade (`after`) | `binance/...:59,69`, `okx/...:114`, `RecentIds.test.ts:280-328`, `bybit/BybitExchange.test.ts:208`, `hyperliquid/...:192` | proven (E2, E6) |
 | `loadHole` gives every trade or throws on a missing id | `sequential/loadHole.test.ts:58,73,137` | proven (E3, E5) |
 | Archive for closed days, REST for the rest; holes < 30 min via REST | `sequential/loadHole.test.ts:46,88,100,248,255,261` | proven (E4) |
 | Futures REST reaches 2 days: older holes from archives | `sequential/loadHole.test.ts:100` | proven |
@@ -66,10 +66,11 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Same trade from stream, REST and archive (size in coins, ms, aggressor) | `binance/rest.test.ts:5,13`, `binance/archive/archive.test.ts`, `okx/trades.test.ts`, `bybit/trades.test.ts:15` | proven (E10, E11, E12) |
 | A recorded minute of trades sums to the exchange's own 1-minute candle | `binance/minute.test.ts:19,30`, `okx/minute.test.ts:46`, `bybit/minute.test.ts:18`, `hyperliquid/minute.test.ts:17` | proven (E22–E25) |
 | Bybit archive time: 4th decimal dropped | `bybit/archive.test.ts:40-56` | proven (E14) |
-| Bybit day read in parts that end where a ms ends | `bybit/loadHole.test.ts:192` | proven (BY1, BY2) |
-| Hyperliquid `B`/`A` aggressor side | `hyperliquid/HyperliquidExchange.test.ts:123` | proven (E13) |
+| Bybit day read in parts that end where a ms ends | `bybit/loadHole.test.ts:227` | proven (BY1, BY2) |
+| A limit of the exchange is told from a failure by its type (`HistoryLimit`): Bybit days without an archive until 3 h after them, Hyperliquid trades beyond the last 10, but not a list that is empty or ends before the hole does | `bybit/loadHole.test.ts`, `hyperliquid/HyperliquidExchange.test.ts` | proven (BY3–BY5, HL1–HL6) |
+| Hyperliquid `B`/`A` aggressor side | `hyperliquid/HyperliquidExchange.test.ts:124` | proven (E13) |
 | `kPEPE` is `1000PEPE` | `hyperliquid/tickers.test.ts:5` | proven (E15) |
-| Unordered ids: snapshot past the last trade continues as next | `RecentIds.test.ts:108-170`, `bybit/...:165`, `hyperliquid/...:145` | proven (E6) |
+| Unordered ids: snapshot past the last trade continues as next | `RecentIds.test.ts:108-170`, `bybit/...:165`, `hyperliquid/...:146` | proven (E6) |
 | Late trade or snapshot trade never received: reported once via `onMissed` | `RecentIds.test.ts:71,170-271`, `bybit/...:178` | proven (E7) |
 | `HoleCursor`: ends by id, cut oldest ms, refuses foreign sources | `HoleCursor.test.ts:37-130` | proven (E8, E9) |
 | Silence 15 s reconnects; pings; restart on handler error | `openSocket.test.ts:51-194` | proven (E16) |
@@ -79,7 +80,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Archives: two at once, 9 days kept, broken file deleted | `archive/readArchive.test.ts:30-127` (promise reactions drained, no real waits) | proven (E18, E19) |
 | Archive download: stall restarts, 4 attempts, part file removed, checksum | `archive/downloadFile.test.ts:45-188` | proven (DL1–DL4) |
 | Zip rows in batches that never cut a row | `archive/unzipRows.test.ts:20` | proven (UZ1) |
-| Hyperliquid: listed coins only, one socket, answer timeout restarts | `hyperliquid/HyperliquidExchange.test.ts:219-425` | proven (sampled) |
+| Hyperliquid: listed coins only, one socket, answer timeout restarts | `hyperliquid/HyperliquidExchange.test.ts:220-426` | proven (sampled) |
 
 ## apps/service
 
@@ -96,6 +97,8 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Long hole: permanent after 1 h, ≥ 5 failures and 24 h stored | `feed/Feed.failures.test.ts:134,167,392`, `feed/Feed.test.ts:263` | proven (S5, FD2) |
 | Failure counting: connected, nothing stored, storing not failed | `feed/Feed.failures.test.ts:515-718` | proven (S6) |
 | Retry slows 30 s doubling to 30 min and no further | `feed/Feed.failures.test.ts:463,620` | proven (S7) |
+| A limit of the exchange is logged as one line without a stack, once until its gap is filled, with what happens to the gap; failures keep their stack; the status shows both; lines name exchange and type | `feed/Feed.failures.test.ts` | proven (LL1–LL8) |
+| A hole on Bybit is said to be filled when the archive of its last day appears, not of an earlier one; its closed days still load before (real connector over a fake server) | `feed/Feed.limits.test.ts` | proven (BY6–BY8) |
 | Cut late hole: waits 3 attempts, then new warm-up; filled late keeps ranks | `feed/Feed.textIds.test.ts:336-365` | proven |
 | A short hole filled late is ranked against its full 24 h (`RANK_KEEP_MS`) | `feed/Feed.failures.test.ts:791` | proven (S31, S31c); 1 h margin open (S31b) |
 | A run is cut once | `feed/Feed.textIds.test.ts:202`, `RecentIds.test.ts:205` | proven |
@@ -129,13 +132,13 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Unknown shown as unknown, not zero | `lib/format.test.ts:30` | proven (W3) |
 | Labels off by default | `features/filters/helpers.test.ts:24` | proven (W4) |
 | Gaps of the service cut to the period, short ones kept | `features/status/helpers.test.ts:9` | proven (W1) |
-| Incomplete columns do not confirm; m counts complete aligned columns | `features/levels/helpers.test.ts:69` | proven (W2) |
-| Summary shown as "≥" when partial, incomplete exchanges named | `features/levels/helpers.test.ts:167,173` | proven (W16) |
-| Columns on the reference scale; not aligned at own prices | `features/levels/helpers.test.ts:43,61` | proven |
+| Incomplete columns do not confirm; m counts complete aligned columns | `features/levels/helpers.test.ts:75` | proven (W2) |
+| Summary shown as "≥" when partial, incomplete exchanges named | `features/levels/helpers.test.ts:211,217` | proven (W16) |
+| Columns on the reference scale; not aligned at own prices | `features/levels/helpers.test.ts:49,67` | proven |
 | Market search: recorded first, at most 50 | `features/markets/helpers.test.ts:74` | proven (W9) |
 | Stores notify only on a new value | `hooks/createStore.test.ts:4` | proven (W10) |
-| Steps offered: shared by all shown columns | `features/filters/helpers.test.ts:66` | proven (W8) |
-| Reaction sizes offered: at least one step, else "1 step"; the remembered size returns; no switching around the limit; an unknown price refuses no size | `features/filters/helpers.test.ts:85,95,104,116` | proven (W17–W26) |
+| Steps offered: shared by all shown columns | `features/filters/helpers.test.ts:74` | proven (W8) |
+| Reaction sizes offered: at least one step, else "1 step"; the remembered size returns; no switching around the limit; an unknown price refuses no size | `features/filters/helpers.test.ts:93,103,112,124` | proven (W17–W26) |
 | Tape: new rows on top, limit, fixed period not extended | `features/tape/helpers.test.ts:8,20` | proven (W5) |
 | Marks mean after fees | `features/marks/helpers.test.ts:4` | proven (W6) |
 | Tiling: split, swap, remove, resize, hidden kept | `components/Tiling/helpers.test.ts` | proven (W7) |
@@ -148,7 +151,8 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | A chosen level is gone with another step, reference or without its market, and stays while levels load (`standingChoice`) | `features/levels/helpers.test.ts` | proven (W35–W37) |
 | The line of the chosen level follows the shift of its market (`lineOf`) | `features/levels/helpers.test.ts` | proven (W38, W39) |
 | The levels grid scrolls to the price once for new levels and once for another range, waits for its line, never after the user acted (`nextScroll`) | `features/levels/helpers.test.ts` | proven (W40–W45) |
-| `useLayout`, `usePause` and `useReaction` call the helpers above; `Terminal` drops a choice that no longer stands; the listeners of `Tooltip` (pointer, focus, keys, changed text); the focus of the levels grid (`useGridFocus`: outline and level pointed at only for focus moved by keys) and `useHighlight`; Escape (`useEscape`, taken by a drag in `Tiling`); `useScrollToPrice` and the events of `LevelsGrid` that feed `nextScroll`; the list of `SearchSelect` (top layer, place, focus and keys) | none: needs the DOM, and the web has no component tests by project rule | missing |
+| Follow price: off by default and remembered; scrolls only when the line is out of the uncovered view, never under the user, at once when turned on, not without a line (`nextScroll`, `isOutOfView`, `scrollTo`) | `features/levels/helpers.test.ts`, `features/filters/helpers.test.ts` | proven (W46–W56) |
+| `isField`, which keeps Escape and the U and D keys away from fields but not from checkboxes; `useLayout`, `usePause` and `useReaction` call the helpers above; `Terminal` drops a choice that no longer stands; the listeners of `Tooltip` (pointer, focus, keys, changed text); the focus of the levels grid (`useGridFocus`: outline and level pointed at only for focus moved by keys) and `useHighlight`; Escape (`useEscape`, taken by a drag in `Tiling`); `useScrollToPrice` and the events of `LevelsGrid` that feed `nextScroll` (pointer over the lines or the heads, a finger on the grid, focus by keys, the place of the line, the observer of the height); the list of `SearchSelect` (top layer, place, focus and keys) | none: needs the DOM, and the web has no component tests by project rule | missing |
 
 ## apps/research
 
@@ -309,6 +313,18 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | E25 | `hyperliquid/trades`: size × 1.0001 | KILLED: Hyperliquid minute candle test |
 | BY1 | `ArchiveDays`: part cut anywhere, not at a ms end | KILLED: "reads a large day in parts that end where a millisecond does" |
 | BY2 | `ArchiveDays`: cut one trade early | KILLED: same |
+| BY3 | `notPublished`: the limit has the message with its changing time | KILLED: "gives one limit for a day without its archive…" |
+| BY4 | `ArchiveDays`: a missing archive is a limit for ever | KILLED: same |
+| BY5 | `notPublished`: available at midnight, not at 01:10 | KILLED: same |
+| BY6 | `ArchiveDays`: the limit of the missing day, not of the last day of the hole | KILLED: "promises nothing for 01:10 when a hole from before yesterday ends today…" and the one from yesterday |
+| BY7 | `ArchiveDays`: always the limit of today | KILLED: "promises 01:10 for a hole that ended yesterday, and fills it then" |
+| BY8 | `BybitExchange`: closed days not loaded while today's part is missing | KILLED: "promises nothing for 01:10 when a hole from before yesterday ends today…" |
+| HL1 | `HyperliquidExchange`: a list without the trade after the hole is a limit too | KILLED: "gives a limit only for trades it no longer has…" |
+| HL2 | `HyperliquidExchange`: no history is a plain error | KILLED: same |
+| HL3 | `HyperliquidExchange`: a list that ends before the hole does is a limit | KILLED: "takes an empty list, or one that ends before the hole does, for a wrong answer" |
+| HL4 | `HyperliquidExchange`: an empty list is a limit | KILLED: same |
+| HL5 | `HyperliquidExchange`: a list that ends with the trade after the hole is wrong | KILLED: six loadHole tests |
+| HL6 | `HyperliquidExchange`: a list of fewer than 10 trades is wrong | KILLED: "gives the limit for a quiet coin whose only trade is the one after the hole" |
 | UZ1 | `unzipRows`: chunks not cut at a line end | KILLED: "gives the rows of a large file in batches that never cut a row" |
 | DL1 | `downloadFile`: 3 attempts | KILLED: "tries again after a server error, then gives up" |
 | DL2 | `downloadFile`: data does not reset the stall timer | KILLED: "waits for a slow download as long as data keeps coming" |
@@ -366,6 +382,14 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | FD2 | `Feed`: give up after 4 failures | KILLED: "counts an attempt once even when settling fails after loading" |
 | FD3 | `Ingest`: trades over 4.9 coins dropped | SURVIVED `Feed.test.ts`: equivalent for a one-pass reference |
 | FD4 | `Feed.push`: a break only before the first trade | KILLED: "gives the same data as one pass when the stream starts late and breaks" |
+| LL1 | `Feed`: a limit logged at every attempt | KILLED: "logs a limit of the exchange once without a stack…" |
+| LL2 | `Feed`: a limit logged also as a failure, with its stack | KILLED: same |
+| LL3 | `Feed`: the limits of filled holes remembered | KILLED: same |
+| LL4 | `Feed`: the line has the message, whose time changes | KILLED: same |
+| LL5 | `Feed`: a gap said to be filled without the 30 min between attempts | KILLED: "says that a gap is filled only when it is still tried 30 min after…" |
+| LL6 | `Feed`: a failure of a later hole hidden behind a limit | KILLED: "logs a failure of one hole in full beside the limit of another" |
+| LL7 | `Feed`: only the symbol in the log | KILLED: "logs a limit of the exchange once without a stack…" |
+| LL8 | `Feed`: a limit not shown in the status | KILLED: same |
 | W1 | `status/helpers`: keep empty gaps | KILLED: "cuts the gaps of the service to the period" |
 | W2 | `levels/helpers`: incomplete columns not listed | KILLED: "counts only aligned columns without long gaps…" |
 | W3 | `format`: unknown shown as 0.0 | KILLED: "bps has no sign for zero and a dot for unknown" |
@@ -411,6 +435,17 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | W43 | `nextScroll`: the user ignored | KILLED: "is given up when the user acts before the line comes…" |
 | W44 | `nextScroll`: given up also while the levels load | KILLED: "is not given up when the user acts while the levels load" |
 | W45 | `nextScroll`: scrolls whenever the price has a line | KILLED: "comes once for the levels, whatever the price does later" |
+| W46 | `nextScroll`: following does not look at the view | KILLED: "comes each time the line is out of view…" |
+| W47 | `nextScroll`: following scrolls also with the line in view | KILLED: same |
+| W48 | `nextScroll`: a line out of view is followed with the option off | KILLED: "does not come when following is off…" |
+| W49 | `nextScroll`: following moves the table under the user | KILLED: "waits while the user is at the lines…" |
+| W50 | `nextScroll`: the scroll for new levels comes under the user while following | KILLED: "does not come under the user for new levels or another range either" |
+| W51 | `nextScroll`: turning it on waits for the user to leave | KILLED: "comes at once when turned on, even under the user…" |
+| W52 | `nextScroll`: following scrolls without a line of the price | KILLED: "does nothing while the price has no line…" |
+| W53 | `isOutOfView`: a line under the heads counts as in view | KILLED: "finds a line out of view…" |
+| W54 | `scrollTo`: under the heads of a low window | KILLED: "brings a line to the middle…" |
+| W55 | `filters/constants`: following on by default | KILLED: "remembers that the levels follow the price…" |
+| W56 | `parseFilters`: the saved option dropped | KILLED: same |
 | R1 | `Labeler`: no warm-up | KILLED: both label tests |
 | R2 | `Labeler`: reversal at 70 % lost | KILLED: "labels pushed, then reverted" |
 | R3 | `OutcomeTracker`: lag limit × 100 | KILLED: "skips a case with a hole in the data" |

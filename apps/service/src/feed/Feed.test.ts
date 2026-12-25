@@ -356,7 +356,7 @@ it('settles series again when trades after them are loaded late', { timeout: 60_
 	send(feed, c, all.length);
 	// A short hole is not shown as an error, but it is logged when the attempt ends.
 	await idle(feed);
-	expect(console.error).toHaveBeenCalledWith(market.symbol, 'Cannot load history', expect.anything());
+	expect(console.error).toHaveBeenCalledWith('Binance usdm BTCUSDT', 'Cannot load history', expect.anything());
 	expect(refused).toBe(1);
 	isAvailable = true;
 	clock.passedMs += 3600_000;

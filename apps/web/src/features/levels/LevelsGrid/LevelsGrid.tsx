@@ -1,5 +1,5 @@
 import { levelOf } from '@tapelog/core';
-import { useLayoutEffect, useMemo } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { statusOf, type LevelsView, type LiveState } from '../../../api';
 import { useLive } from '../../../hooks';
 import { ALL_FIELDS, COMPACT_FIELDS } from '../constants';
@@ -27,6 +27,9 @@ type Props = {
 	reference: number;
 	step: number;
 	rangePct: number;
+	/** Keep the line of the price in view. */
+	followPrice: boolean;
+	onFollowPrice: (followPrice: boolean) => void;
 	labels: boolean;
 	/** Reference level of the chosen level. */
 	selected: number | null;
@@ -36,7 +39,7 @@ type Props = {
 
 /** Levels of every column on the reference scale with their summary: one grid, one scroll. */
 export function LevelsGrid(props: Props) {
-	const { view, error, columns, exchanges, reference, step, rangePct, labels, selected } = props;
+	const { view, error, columns, exchanges, reference, step, rangePct, followPrice, labels, selected } = props;
 	// Only numbers that change when the price enters another level, so that a price tick does not redraw the grid.
 	const priceOf = (live: LiveState) => statusOf(live, reference)?.price ?? null;
 	const current = useLive((live) => {
@@ -53,12 +56,16 @@ export function LevelsGrid(props: Props) {
 	const referenceIndex = columns.indexOf(reference);
 	const fields = columns.length === 1 ? ALL_FIELDS : COMPACT_FIELDS;
 
-	const { grid, goToPrice, userActed } = useScrollToPrice(
-		rangePct,
-		view !== undefined,
-		rows.some((row) => row.level === current),
-	);
+	const grid = useRef<HTMLDivElement>(null);
 	const focus = useGridFocus(grid, rows, columns.length, current);
+	const { goToPrice, userActed, pointAt, touch } = useScrollToPrice(grid, {
+		rangePct,
+		isLoaded: view !== undefined,
+		rows,
+		current,
+		isFollowing: followPrice,
+		isByKeys: focus.byKeys !== null,
+	});
 	const highlight = useHighlight(props.onHover);
 	useLayoutEffect(() => highlight.focus(focus.byKeys), [focus.byKeys]);
 	/** An empty cell opens nothing. A summary cell opens the level of the reference market. */
@@ -90,8 +97,15 @@ export function LevelsGrid(props: Props) {
 			]
 				.filter(Boolean)
 				.join(' ')}
-			onPointerOver={(event) => highlight.point(cellOf(event.target)?.level ?? null)}
-			onPointerLeave={() => highlight.point(null)}
+			onPointerOver={(event) => {
+				highlight.point(cellOf(event.target)?.level ?? null);
+				pointAt(event.target);
+			}}
+			onPointerLeave={() => {
+				highlight.point(null);
+				pointAt(null);
+			}}
+			onTouchStart={touch}
 			onWheel={userActed}
 			onPointerDown={() => {
 				userActed();
@@ -107,7 +121,13 @@ export function LevelsGrid(props: Props) {
 			}}
 		>
 			<div role="row" class={styles.headRow}>
-				<SummaryHead incomplete={coverage.incomplete} error={error} onGoToPrice={goToPrice} />
+				<SummaryHead
+					incomplete={coverage.incomplete}
+					error={error}
+					onGoToPrice={goToPrice}
+					followPrice={followPrice}
+					onFollowPrice={props.onFollowPrice}
+				/>
 				{columns.map((market, i) => (
 					<GroupHead
 						key={i}

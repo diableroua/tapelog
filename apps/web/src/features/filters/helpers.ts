@@ -120,6 +120,7 @@ export function parseFilters(json: string | null, markets: Market[]): Filters {
 		rangePct: pick(RANGES_PCT, saved.rangePct, DEFAULT_FILTERS.rangePct),
 		xBps: pick(REACTIONS_BPS, saved.xBps, DEFAULT_FILTERS.xBps),
 		horizonMin: pick(HORIZONS_MIN, saved.horizonMin, DEFAULT_FILTERS.horizonMin),
+		followPrice: typeof saved.followPrice === 'boolean' ? saved.followPrice : DEFAULT_FILTERS.followPrice,
 		labels: typeof saved.labels === 'boolean' ? saved.labels : DEFAULT_FILTERS.labels,
 	};
 }

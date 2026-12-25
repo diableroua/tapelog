@@ -33,6 +33,11 @@
 	justify-self: start;
 	margin-bottom: 2px;
 }
+.action {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
 .note {
 	white-space: normal;
 	text-align: left;

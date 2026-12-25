@@ -18,7 +18,7 @@ description: Add or fix a Tapelog exchange connector (trade stream, REST, archiv
   - `after` is the last stored trade, the restart seed: never pass it or older trades again, and pass the first new trade as next only when nothing can be missing since `after`.
   - `onMissed(after, before)`: trades between two passed ones turned out to be missing, though `before` was passed as next. Call it once per `before`; the service cuts its stored data there and loads them as a hole.
   - `onState(isConnected)`: from `openSocket`, which pings, reconnects with a growing random delay, restarts after 15 s of silence or when a handler throws, and reports connected only after `isSubscribed`.
-- `loadHole(instrument, { after, fromTs, before })` yields every trade after `after` (or from `fromTs` without it) up to, not including, `before`, in batches and in order. It throws when any of them cannot be loaded, never skips silently. The service keeps what was stored before an error and tries again later.
+- `loadHole(instrument, { after, fromTs, before })` yields every trade after `after` (or from `fromTs` without it) up to, not including, `before`, in batches and in order. It throws when any of them cannot be loaded, never skips silently. The service keeps what was stored before an error and tries again later. Trades that the exchange does not offer by its own rules, now or ever, are a `HistoryLimit`, not a plain error (Bybit, Hyperliquid; Binance and OKX have none). Its `availableTs` is when all of the hole can be filled.
 
 ## Ids decide the tools
 

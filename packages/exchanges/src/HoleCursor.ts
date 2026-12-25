@@ -20,6 +20,10 @@ export const recentTrades = (trades: Trade[]): TradeSource => ({
 	isCut: true,
 });
 
+/** True when the latest trades, oldest first, have every trade after the position. Their oldest ms may be cut. */
+export const reaches = (latest: Trade[], { id, ts }: HolePosition) =>
+	id === undefined ? latest.length > 0 && latest[0]!.ts + 1 <= ts : latest.some((trade) => trade.id === id);
+
 /** The trades of the source. Throws at a trade outside its time: it would be lost or taken twice. */
 function* checked({ trades, fromTs, toTs }: TradeSource, name: string): Generator<Trade> {
 	for (const trade of trades) {

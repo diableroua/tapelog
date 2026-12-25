@@ -29,6 +29,8 @@ export type Filters = {
 	/** Remembered size of a level reaction, see useReaction for the one in use, and the time given to it. */
 	xBps: number;
 	horizonMin: number;
+	/** The levels scroll by themselves to keep the line of the price in view. */
+	followPrice: boolean;
 	/** Labels are an optional tool, turned on separately. */
 	labels: boolean;
 };
