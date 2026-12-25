@@ -1,6 +1,6 @@
 # Tapelog specification
 
-**Stages 1 to 4 are done**, see Stages. The results of stage 1 are in `docs/hypotheses.md`.
+**Stages 1 to 4 are done, stage 5 is in progress**, see Stages. Until a step of stage 5 is done, the sections before Stages describe the terminal as it works today, on the local service. The results of stage 1 are in `docs/hypotheses.md`.
 
 ## Goal
 
@@ -9,7 +9,7 @@ The terminal shows facts about aggression and its result, not signals. Later it 
 Labels describe the past. A label is called a signal only after it passes a test on history.
 Labels, signals and alerts are optional tools that the user turns on separately. New ones are added only on request, after their results are tracked; alerts are deferred.
 
-**Out of scope:** charts, indicators, order book and limit orders, server database, accounts.
+**Out of scope:** charts, indicators, order book and limit orders. Accounts and a server database come with stage 6.
 
 ## Terms
 
@@ -103,7 +103,35 @@ feed uses packages/core for every calculation
   - **Bybit:** the archive of a UTC day appears about 01:10 UTC the next day; REST gives only the latest 1000 trades (20–60 s of BTC). Every connection starts with them, so a short reconnection or restart loses nothing. Today's part of a longer hole waits for tomorrow's archive. A hole is tried only until 24 h after it are stored, so one between 00:00 and about 01:10 UTC becomes permanent before its archive appears.
   - **Hyperliquid:** no history, only what the terminal records. A subscription sends the last 30 trades and REST the last 10, so only a reconnection or restart of a few seconds (BTC) is bridged; a longer hole stays missing, and a long one restarts the warm-up. A new ticker gets no ranks or labels for its first 24 h. All recorded tickers share one WebSocket connection.
 - Updates reach the interface through server-sent events. Level queries run in worker threads, the markets of a view in parallel; each worker keeps the bars of its markets between queries.
-- Choose Electron or Tauri packaging before stage 5.
+
+## The browser engine
+
+The target of stage 5. Measured in a trial in Chrome: a day of BTC on Binance loads and is calculated in about 20 s, 7 days in about 2 min and 150 MB of storage.
+
+- **Where things run:** a Web Worker connects to the exchanges, calculates with `packages/core` and stores the results in SQLite (WASM) in the private file system of the browser. The page only asks the worker and draws. Our server sends the site and never sees market data.
+- **What is loaded:** the chosen coin on the columns shown. Nothing starts by itself for a new user. Loading goes back as far as the chosen period and 2 more days, which ranks and labels need: 3 days for a period of 24 h, 9 for 7 days. A longer period loads only what is missing.
+- **Order:** the live stream first, then history from the newest part to the oldest, in portions of about an hour. Each stored portion appears on the screen at once. Volumes, visits and reactions are shown for the part loaded so far, and the part not loaded yet is shown as a gap that is loading. Efficiency, percentiles and labels come last, when the days before them are there.
+- **Portions** are cut only at a pause of over 50 ms, so that no series is split. A portion and the time it covers are stored in one transaction. The rows do not depend on the order of the portions.
+- **Progress:** a spinner beside the ticker while its history loads, with the part done and the time reached on hover. An error or a limit of the exchange takes its place.
+- **Closing** the tab or the browser during a load asks for confirmation, as far as the browser allows: it shows its own words, only after a click on the page, and not on every phone. After a close the load goes on from the last stored portion.
+- **A closed tab collects nothing.** When the coin is opened again, only the time since then is loaded, where the exchange has it.
+  - **Binance, OKX:** all of it, from archives and REST.
+  - **Hyperliquid:** only live, since it has no history: the time without a tab stays a gap.
+  - **Bybit:** only live, from the moment the coin is opened, as its archive refuses browsers. Earlier time is a gap.
+- **Kept data** stays on the device until the user deletes it or the browser does; the status window shows its size and deletes the data of a coin. When space runs out, loading stops and says so, and nothing is deleted silently. The browser is asked not to clear the storage, and may refuse.
+- **Several tabs:** one tab holds the database (Web Lock) and records; the others ask it, and one of them takes over when it closes.
+- **Clock:** the end of a period and the edge between stored and live trades follow the time of the exchange, not the clock of the device, which may be wrong.
+- **Request limits** count for the address of the user. The browser cannot read the headers that report them, so each connector paces itself.
+- **Settings** (layout, filters, marks) stay in the browser until stage 6.
+
+**Steps,** each merged on its own while the terminal keeps working on the service:
+
+1. Put the parts of loading, storage and archives that need Node behind interfaces, with no change of behaviour.
+2. Browser versions of them, with the comparison with Node as an automated test.
+3. The worker for Binance with the lock and the queries of the screen, behind a switch for development.
+4. Portions from the newest, progress, closing and the size of kept data.
+5. OKX, Hyperliquid and Bybit; Firefox and Safari.
+6. The browser engine becomes the only one, and the service is removed.
 
 ## Testing on history
 
@@ -124,11 +152,14 @@ feed uses packages/core for every calculation
    Done when: a 1 h run, then a 24 h run, recording one coin on all four exchanges: every gap is explained, minute volumes match the exchange's 1-minute candles, memory use does not keep growing, and the same stream gives identical results in a batch and trade by trade.
 4. **Convenience (done).** Tiled windows, see Screen.
    Done when: on a terminal recording two exchanges, dragging to an edge (left, top, bottom) and to the middle, a drop preview, resizing and cancelling it, closing, reopening, reset and reloading keep the layout as expected, and no other window is mounted again (its element and scroll stay); a hidden tape comes back in its place after other changes; reopened levels go above the tapes; tape titles mark gaps and loading; hovering redraws neither filters nor detail nor marks; a failed save is shown and leaves the file alone; the layout file survives a restart, and a broken one gives the default. Checked in headless Chrome driven over its debugging protocol, with the service on its own database.
-5. **Trading (not started).** Needs its own specification before any code.
+5. **In the browser (in progress).** Each user's browser downloads, calculates and keeps the data of the coin they open, see The browser engine. The local service goes away last.
+   Done when: for the same trades the browser stores the same rows as Node, compared by an automated test; Binance, OKX, Hyperliquid and Bybit work without the service in Chrome, Edge and Firefox, and Safari works or says what it lacks; closing the tab at any moment of a load loses no stored portion and doubles no volume; the browser test of the main scenario passes unchanged in what it expects of the screen.
+6. **Site (not started).** Sign-in with Google and GitHub, users and their settings on a server (NestJS, PostgreSQL), then Docker, a measured load, the choice of a server and automatic deployment. Needs its own specification.
+7. **Trading (not started).** Needs its own specification before any code.
 
 ### Groundwork for trading
 
-For now, only keep price step and contract size for each ticker. Requirements for stage 5:
+For now, only keep price step and contract size for each ticker. Requirements for stage 7:
 
 - execution in a separate module; the exchange is the source of truth for orders and positions;
 - stop and take-profit orders live on the exchange;
