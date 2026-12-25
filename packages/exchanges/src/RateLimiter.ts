@@ -3,6 +3,7 @@ import { sleep } from './retry.ts';
 /** Spaces requests evenly. All users of one limiter share the rate. */
 export class RateLimiter {
   #intervalMs: number;
+
   #nextTs = 0;
 
   constructor(intervalMs: number) {

@@ -6,7 +6,9 @@ import type { Bar, Cell } from './types.ts';
 /** Collects bars and cells. Parts of one second or minute taken by separate drains must be merged by the caller. */
 export class Aggregator {
   #baseStep: number;
+
   #bars = new Map<number, Bar>();
+
   #cells = new Map<string, Cell>();
 
   constructor(baseStep: number) {

@@ -4,18 +4,25 @@ import { openSocket } from './openSocket.ts';
 /** Records what is sent and lets the test play the server. */
 class FakeSocket {
   static all: FakeSocket[] = [];
+
   sent: string[] = [];
+
   isClosed = false;
+
   onopen: (() => void) | undefined;
+
   onmessage: ((event: { data: string }) => void) | undefined;
+
   onclose: ((event: { code: number; reason: string }) => void) | undefined;
 
   constructor() {
     FakeSocket.all.push(this);
   }
+
   send(message: string) {
     this.sent.push(message);
   }
+
   close() {
     this.isClosed = true;
   }

@@ -7,8 +7,11 @@ const CLOSE_WAIT_MS = 1000;
 /** SQLite with prepared statements and an up-to-date schema. A read-only one leaves the schema to the writer. */
 export class Database {
   #db: DatabaseSync;
+
   #isReadOnly: boolean;
+
   #statements = new Map<string, StatementSync>();
+
   #arrayStatements = new Map<string, StatementSync>();
 
   constructor(path: string, isReadOnly = false) {

@@ -36,11 +36,17 @@ function saving<T>(work: () => T): T {
 /** Fills holes in stored data from the exchange, oldest first. */
 export class HistoryLoader {
   #storage: Storage;
+
   #market: Market;
+
   #exchange: Exchange;
+
   #signal: AbortSignal;
+
   #loadingTs: number | null = null;
+
   #onWritten: () => void;
+
   #onSegments: () => void;
 
   /** After the signal nothing more is saved, and fillHoles throws. */

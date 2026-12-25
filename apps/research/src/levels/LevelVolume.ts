@@ -3,6 +3,7 @@ import { HOUR } from '@tapelog/core';
 /** Volume per level in hourly chunks: the lookback is rounded to whole hours. */
 export class LevelVolume {
   #hours = new Map<number, Map<number, number>>();
+
   #maxHours: number;
 
   constructor(maxMs: number) {

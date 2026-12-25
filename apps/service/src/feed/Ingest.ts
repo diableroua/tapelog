@@ -27,14 +27,23 @@ type Options = {
 /** Turns consecutive trades of one market into stored rows. */
 export class Ingest {
   ranker: MarketRanker | undefined;
+
   #storage: Pick<Storage, 'save'>;
+
   #market: Market;
+
   #segmentId: number | undefined;
+
   #builder: SeriesBuilder;
+
   #aggregator: Aggregator;
+
   #trades: Batch['trades'];
+
   #series: SeriesRow[] = [];
+
   #ranks: RankEntry[] = [];
+
   #hasLost = false;
 
   constructor({ storage, market, ranker, segmentId, priceBefore }: Options) {

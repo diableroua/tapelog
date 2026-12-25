@@ -17,8 +17,11 @@ type Entry<T> = { event: T; ts: number; price: number };
 /** Enters and exits at the first trade after the target time. Events must arrive in time order. */
 export class OutcomeTracker<T extends Signal> {
   #waiting: T[] = [];
+
   #entries: { horizonMs: number; queue: Entry<T>[] }[];
+
   #delayMs: number;
+
   #maxLagMs: number;
 
   constructor(delayMs: number, horizonsMs: number[], maxLagMs = MAX_LAG_MS) {

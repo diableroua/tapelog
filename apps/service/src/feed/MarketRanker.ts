@@ -10,6 +10,7 @@ export const UNRANKED: RankFields = { sizeRank: null, efficiency: null, label: n
 /** Ranks series against the 24 h before them, as long as those 24 h have no holes but short ones. */
 export class MarketRanker {
   #ranker = new SeriesRanker();
+
   #coveredFromTs: number | undefined;
 
   /** Without coveredFromTs warm-up starts at the first series. `past` are series of the 24 h before it. */

@@ -11,6 +11,7 @@ type Limit = {
  */
 export class HistoryLimit extends Error {
   readonly limit: string;
+
   readonly availableTs: number | undefined;
 
   constructor(message: string, { limit, availableTs }: Limit) {

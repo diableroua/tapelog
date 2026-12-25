@@ -8,7 +8,9 @@ export type Ranks = { sizeRank: number; efficiency: number | undefined; sizeClas
 /** Percentiles of series size and effect among series of the past window. */
 export class SeriesRanker {
   #bounds: number[];
+
   #sizes: RollingRank;
+
   #effects: RollingRank[];
 
   constructor({ windowMs, classBounds }: Pick<Params, 'windowMs' | 'classBounds'> = DEFAULTS) {

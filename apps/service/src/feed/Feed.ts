@@ -91,59 +91,90 @@ const holds = ({ firstId, lastId, fromTs, toTs }: Segment, after: TradePoint, be
  */
 export class Feed {
   readonly market: Market;
+
   /** The last stored trade. A first trade that is next to it continues its segment. */
   readonly after: TradePoint | undefined;
+
   #isConnected = false;
+
   /**
    * Spans without a connection since the last stored trade, by the clock: after it, only these are known to be
    * missing, and a quiet market is not. The first starts at the last stored trade, as nothing was recording before.
    */
   #offline: Interval[] = [];
+
   /** Start of the span without a connection going on now. */
   #offlineSince: number | undefined;
+
   /** When the newest pushed trade was received, by the clock. */
   #receivedAt = -Infinity;
+
   /** Changes of the connection, so that an attempt to load knows whether it broke meanwhile. */
   #connectionChanges = 0;
+
   #storage: Storage;
+
   #loader: HistoryLoader;
+
   #live: Ingest;
+
   #last: Trade | undefined;
+
   #closing = new AbortController();
+
   /** True when holes are filled or given up, and all series are ranked and settled. */
   #isReady = false;
+
   #isFilling = false;
+
   #isRanking = false;
+
   #isSettling = false;
+
   /** Series of loaded history and of the joins are settled. */
   #isSettled = false;
+
   /** Each hole by the first trade after it: failures are counted only while connected through an attempt. */
   #attempts = new Map<Segment['firstId'], Attempts>();
+
   /** Holes cut by this feed, by the first trade after them: late at once, they hold ranking for 3 failures. */
   #cutHoles = new Set<Segment['firstId']>();
+
   #retryAt = 0;
+
   /** Changes when a new hole appears, so that an attempt does not delay the try of a hole it did not know. */
   #holesMade = 0;
+
   /** Failed passes for reasons outside the holes, such as ranking: they slow attempts down too. */
   #passErrors = 0;
+
   /** What happened after series is known up to here. */
   #settledTs: number | undefined;
+
   #prunedTs = 0;
+
   #saveError: string | null = null;
+
   #loadError: string | null = null;
+
   #rankError: string | null = null;
+
   /** Missing trades that could not be marked stay inside stored data: shown until a restart. */
   #cutError: string | null = null;
+
   /**
    * Times of the trades after recent cuts, by id: a hole loads everything before such a trade, so it is cut once.
    * Connectors promise to report a run of missed trades once; this repeats that promise on purpose, because a
    * second cut would load the hole's trades again and double their volume.
    */
   #cutBefore = new Map<Trade['id'], number>();
+
   /** Messages of the errors logged in full, as a known one that an exchange gives at every attempt. */
   #logged = new Set<string>();
+
   /** The limit of the exchange last met by each hole still to fill, by the first trade after it. */
   #limits = new Map<Segment['firstId'], string>();
+
   /** Stored segments for the status: read again when they change other than by live trades extending the last. */
   #segments: Segment[] = [];
 

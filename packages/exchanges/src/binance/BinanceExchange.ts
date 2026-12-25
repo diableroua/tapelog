@@ -11,8 +11,11 @@ import { toTickers, type RawStats, type RawSymbol } from './tickers.ts';
 /** One type of Binance market. Daily archives are kept in archiveDir: types share symbols, so each needs its own. */
 export class BinanceExchange implements Exchange {
   readonly name = 'Binance';
+
   readonly type: MarketType;
+
   #archiveDir: string;
+
   #rest: BinanceRest;
 
   constructor(type: MarketType, archiveDir: string) {

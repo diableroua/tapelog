@@ -41,17 +41,26 @@ const request = (method: 'subscribe' | 'unsubscribe', coin: string) =>
  */
 export class TradeSocket {
   #listCoins: () => Promise<string[]>;
+
   #listing: Promise<Set<string>> | undefined;
+
   #listed: Set<string> | undefined;
+
   /** The list was fetched less than a minute ago: a timer, so that it runs on the same clock as the others. */
   #isListRecent = false;
+
   /** A subscription was sent on this connection and no answer came since. */
   #isAnswerless = false;
+
   /** Connections in a row that closed while #isAnswerless. */
   #silentCloses = 0;
+
   #coins = new Map<string, Coin>();
+
   #close: (() => void) | undefined;
+
   #send: ((message: string) => void) | undefined;
+
   #restart: (() => void) | undefined;
 
   /** listCoins gives the names of all coins that Hyperliquid lists. */

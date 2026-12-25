@@ -16,24 +16,32 @@ const KEEP_MS = 2 * MINUTE;
  */
 export class RecentIds {
   #onTrade: StreamHandlers['onTrade'];
+
   #onMissed: StreamHandlers['onMissed'];
+
   #last: TradePoint | undefined;
+
   /**
    * Times of the passed trades by id, in the order passed, which is also time order: those no older than KEEP_MS
    * before the last one, and the newest older one, so that every trade in that time has the one before it.
    */
   #times = new Map<Trade['id'], number>();
+
   /** Times of the trades reported missing no older than KEEP_MS, by id: they are loaded, never passed. */
   #reported = new Map<Trade['id'], number>();
+
   /**
    * Times of the trades after reported runs no older than KEEP_MS, by id. The hole before such a trade brings every
    * trade between it and the one before, so a run before it is reported once, even when a later list shows more.
    */
   #reportedBefore = new Map<Trade['id'], number>();
+
   /** Time of the first trade after a possible loss: unknown older trades belong to the hole it starts. */
   #sinceTs = -Infinity;
+
   /** Nothing was missed since the last trade on this connection. */
   #isConnected = false;
+
   /** A trade was missed on this connection. */
   #isLost = false;
 

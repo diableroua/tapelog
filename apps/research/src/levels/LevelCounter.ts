@@ -1,6 +1,7 @@
 /** Counts events per level and key within a lookback. Events must arrive in time order. */
 export class LevelCounter {
   #times = new Map<string, number[]>();
+
   #maxMs: number;
 
   constructor(maxMs: number) {

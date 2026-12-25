@@ -16,7 +16,9 @@ type Listener = (state: LiveState, series: SeriesRow[]) => void;
 /** One connection to the service shared by everything that shows live data. */
 class LiveStream {
   state: LiveState = { online: false, connections: 0, status: [] };
+
   #listeners = new Set<Listener>();
+
   #source: EventSource | undefined;
 
   subscribe(listener: Listener): () => void {

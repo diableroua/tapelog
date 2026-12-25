@@ -8,13 +8,16 @@ const BTC = { symbol: 'BTCUSDT', contractSize: null };
 /** Lets the test play the server. */
 class FakeSocket {
   static all: FakeSocket[] = [];
+
   onmessage: ((event: { data: string }) => void) | undefined;
+
   url: string;
 
   constructor(url: string) {
     this.url = url;
     FakeSocket.all.push(this);
   }
+
   close() {}
 }
 

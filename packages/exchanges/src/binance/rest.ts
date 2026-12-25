@@ -19,6 +19,7 @@ export function parseTrade(
 
 export class BinanceRest {
   #url: string;
+
   #limiter: RateLimiter;
 
   constructor(url: string, intervalMs: number) {

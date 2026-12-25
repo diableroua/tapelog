@@ -40,13 +40,21 @@ const reactionBps = (step: number, xBps: number, price: number) =>
  */
 export class ReactionTracker<T extends Visit> {
   #waiting: T[] = [];
+
   #active: Active<T>[] = [];
+
   #step: number;
+
   #xBps: number;
+
   #horizonMs: number;
+
   #delayMs: number;
+
   #maxLagMs: number;
+
   #lastPrice: number | undefined;
+
   /** The narrowest quiet range of the active reactions: inside it only the horizon can end one. */
   #quiet = { below: -Infinity, above: Infinity };
 

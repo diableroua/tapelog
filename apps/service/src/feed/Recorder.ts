@@ -14,11 +14,15 @@ const keyOf = ({ exchange, type }: Venue) => `${exchange}:${type}`;
 /** Records the tickers chosen by the user, each through a connection of its own. */
 export class Recorder {
   #storage: Storage;
+
   /** By venue key, in the order they were given. */
   #exchanges: Map<string, Exchange>;
+
   #recordings = new Map<number, Recording>();
+
   /** Stored markets whose exchange is not connected, with the reason and their segments, which do not change. */
   #unconnected = new Map<number, { error: string; segments: Segment[] }>();
+
   #tickers = new Map<string, { list: Promise<Ticker[]>; until: number }>();
 
   constructor({ storage, exchanges }: Options) {

@@ -46,6 +46,7 @@ const isBefore = ({ id, ts }: HolePosition, part: Trade[], toTs: number) =>
 /** Bybit daily archives of closed UTC days, read for holes. */
 export class ArchiveDays {
   #dir: string;
+
   /**
    * The last trade of each day read in full, by symbol and day. A hole that starts with it starts at the next day,
    * and learning that would otherwise take reading the whole day again.

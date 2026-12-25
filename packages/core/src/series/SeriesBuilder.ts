@@ -6,7 +6,9 @@ type Open = Omit<Series, 'knownTs' | 'effectBps'>;
 /** Builds series for one ticker on one exchange. */
 export class SeriesBuilder {
   #open: Open[] = [];
+
   #price: number | undefined;
+
   #gapMs: number;
 
   /** `price` is the last price before the first trade, when these trades continue earlier ones. */

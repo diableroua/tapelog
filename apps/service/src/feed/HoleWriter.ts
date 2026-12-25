@@ -20,12 +20,19 @@ type Options = {
 /** Saves trades of one hole as a continuation of the segment before it. */
 export class HoleWriter {
   #storage: Storage;
+
   #market: number;
+
   #ingest: Ingest;
+
   #join: Join;
+
   #reachedTs: number;
+
   #settledTs: number;
+
   #committedAt = Date.now();
+
   /** Whether some trades of the hole are stored: the next attempt starts after them. */
   hasSaved = false;
 

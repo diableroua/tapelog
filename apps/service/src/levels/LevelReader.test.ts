@@ -31,14 +31,18 @@ vi.mock('node:worker_threads', async (importOriginal) => {
   const original = await importOriginal<typeof import('node:worker_threads')>();
   class RecordedWorker extends original.Worker {
     jobs: Job[] = [];
+
     maxWaiting = 0;
+
     #waiting = 0;
+
     constructor(...args: ConstructorParameters<typeof original.Worker>) {
       if (failing.starts > 0 && failing.starts--) throw new Error('Cannot start a worker');
       super(...args);
       started.push(this);
       this.on('message', () => this.#waiting--);
     }
+
     override postMessage(...args: Parameters<InstanceType<typeof original.Worker>['postMessage']>) {
       this.jobs.push(args[0] as Job);
       this.maxWaiting = Math.max(this.maxWaiting, ++this.#waiting);

@@ -14,19 +14,26 @@ const STREAM = readFileSync(join(import.meta.dirname, 'fixtures', 'stream.txt'),
 /** Lets the test play the server. */
 class FakeSocket {
   static all: FakeSocket[] = [];
+
   sent: string[] = [];
+
   onopen: (() => void) | undefined;
+
   onmessage: ((event: { data: string }) => void) | undefined;
+
   onclose: ((event: { code: number; reason: string }) => void) | undefined;
+
   url: string;
 
   constructor(url: string) {
     this.url = url;
     FakeSocket.all.push(this);
   }
+
   send(message: string) {
     this.sent.push(message);
   }
+
   close() {}
 }
 

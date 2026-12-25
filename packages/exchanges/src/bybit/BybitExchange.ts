@@ -48,8 +48,11 @@ const reachesLive = (latest: Trade[], { id, ts }: Trade) =>
  */
 export class BybitExchange implements Exchange {
   readonly name = 'Bybit';
+
   readonly type = 'usdm';
+
   #rest = new BybitRest();
+
   #archive: ArchiveDays;
 
   /** Daily archives are kept in archiveDir. */

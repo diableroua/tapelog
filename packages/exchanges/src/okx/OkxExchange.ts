@@ -27,9 +27,13 @@ const parse = (text: string): Message => (text === 'pong' ? {} : (JSON.parse(tex
 /** OKX swaps settled in USDT. Daily archives are kept in archiveDir. */
 export class OkxExchange implements Exchange {
   readonly name = 'OKX';
+
   readonly type = 'usdm';
+
   #archiveDir: string;
+
   #rest = new OkxRest();
+
   #listedTs = new Map<string, number | undefined>();
 
   constructor(archiveDir: string) {

@@ -68,8 +68,11 @@ function* following(
  */
 export class HoleCursor {
   #name: string;
+
   #before: Hole['before'];
+
   #position: HolePosition;
+
   #isDone = false;
 
   /** The name of the exchange is used in errors. */

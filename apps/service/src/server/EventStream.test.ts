@@ -6,16 +6,22 @@ import { EventStream } from './EventStream.ts';
 /** A page whose unsent bytes we set: `writableLength` is what Node holds back for a client that stopped reading. */
 class Page extends EventEmitter {
   writableLength = 0;
+
   written: string[] = [];
+
   isDestroyed = false;
+
   writeHead() {
     return this;
   }
+
   write(text: string) {
     this.written.push(text);
     return true;
   }
+
   end() {}
+
   destroy() {
     this.isDestroyed = true;
     this.emit('close');

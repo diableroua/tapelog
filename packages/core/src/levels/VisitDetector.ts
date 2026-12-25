@@ -6,7 +6,9 @@ export type Visit = { level: number; ts: number; price: number; approach: Side }
 /** Finds visits: price enters a bucket after being at least one step away from it. */
 export class VisitDetector {
   #step: number;
+
   #level: number | undefined;
+
   /** Levels price has not yet moved one step away from. */
   #near = new Set<number>();
 

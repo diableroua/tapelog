@@ -23,9 +23,13 @@ export type LabelEvent = {
 /** All labels of a stream of trades, including reversal, at the moment each became known. */
 export class Labeler {
   #params: Params;
+
   #builder: SeriesBuilder;
+
   #ranker: SeriesRanker;
+
   #startTs: number | undefined;
+
   #watched: LabelEvent[] = [];
 
   constructor(params: Params = DEFAULTS) {

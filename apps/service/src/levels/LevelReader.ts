@@ -35,15 +35,19 @@ const WORKERS = Math.max(1, Math.min(4, availableParallelism() - 1));
  */
 export class LevelReader {
   #dbPath: string;
+
   #slots: Slot[] = Array.from({ length: WORKERS }, () => ({
     worker: undefined,
     running: undefined,
     queue: [],
   }));
+
   /** The worker of each recently asked market. */
   #homes = new Map<number, number>();
+
   /** When each market was last asked for in a view. */
   #askedAt = new Map<number, number>();
+
   #nextId = 0;
 
   constructor(dbPath: string) {

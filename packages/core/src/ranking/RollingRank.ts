@@ -1,9 +1,13 @@
 /** Percentile of a value among values of the past window. Values are rounded to bins. */
 export class RollingRank {
   #tree: Int32Array;
+
   #counts: Int32Array;
+
   #queue: { ts: number; bin: number }[] = [];
+
   #head = 0;
+
   #windowMs: number;
 
   constructor(bins: number, windowMs: number) {

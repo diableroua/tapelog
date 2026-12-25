@@ -39,8 +39,10 @@ const MAX_KEPT_BARS = (4 * MAX_KEPT_MS) / SECOND;
  */
 export class BarCache {
   #storage: Reader;
+
   /** From the market asked for least recently. */
   #entries = new Map<number, Entry>();
+
   #maxBars: number;
 
   constructor(storage: Reader, maxBars = MAX_KEPT_BARS) {
