@@ -18,6 +18,7 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 | apps/web | 38 | 0 | 0 | 1 |
 | apps/research | 7 | 0 | 0 | 0 |
 | Root rules | 3 | 0 | 0 | 0 |
+| browser-test | 6 | 0 | 0 | 0 |
 
 Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of 87 mutants surviving. On the integrated branch, the mutants that survived in phase 1 and one or more for every test added in phase 2 ran again: 70 mutants, 65 killed by the tests they target, 5 surviving: C25, DL5 and FD3 equivalent (see below), S31b and S32 open. A proven row can still have a narrower open part; those are listed under "Open items".
 
@@ -197,6 +198,21 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | `core` has no package imports, Node API, DOM, timers, clock or unseeded randomness | `packages/core/src/purity.test.ts:48,85` (whole files, calls split over lines) | proven (P1–P8) |
 | History and live go through the same core code | `feed/Feed.test.ts:82` (indirect), `properties.test.ts:136` | proven |
 
+## browser-test
+
+The main scenario in Chromium, run by `pnpm test:browser` and not by `pnpm test`: the real start of the service, its database and API, the built interface with its proxy and guard, with a fake exchange behind the `Exchange` interface. Each test has a terminal and a database of its own. The numbers are counted by hand from seven trades listed in the test. Trades are placed relative to now, as the periods of the screen end now; no expected value depends on the time of the run except the times shown, which are counted from the same start.
+
+| Rule | Tests | Verdict |
+|---|---|---|
+| The page opens with its windows and shows the ticker, the tape and the levels of the recorded trades | `terminal.browser.ts:69` | proven (B1–B3) |
+| A live trade reaches the tape and the price without a reload | `terminal.browser.ts:88` | proven (B4, B5) |
+| The minimum size changes the rows of the tape and stays after a reload | `terminal.browser.ts:100` | proven (B6, B7) |
+| Windows moved, resized and closed keep their places after a reload | `terminal.browser.ts:112` | proven (B8–B12) |
+| Lost trades show as a gap: its time, a warning, "≥" volumes, an exchange that confirms nothing, an unknown price as a dot | `terminal.browser.ts:147` | proven (B13–B15) |
+| No errors in the browser, of hydration neither, and the page and its changes pass the guard | every test (`fixtures.ts`) | proven (B12, B16, B17) |
+
+Ten runs of the whole suite in a row, each with its build, all passed, without retries.
+
 ## Gaps of phase 1
 
 All closed except the parts named in "Open items".
@@ -225,7 +241,7 @@ All closed except the parts named in "Open items".
 ## Open items
 
 - **Pushed and absorbed thresholds in the feed:** `MarketRanker` calls core `labelOf`; the 80/20 boundaries are proven only by the core tests, the feed tests check the size class and the 99th percentile.
-- **`useLayout` and `usePause` wiring** of `createSaver`, `layoutStateOf` (the unlock by `isFetchedAfterMount`) and `pausedView` needs the DOM; no component tests by project rule.
+- **`useLayout` and `usePause` wiring** of `createSaver`, `layoutStateOf` (the unlock by `isFetchedAfterMount`) and `pausedView` needs the DOM; no component tests by project rule. The browser test covers saving the layout and reading it back (B8, B9), not the pause nor a change made before the unlock.
 - **Sides of non-Binance candles:** OKX, Bybit and Hyperliquid candles have no volume bought, so the minute tests check volume, prices and (Hyperliquid) the count, not the aggressor side; sides are proven by the parser tests (E10, E13) only.
 - **`LEAD_MS` in `settle.ts`** (11 s of bars before the first series): S32 (1 s) survives every service test.
 - **`RANK_KEEP_MS` margins:** removing the 24 h window or the short-hole retry time fails `Feed.failures.test.ts:819` (S31, S31c), removing the extra hour does not (S31b): it is a safety margin with no boundary a test can reach without a fixture longer than the 9.8 days used.
@@ -248,7 +264,7 @@ Integrated suite, 78 files, 569 tests, one run at a time: `--sequence.shuffle` w
 
 ## Mutation log
 
-Each mutation was applied alone, the named tests run, and the file restored. Phase 1 ids ran on `stage-4`; the ones that survived there and all new ids ran again on `test-audit`. IF1–IF18, ST6, ST7, S33, S34 and W57–W92 ran on `next`, on Windows. Result: the first killing test, or SURVIVED.
+Each mutation was applied alone, the named tests run, and the file restored. Phase 1 ids ran on `stage-4`; the ones that survived there and all new ids ran again on `test-audit`. IF1–IF18, ST6, ST7, S33, S34 and W57–W92 ran on `next`, on Windows. B ids ran on `browser-test`, on Windows, each with a new build of the interface. Result: the first killing test, or SURVIVED.
 
 | Id | Mutation | Result |
 |---|---|---|
@@ -537,3 +553,20 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | R7 | `blockBootstrap`: lower tail at 5 % | KILLED: "spans about two standard errors…" |
 | R8 | `replay`: missing archive treated as empty | KILLED: "stops with the day and ticker when an archive is missing…" |
 | R9 | `replay`: skipped ids counted from the first trade | KILLED: "passes every trade of the days…", "counts the ids skipped…" |
+| B1 | `TapeRow`: the price before the series | KILLED: "shows the recorded ticker with its tape and levels" |
+| B2 | `VolumeBar`: sells left out | KILLED: "shows the recorded ticker with its tape and levels" |
+| B3 | `Ingest.push`: finished series dropped | KILLED: "shows the recorded ticker with its tape and levels" |
+| B4 | `startService`: live updates without series | KILLED: "adds a live trade to the tape" |
+| B5 | `useTape`: live series not added | KILLED: "adds a live trade to the tape" |
+| B6 | `useFilters`: filters not saved | KILLED: "keeps the smallest size of the tape after a reload" |
+| B7 | `seriesQuery`: minimum size not sent | KILLED: "keeps the smallest size of the tape after a reload" |
+| B8 | `LayoutFile.write`: writes nothing | KILLED: "keeps windows moved, resized and closed after a reload" |
+| B9 | `useLayout`: a closed window not remembered as closed | KILLED: "keeps windows moved, resized and closed after a reload" |
+| B10 | `Tiling`: a drop ignored | KILLED: "keeps windows moved, resized and closed after a reload" |
+| B11 | `Tiling`: a resize ignored | KILLED: "keeps windows moved, resized and closed after a reload" |
+| B12 | `startService`: the origin of the interface not allowed | KILLED: "keeps windows moved, resized and closed after a reload" |
+| B13 | `gapsOf`: no gaps | KILLED: "shows the gap as a gap" |
+| B14 | `bps`: unknown as `0.0` | KILLED: "shows the gap as a gap" |
+| B15 | `summaryVolume`: no "≥" | KILLED: "shows the gap as a gap" |
+| B16 | `App`: the terminal drawn on the server too, an error of hydration | KILLED: every browser test |
+| B17 | `proxy`: guard of another port | KILLED: every browser test |
