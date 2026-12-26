@@ -19,7 +19,10 @@ async function packedSingle(zip: Blob): Promise<Blob> {
   const local = entry.getUint32(42, true);
   const header = await read(local, 30);
   const start = local + 30 + header.getUint16(26, true) + header.getUint16(28, true);
-  return zip.slice(start, start + entry.getUint32(20, true));
+  const packedEnd = start + entry.getUint32(20, true);
+  // `slice` would cut the data short without a word: a damaged archive could pass for an empty one.
+  if (packedEnd > zip.size) throw new Error('The zip is cut short or damaged');
+  return zip.slice(start, packedEnd);
 }
 
 function concat(a: Uint8Array, b: Uint8Array): Uint8Array {

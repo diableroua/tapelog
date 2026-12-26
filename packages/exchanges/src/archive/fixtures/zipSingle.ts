@@ -1,8 +1,11 @@
 import { deflateRawSync } from 'node:zlib';
 
-/** A zip that holds one file, with a file name and an extra field to skip, as exchanges publish them. */
+/**
+ * A zip that holds one file, with a file name and an extra field to skip, as exchanges publish them. An empty file is
+ * stored without packed data, as zip programs do.
+ */
 export function zipSingle(text: string, files = 1): Buffer {
-  const body = deflateRawSync(text);
+  const body = text === '' ? Buffer.alloc(0) : deflateRawSync(text);
   const local = Buffer.alloc(30 + 8 + 4);
   local.write('PK\x03\x04', 'latin1');
   local.writeUInt16LE(8, 26);
