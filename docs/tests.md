@@ -12,7 +12,7 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 
 | Module | Proven | Weak | Flaky risk | Missing |
 |---|---|---|---|---|
-| packages/core | 26 | 0 | 0 | 0 |
+| packages/core | 28 | 0 | 0 | 0 |
 | packages/exchanges | 29 | 0 | 0 | 0 |
 | packages/engine | 30 | 0 | 0 | 1 |
 | apps/service | 16 | 0 | 0 | 0 |
@@ -30,12 +30,14 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Series: same side, pauses ≤ 50 ms, known 50 ms after last trade | `series/SeriesBuilder.test.ts:14` | proven (C9, C10) |
 | Effect in bps from price before to last price, signed by side | `series/SeriesBuilder.test.ts:14`, `levels/levels.test.ts:38` | proven (C11) |
 | First trade starts a series only with a known price before it | `series/SeriesBuilder.test.ts:43` | proven |
-| Percentile: equal values count half, window of the past 24 h | `ranking/RollingRank.test.ts:6` (seeded, direct count) | proven (C7, C8) |
-| Size classes 0–90, 90–99, 99–100; efficiency ranked within the class | `ranking/SeriesRanker.test.ts:23,28,33` | proven (C5, C6) |
-| Pushed: efficiency ≥ 80 and effect > 0 | `ranking/labelOf.test.ts:10,16` | proven (C1, C4) |
-| Absorbed: efficiency ≤ 20 | `ranking/labelOf.test.ts:22` | proven (C2) |
-| Labels only at size percentile ≥ 99 | `ranking/labelOf.test.ts:29` | proven (C3) |
-| `sizeBin`, `effectBin` (stored ranks depend on them) | `ranking/bins.test.ts:6,13,20,28` | proven (C16) |
+| Percentile: equal values count half, window of the past 24 h | `ranking/RollingRank.test.ts:7` (seeded, direct count) | proven (C7, C8) |
+| A value beyond the first or last bin counts in that bin (effects beyond ±100 bps) | `ranking/RollingRank.test.ts:24,41` | proven (C38–C40) |
+| Size classes 0–90, 90–99, 99–100; efficiency ranked within the class | `ranking/SeriesRanker.test.ts:24,29,34` | proven (C5, C6) |
+| Pushed: efficiency ≥ 80 and effect > 0 | `ranking/labelOf.test.ts:11,17` | proven (C1, C4) |
+| Absorbed: efficiency ≤ 20 | `ranking/labelOf.test.ts:23` | proven (C2) |
+| Labels only at size percentile ≥ 99 | `ranking/labelOf.test.ts:30` | proven (C3) |
+| Class bounds and label thresholds are the given parameters, not the defaults | `ranking/SeriesRanker.test.ts:44`, `ranking/labelOf.test.ts:37` | proven (C41–C45) |
+| `sizeBin`, `effectBin` (stored ranks depend on them) | `ranking/bins.test.ts:6,13,20,28`, `ranking/SeriesRanker.test.ts:60` | proven (C16, C46) |
 | Retention at 10 s, 1 min, 5 min; unknown before its time | `bars/bars.test.ts:56,72` | proven (C13) |
 | Retention unknown without a bar in the 10 s before | `bars/bars.test.ts:86` (exactly 10 s and 1 ms more) | proven (C12) |
 | Reverted: lost ≥ 50 % of a positive effect, sell side from the high | `bars/bars.test.ts:64,99` | proven (C14) |
@@ -288,7 +290,7 @@ Integrated suite, 78 files, 569 tests, one run at a time: `--sequence.shuffle` w
 
 ## Mutation log
 
-Each mutation was applied alone, the named tests run, and the file restored. Phase 1 ids ran on `stage-4`; the ones that survived there and all new ids ran again on `test-audit`. IF1–IF18, ST6, ST7, S33, S34 and W57–W92 ran on `next`, on Windows. B ids ran on `browser-test`, on Windows, each with a new build of the interface. DB, DL (but DL5), E18, E19, E26–E28, S15, S24, S35, S36, T, UP and UZ ids ran on `engine-interfaces`, on Windows, after the move to `packages/engine`. Result: the first killing test, or SURVIVED.
+Each mutation was applied alone, the named tests run, and the file restored. Phase 1 ids ran on `stage-4`; the ones that survived there and all new ids ran again on `test-audit`. IF1–IF18, ST6, ST7, S33, S34 and W57–W92 ran on `next`, on Windows. B ids ran on `browser-test`, on Windows, each with a new build of the interface. DB, DL (but DL5), E18, E19, E26–E28, S15, S24, S35, S36, T, UP and UZ ids ran on `engine-interfaces`, on Windows, after the move to `packages/engine`. C38–C46 ran on `ranking-edge-tests`, on Windows. Result: the first killing test, or SURVIVED.
 
 | Id | Mutation | Result |
 |---|---|---|
@@ -329,6 +331,15 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | C35 | `ReactionTracker`: quiet range of twice X | KILLED: "never reacts to less than one step…" and others |
 | C36 | `ReactionTracker`: rounding allowance on the step only, not on a chosen X equal to it (the code of a03cab1) | KILLED: "counts a move of exactly X when X equals the step", levelHistory "ends a reaction at exactly one step…" |
 | C37 | `ReactionTracker`: quiet range wider than X by 3 millionths of it | KILLED: "counts a move of exactly X when X equals the step" and others |
+| C38 | `RollingRank`: no upper limit of the bin | KILLED: "counts values above the last bin in the last bin" |
+| C39 | `RollingRank`: no lower limit of the bin | KILLED: "counts values below the first bin in the first bin" never ends; stopped by a 40 s limit from outside |
+| C40 | `RollingRank`: lower limit at bin 1 | KILLED: the same test and "matches a direct count" |
+| C41 | `SeriesRanker`: classes split by the default bounds | KILLED: "splits classes by the bounds it is given" |
+| C42 | `SeriesRanker`: as many classes as the default bounds make | KILLED: same |
+| C43 | `labelOf`: the default `pushedMin` | KILLED: "takes its limits from the parameters it is given" |
+| C44 | `labelOf`: the default `absorbedMax` | KILLED: same |
+| C45 | `labelOf`: the default `labelMinSizeRank` | KILLED: same |
+| C46 | `bins`: `SIZE_BINS` 2000, and 2399 | KILLED: "tells sizes apart up to e^24 dollars" |
 | LA1 | `aftermath`: retention before its time | KILLED: "series, ranks, labels and aftermath at t ignore trades after t" |
 | LA2 | `aftermath`: reversal window not cut at now | KILLED: same |
 | LA3 | `aftermath`: bar of the second still open used | KILLED: same |

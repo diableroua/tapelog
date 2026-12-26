@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { sizeBin } from './bins.ts';
 import { SeriesRanker } from './SeriesRanker.ts';
 
 // docs/spec.md, Terms: efficiency is the percentile of the effect among series of the same size class over the
@@ -38,5 +39,32 @@ describe('SeriesRanker', () => {
     expect(ranker.rank(1, 20, 300)).toEqual({ sizeRank: 100, sizeClass: 2, efficiency: undefined });
     // The third is ranked against the second alone in the top class: its effect 400 is above 300.
     expect(ranker.rank(2, 30, 400)).toEqual({ sizeRank: 100, sizeClass: 2, efficiency: 100 });
+  });
+
+  it('splits classes by the bounds it is given', () => {
+    // Three bounds make four classes of 250 series each, with effect bins 100, 300, 500 and 700.
+    const rank = (size: number) => {
+      const ranker = new SeriesRanker({ windowMs: 1_000_000, classBounds: [25, 50, 75] });
+      for (let i = 0; i < 1000; i++) {
+        const sizeClass = Math.floor(i / 250);
+        ranker.add(i, 2 * i, [100, 300, 500, 700][sizeClass]!, sizeClass);
+      }
+      return ranker.rank(1000, size, 500);
+    };
+    // Effect 500 is above all of class 1, equal to all of class 2 and below all of class 3.
+    expect(rank(599)).toEqual({ sizeRank: 30, sizeClass: 1, efficiency: 100 });
+    expect(rank(1199)).toEqual({ sizeRank: 60, sizeClass: 2, efficiency: 50 });
+    expect(rank(1599)).toEqual({ sizeRank: 80, sizeClass: 3, efficiency: 0 });
+  });
+
+  it('tells sizes apart up to e^24 dollars', () => {
+    // ln 2.61e10 = 23.985 and ln 2.636e10 = 23.995: the last two bins below e^24.
+    const smaller = sizeBin(2.61e10);
+    const larger = sizeBin(2.636e10);
+    expect([smaller, larger]).toEqual([2398, 2399]);
+    const ranker = new SeriesRanker({ windowMs: 1_000_000, classBounds: [90, 99] });
+    ranker.rank(0, smaller, 0);
+    expect(ranker.rank(1, larger, 0)?.sizeRank).toBe(100); // the one size before it is smaller
+    expect(ranker.rank(2, smaller, 0)?.sizeRank).toBe(25); // itself half, of two
   });
 });
