@@ -1,19 +1,20 @@
 import { once } from 'node:events';
 import { mkdirSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import { Recorder } from '@tapelog/engine';
 import {
   BinanceExchange,
   BybitExchange,
   HyperliquidExchange,
   OkxExchange,
 } from '@tapelog/exchanges';
-import { Recorder } from './feed/index.ts';
+import { archiveFolder } from '@tapelog/exchanges/node';
 import { handleStop } from './handleStop.ts';
 import { LayoutFile, layoutPathOf } from './layout/index.ts';
 import { LevelReader } from './levels/index.ts';
 import { startServer } from './server/index.ts';
 import { stampLines } from './stampLines.ts';
-import { lockDatabase, openStorage } from './storage/index.ts';
+import { lockDatabase, openDatabase } from './storage/index.ts';
 
 const DB = process.env.TAPELOG_DB ?? 'data/tapelog.db';
 const FLUSH_MS = 500;
@@ -37,16 +38,16 @@ export async function startService({ port, origins }: Options) {
 
   mkdirSync('data', { recursive: true });
   const unlock = lockDatabase(DB);
-  const storage = openStorage(DB);
+  const storage = openDatabase(DB);
   const levels = new LevelReader(DB);
   const recorder = new Recorder({
     storage,
     exchanges: [
-      new BinanceExchange('spot', 'data/binance/spot'),
-      new BinanceExchange('usdm', 'data/binance'),
-      new BinanceExchange('coinm', 'data/binance/coinm'),
-      new OkxExchange('data/okx'),
-      new BybitExchange('data/bybit'),
+      new BinanceExchange('spot', archiveFolder('data/binance/spot')),
+      new BinanceExchange('usdm', archiveFolder('data/binance')),
+      new BinanceExchange('coinm', archiveFolder('data/binance/coinm')),
+      new OkxExchange(archiveFolder('data/okx')),
+      new BybitExchange(archiveFolder('data/bybit')),
       new HyperliquidExchange(),
     ],
   });

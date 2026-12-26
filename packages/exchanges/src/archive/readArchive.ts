@@ -1,11 +1,10 @@
-import { readdir, rm } from 'node:fs/promises';
-import { join } from 'node:path';
 import { DAY, dayStart, isoDay } from '@tapelog/core';
+import type { ArchiveFiles } from './ArchiveFiles.ts';
 
 /** Archives downloaded or read at once in the process: reading a busy day takes about 100 MB. */
 const TURNS = 2;
 /**
- * Days of archives kept: the service loads the last 8 days of history (`HISTORY_DAYS` in apps/service), and an OKX
+ * Days of archives kept: the service loads the last 8 days of history (`HISTORY_DAYS` in packages/engine), and an OKX
  * day starts at 16:00 UTC of the day before its name.
  */
 const KEEP_DAYS = 9;
@@ -30,23 +29,24 @@ async function takeTurn(): Promise<() => void> {
   };
 }
 
-/** Errors of the system, unlike those of unpacking (zlib's have a code but no syscall) or parsing. */
-const isSystemError = (error: unknown) => error instanceof Error && 'syscall' in error;
+/** Errors of the file system, unlike those of unpacking or parsing: a Blob's are DOMExceptions, Node's have a syscall. */
+const isFileError = (error: unknown) =>
+  error instanceof DOMException || (error instanceof Error && 'syscall' in error);
 
 async function* readOnce<T>(
-  path: string,
-  read: (path: string) => AsyncIterable<T[]>,
+  files: ArchiveFiles,
+  file: string,
+  read: (archive: Blob) => AsyncIterable<T[]>,
 ): AsyncGenerator<T[]> {
   const end = await takeTurn();
   try {
-    yield* read(path);
+    yield* read(await files.open(file));
   } catch (error) {
     // A file system error (busy, no access, too many open files) says nothing about the file.
-    if (isSystemError(error)) throw error;
-    // A file that does not unpack or parse would fail every time. On Windows it can be busy for a moment until
-    // the failed read closes it: rm retries only with `recursive`, which works on a file too.
-    await rm(path, { force: true, recursive: true, maxRetries: 5 }).catch((rmError: unknown) => {
-      console.error(`${path}: could not delete the broken archive`, rmError);
+    if (isFileError(error)) throw error;
+    // A file that does not unpack or parse would fail every time.
+    await files.delete(file).catch((deleteError: unknown) => {
+      console.error(`${file}: could not delete the broken archive`, deleteError);
     });
     throw error;
   } finally {
@@ -55,15 +55,16 @@ async function* readOnce<T>(
 }
 
 /**
- * The batches of an archive at path, undefined when it is not published. `download` saves it to path when it is
+ * The batches of an archive, undefined when it is not published. `download` saves it among the files when it is
  * missing and tells whether it is published. Only two archives are downloaded or read at once in the process, so
  * that feeds starting together do not run out of memory: a turn lasts from the first batch until the reading ends
  * or stops. A file that fails to read is deleted, so the next attempt downloads it again.
  */
 export async function readArchive<T>(
-  path: string,
+  files: ArchiveFiles,
+  file: string,
   download: () => Promise<boolean>,
-  read: (path: string) => AsyncIterable<T[]>,
+  read: (archive: Blob) => AsyncIterable<T[]>,
 ): Promise<AsyncIterable<T[]> | undefined> {
   const end = await takeTurn();
   let isPublished: boolean;
@@ -72,17 +73,15 @@ export async function readArchive<T>(
   } finally {
     end();
   }
-  return isPublished ? readOnce(path, read) : undefined;
+  return isPublished ? readOnce(files, file, read) : undefined;
 }
 
-/** Deletes archives in dir of days older than the history that the service keeps. */
-export async function deleteOldDays(dir: string, now: number) {
+/** Deletes archives of days older than the history that the service keeps. */
+export async function deleteOldDays(files: ArchiveFiles, now: number) {
   const firstKept = isoDay(dayStart(now) - KEEP_DAYS * DAY);
-  const names = await readdir(dir).catch(() => []);
-  for (const name of names) {
+  for (const name of await files.names()) {
     const day = DAY_NAME.exec(name)?.[1];
     // A file still being read cannot be deleted on Windows: it goes next time.
-    if (day !== undefined && day < firstKept)
-      await rm(join(dir, name), { force: true }).catch(() => {});
+    if (day !== undefined && day < firstKept) await files.delete(name).catch(() => {});
   }
 }

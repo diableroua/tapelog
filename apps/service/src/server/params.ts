@@ -1,5 +1,5 @@
 import { MARKET_TYPES, type Market, type MarketType, type Venue } from '@tapelog/contracts';
-import type { LevelQuery } from '../levels/index.ts';
+import type { LevelQuery } from '@tapelog/engine';
 import { BadRequest } from './BadRequest.ts';
 
 export function readNumber(params: URLSearchParams, name: string): number {

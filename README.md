@@ -32,7 +32,8 @@ A pnpm workspace in TypeScript:
 | `packages/core` | Calculations: pure functions without dependencies, used for live data and history |
 | `packages/contracts` | Types and the request guard shared by the service and the interface |
 | `packages/exchanges` | One interface and a connector for each exchange |
-| `apps/service` | Node service: WebSocket feeds, SQLite, HTTP API, live updates over SSE |
+| `packages/engine` | Loading, storage in SQLite and level queries, without anything that only Node has |
+| `apps/service` | Runs the engine in Node: database file, worker threads, HTTP API, live updates over SSE |
 | `apps/web` | Interface in Next.js and React Query: the server draws the windows, the browser fills them with live data |
 | `apps/research` | Tests of hypotheses on exchange archives |
 

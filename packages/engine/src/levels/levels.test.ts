@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { Ingest } from '../feed/Ingest.ts';
-import { openStorage } from '../storage/index.ts';
 import { market } from '../testing/market.ts';
+import { openMemory } from '../testing/openMemory.ts';
 import { storeAll } from '../testing/storeAll.ts';
 import { makeTrades } from '../testing/trades.ts';
 import { BarCache } from './BarCache.ts';
@@ -42,7 +42,7 @@ it('does not judge visits by prices after a hole', () => {
       qty: 1,
       side: 1 as const,
     }));
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   for (const part of [
     trades(1, 0, [50_005, 50_015]),
     trades(100, 1_800_000, [49_000, 49_020, 49_021]),

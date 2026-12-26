@@ -2,8 +2,8 @@ import type { MarketType, Ticker } from '@tapelog/contracts';
 import type { Exchange, StreamHandlers, TradePoint } from '@tapelog/exchanges';
 import { DAY, HOUR, MINUTE, SECOND } from '@tapelog/core';
 import { afterEach, expect, it, vi } from 'vitest';
-import { openStorage } from '../storage/index.ts';
 import { CLOCK_START, clock, freezeClock } from '../testing/clock.ts';
+import { openMemory } from '../testing/openMemory.ts';
 import { Recorder } from './Recorder.ts';
 
 const ticker: Ticker = {
@@ -18,10 +18,7 @@ const venue = (exchange: string, type: MarketType) => ({ exchange, type });
 afterEach(() => vi.restoreAllMocks());
 
 /** Exchanges named by `name:type`. Open streams and the stored trade each started after are kept by `name:type:symbol`. */
-function setup(
-  venues = ['Binance:usdm', 'Binance:spot', 'Binance:coinm'],
-  storage = openStorage(':memory:'),
-) {
+function setup(venues = ['Binance:usdm', 'Binance:spot', 'Binance:coinm'], storage = openMemory()) {
   const streams = new Map<string, StreamHandlers>();
   const afters = new Map<string, TradePoint | undefined>();
   const exchangeOf = (key: string): Exchange => {
@@ -131,7 +128,7 @@ const idle = (market: number) => ({
 
 it('skips a stored ticker whose exchange is not connected', async () => {
   freezeClock();
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const { recorder: first } = setup(['Binance:usdm', 'Bybit:usdm'], storage);
   await first.add(venue('Bybit', 'usdm'), 'SOLUSDC');
   first.close();
@@ -179,7 +176,7 @@ it('starts a stream after the last stored trade of its market', async () => {
 
 it('gives all gaps without reading stored segments at every status', () => {
   freezeClock();
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   storage.segments.add(0, { firstId: 1, lastId: 2, fromTs: 0, toTs: DAY });
   storage.segments.add(0, { firstId: 3, lastId: 4, fromTs: 5 * DAY, toTs: 6 * DAY });
   storage.segments.add(1, { firstId: 1, lastId: 2, fromTs: 5 * DAY, toTs: 6 * DAY });
@@ -199,7 +196,7 @@ it('gives all gaps without reading stored segments at every status', () => {
 
 it('counts the time without a connection since the last trade as missing, but not a quiet market', () => {
   freezeClock();
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   storage.segments.add(1, { firstId: 1, lastId: 2, fromTs: 5 * DAY, toTs: 6 * DAY });
   const { streams, recorder } = setup(['Binance:usdm'], storage);
   const stream = streams.get('Binance:usdm:ETHUSDT')!;
@@ -246,7 +243,7 @@ it('counts the time without a connection since the last trade as missing, but no
 
 it('keeps the gap of a reconnection shorter than a flush', () => {
   freezeClock();
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const { streams, recorder } = setup(['Binance:usdm'], storage);
   const stream = streams.get('Binance:usdm:ETHUSDT')!;
   stream.onState(true);

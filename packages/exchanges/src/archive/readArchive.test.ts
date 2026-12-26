@@ -1,21 +1,17 @@
-import {
-  createReadStream,
-  existsSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { pipeline } from 'node:stream';
-import { createGunzip } from 'node:zlib';
+import { existsSync, mkdtempSync, readdirSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { archiveFolder } from '../node/index.ts';
+import type { ArchiveFiles } from './ArchiveFiles.ts';
 import { deleteOldDays, readArchive } from './readArchive.ts';
+import { unpack } from './unpack.ts';
 
 let dir: string;
+let files: ArchiveFiles;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'tapelog-archive-'));
+  files = archiveFolder(dir);
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => {
@@ -41,9 +37,11 @@ it('downloads or reads at most two archives at once in the process', async () =>
   const downloads: string[] = [];
   const open = (name: string) =>
     readArchive(
+      files,
       name,
       async () => {
         downloads.push(name);
+        writeFileSync(join(dir, name), '');
         return true;
       },
       batches,
@@ -74,19 +72,20 @@ it('downloads or reads at most two archives at once in the process', async () =>
 
 it('ends the turn of an archive that is not published or fails to download', async () => {
   for (let i = 0; i < 3; i++)
-    expect(await readArchive('x', async () => false, batches)).toBeUndefined();
+    expect(await readArchive(files, 'x', async () => false, batches)).toBeUndefined();
   for (let i = 0; i < 3; i++) {
-    const failing = readArchive('x', () => Promise.reject(new Error('offline')), batches);
+    const failing = readArchive(files, 'x', () => Promise.reject(new Error('offline')), batches);
     await expect(failing).rejects.toThrow('offline');
   }
-  expect(await readArchive('x', async () => true, batches)).toBeDefined();
+  expect(await readArchive(files, 'x', async () => true, batches)).toBeDefined();
 });
 
 it('deletes an archive that fails to read, so that the next attempt downloads it again', async () => {
   const path = join(dir, 'day.zip');
   writeFileSync(path, 'broken');
   const parts = await readArchive(
-    path,
+    files,
+    'day.zip',
     async () => true,
     () => {
       throw new Error('Expected a zip with one file');
@@ -104,7 +103,8 @@ it('keeps an archive that fails to read because of the file system', async () =>
     syscall: 'open',
   });
   const parts = await readArchive(
-    path,
+    files,
+    'day.zip',
     async () => true,
     () => {
       throw busy;
@@ -114,19 +114,31 @@ it('keeps an archive that fails to read because of the file system', async () =>
   expect(existsSync(path)).toBe(true);
 });
 
-it('deletes an archive that fails to unpack', async () => {
-  const path = join(dir, 'day.csv.gz');
-  writeFileSync(path, 'not gzip');
+/** The chunks of a gzip file, each as a batch. */
+async function* gunzip(archive: Blob) {
+  for await (const chunk of unpack(archive, 'gzip')) yield [chunk];
+}
+
+it('keeps an archive that cannot be read from the disk', async () => {
+  const path = join(dir, 'day.zip');
+  writeFileSync(path, 'x'.repeat(1000));
   const parts = await readArchive(
-    path,
+    files,
+    'day.zip',
     async () => true,
-    () => {
-      const text = pipeline(createReadStream(path), createGunzip(), () => {});
-      return (async function* () {
-        for await (const chunk of text) yield [chunk];
-      })();
+    (archive) => {
+      truncateSync(path, 10); // a file that changed since it was opened refuses to be read
+      return gunzip(archive);
     },
   );
+  await expect(Array.fromAsync(parts!)).rejects.toThrow('could not be read');
+  expect(existsSync(path)).toBe(true);
+});
+
+it('deletes an archive that fails to unpack', async () => {
+  const path = join(dir, 'day.zip');
+  writeFileSync(path, 'not gzip');
+  const parts = await readArchive(files, 'day.zip', async () => true, gunzip);
   await expect(Array.fromAsync(parts!)).rejects.toThrow('incorrect header check');
   expect(existsSync(path)).toBe(false);
 });
@@ -134,7 +146,9 @@ it('deletes an archive that fails to unpack', async () => {
 it('keeps an archive whose reader stops early', async () => {
   const path = join(dir, 'day.zip');
   writeFileSync(path, 'good');
-  const rows = (await readArchive(path, async () => true, batches))![Symbol.asyncIterator]();
+  const rows = (await readArchive(files, 'day.zip', async () => true, batches))![
+    Symbol.asyncIterator
+  ]();
   await rows.next();
   await rows.return!(undefined);
   expect(existsSync(path)).toBe(true);
@@ -150,7 +164,7 @@ it('deletes archives of days before the 9 days of history kept, and nothing else
     'notes-2026-01-01.txt',
   ];
   for (const name of names) writeFileSync(join(dir, name), '');
-  await deleteOldDays(dir, Date.parse('2026-12-22T15:00:00Z'));
+  await deleteOldDays(files, Date.parse('2026-12-22T15:00:00Z'));
   expect(readdirSync(dir).sort()).toEqual(
     [
       'BTCUSDT2026-12-13.csv.gz',
@@ -159,5 +173,5 @@ it('deletes archives of days before the 9 days of history kept, and nothing else
       'notes-2026-01-01.txt',
     ].sort(),
   );
-  await deleteOldDays(join(dir, 'missing'), Date.now());
+  await deleteOldDays(archiveFolder(join(dir, 'missing')), Date.now());
 });

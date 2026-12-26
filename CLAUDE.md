@@ -11,7 +11,8 @@ A trade-tape terminal: market orders, their size and price effect, and the histo
 - `packages/core/` (guide): calculations of the terminal, pure TypeScript, also used by research
 - `packages/contracts/`: markets, API types and the request guard shared by the service and the interface
 - `packages/exchanges/` (guide): the `Exchange` interface and one folder per exchange that implements it
-- `apps/service/` (guide): feeds, SQLite, local API
+- `packages/engine/` (guide): loading, storage and level queries, shared by the service and later the browser
+- `apps/service/` (guide): runs the engine in Node: database file, workers, local API
 - `apps/research/` (guide): tests of hypotheses on history
 - `apps/web/` (guide): interface, only displays service data
 - `browser-test/`: the main scenario in a real browser. All it knows about the service is in `browser-test/terminal/`

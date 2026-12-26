@@ -1,9 +1,9 @@
-import { setImmediate } from 'node:timers/promises';
 import type { Market } from '@tapelog/contracts';
 import type { Exchange } from '@tapelog/exchanges';
 import type { Segment, Storage } from '../storage/index.ts';
 import { findHoles, type FoundHole } from './findHole.ts';
 import { HoleWriter } from './HoleWriter.ts';
+import { nextTurn } from './nextTurn.ts';
 import { SaveError } from './SaveError.ts';
 
 interface Options {
@@ -141,7 +141,7 @@ export class HistoryLoader {
         const opened = writer;
         this.#loadingTs = saving(() => opened.add(trades));
         this.#onSegments();
-        await setImmediate(); // let live trades in
+        await nextTurn(); // let live trades in
       }
       this.#signal.throwIfAborted();
       saving(() => {

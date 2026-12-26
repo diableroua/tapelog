@@ -1,7 +1,7 @@
 import type { SeriesRow } from '@tapelog/contracts';
 import type { Bar } from '@tapelog/core';
 import { expect, it } from 'vitest';
-import { openStorage } from '../storage/index.ts';
+import { openMemory } from '../testing/openMemory.ts';
 import { settle } from './settle.ts';
 
 /**
@@ -28,7 +28,7 @@ const bars: Bar[] = [
 const REVERTED_TS = 106_000;
 
 function storeSeries(label: SeriesRow['label']) {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const row: SeriesRow = {
     market: 0,
     knownTs: KNOWN_TS,

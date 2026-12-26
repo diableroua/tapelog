@@ -2,8 +2,9 @@ import { DAY, type Trade } from '@tapelog/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import { HoleWriter } from '../feed/HoleWriter.ts';
 import { Ingest } from '../feed/Ingest.ts';
-import { openStorage, type Storage } from '../storage/index.ts';
+import type { Storage } from '../storage/index.ts';
 import { market } from '../testing/market.ts';
+import { openMemory } from '../testing/openMemory.ts';
 import { BarCache } from './BarCache.ts';
 import { RECENT_MS } from './types.ts';
 
@@ -29,7 +30,7 @@ const fresh = (storage: Storage, fromTs: number, toTs: number) =>
 
 /** A live segment from 0 s and one second of trades a second for 10 s. */
 function liveMarket() {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const live = new Ingest({ storage, market });
   for (const trade of trades(1, [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 9100]))
     live.push(trade);
@@ -76,7 +77,7 @@ it('reads only the seconds from the last cached one when the period is polled', 
 });
 
 it('reads everything again when a hole is filled after the bars were kept', () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const before = new Ingest({ storage, market });
   for (const trade of trades(1, [0, 1000, 2000])) before.push(trade);
   before.commit(true);
@@ -111,7 +112,7 @@ it('reads everything again when a hole is filled after the bars were kept', () =
 });
 
 it('reads everything again when a hole commit adds trades to the last second of an earlier segment', () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const before = new Ingest({ storage, market });
   for (const trade of trades(1, [0, 1000, 2000])) before.push(trade);
   before.commit(true);
@@ -202,7 +203,7 @@ it('keeps the bars from the earliest start asked for recently, so a day polled b
 });
 
 it('forgets the market asked for least recently when its bars are over the budget', () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   for (const id of [0, 1, 2]) {
     const ingest = new Ingest({ storage, market: { ...market, id } });
     for (const trade of trades(1, [0, 1000, 2000, 3000])) ingest.push(trade);

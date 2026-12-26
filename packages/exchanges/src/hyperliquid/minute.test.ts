@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { asPrinted, coinsOf, minuteOf, readMinute } from '../minuteOracle.ts';
+import { asPrinted, coinsOf, minuteOf, readMinute } from '../testing/minuteOracle.ts';
 import { readMessage } from './trades.ts';
 
 interface Candle {

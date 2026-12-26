@@ -1,12 +1,13 @@
 import { DAY, MINUTE, SECOND, type Trade } from '@tapelog/core';
 import type { Exchange, Hole } from '@tapelog/exchanges';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HoleCursor, recentTrades } from '../../../../packages/exchanges/src/HoleCursor.ts';
-import { RecentIds } from '../../../../packages/exchanges/src/RecentIds.ts';
-import { openStorage, type RankEntry, type Storage } from '../storage/index.ts';
+import { HoleCursor, recentTrades } from '../../../exchanges/src/HoleCursor.ts';
+import { RecentIds } from '../../../exchanges/src/RecentIds.ts';
+import type { RankEntry, Storage } from '../storage/index.ts';
 import { clock, freezeClock, idle } from '../testing/clock.ts';
 import { dumpStored, settledSeries } from '../testing/compare.ts';
 import { market } from '../testing/market.ts';
+import { openMemory } from '../testing/openMemory.ts';
 import { storeAll } from '../testing/storeAll.ts';
 import { makeTrades } from '../testing/trades.ts';
 import { Feed } from './Feed.ts';
@@ -82,7 +83,7 @@ function setup(venue: Venue) {
       }
     },
   };
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   /** Trades passed as not next: where stored segments start. */
   const starts: Trade[] = [];
   /** A new Feed and stream after the last stored trade, as Recorder starts them. */

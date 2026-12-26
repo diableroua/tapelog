@@ -227,9 +227,9 @@ importers:
       '@tapelog/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
-      '@tapelog/core':
+      '@tapelog/engine':
         specifier: workspace:*
-        version: link:../../packages/core
+        version: link:../../packages/engine
       '@tapelog/exchanges':
         specifier: workspace:*
         version: link:../../packages/exchanges
@@ -265,6 +265,18 @@ importers:
   packages/contracts: {}
 
   packages/core: {}
+
+  packages/engine:
+    dependencies:
+      '@tapelog/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@tapelog/core':
+        specifier: workspace:*
+        version: link:../core
+      '@tapelog/exchanges':
+        specifier: workspace:*
+        version: link:../exchanges
 
   packages/exchanges:
     dependencies:

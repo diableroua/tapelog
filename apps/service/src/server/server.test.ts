@@ -11,8 +11,8 @@ import {
   type Venue,
 } from '@tapelog/contracts';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { openStorage } from '../storage/index.ts';
-import { market } from '../testing/market.ts';
+import { openDatabase } from '../storage/index.ts';
+import { market } from '../../../../packages/engine/src/testing/market.ts';
 import { startServer } from './startServer.ts';
 
 const live: Status = {
@@ -65,7 +65,7 @@ let own: { origin: string };
 
 /** A server on a free port, once it listens. */
 async function start() {
-  const started = startServer({ ...services, storage: openStorage(':memory:'), port: 0 });
+  const started = startServer({ ...services, storage: openDatabase(':memory:'), port: 0 });
   await once(started.server, 'listening');
   return { started, port: (started.server.address() as AddressInfo).port };
 }

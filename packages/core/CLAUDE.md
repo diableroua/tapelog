@@ -1,6 +1,6 @@
 # Core
 
-Pure calculations used by the service and the research. The interface takes only `levelOf` from here. Definitions and parameters: `docs/spec.md`.
+Pure calculations used by the engine and the research. The interface takes only `levelOf` from here. Definitions and parameters: `docs/spec.md`.
 
 ## Where to look
 
@@ -20,7 +20,7 @@ Pure calculations used by the service and the research. The interface takes only
 ## Not visible from the code
 
 - Stored data depends on `sizeBin`, `effectBin`, `levelOf` and the base step. Changing them makes old rows incomparable with new ones: plan a migration or a reload.
-- SQL repeats the rule of `levelOf` in `apps/service/src/storage/SeriesStore.ts`: change both.
+- SQL repeats the rule of `levelOf` in `packages/engine/src/storage/SeriesStore.ts`: change both.
 - `levelHistory` takes parts without holes. Never join them: a price after a hole must not decide a visit made before it.
 - Reversal is calculated twice: from trades in `apps/research/src/labels/Labeler.ts` and from bars in `aftermath` (terminal, accurate to one second).
 

@@ -2,9 +2,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { DAY } from '@tapelog/core';
 import { HistoryLimit, type Exchange } from '@tapelog/exchanges';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { openStorage, type Storage } from '../storage/index.ts';
+import type { Storage } from '../storage/index.ts';
 import { clock, freezeClock, idle } from '../testing/clock.ts';
 import { market } from '../testing/market.ts';
+import { openMemory } from '../testing/openMemory.ts';
 import { storeAll } from '../testing/storeAll.ts';
 import { afterShortPause, makeTrades } from '../testing/trades.ts';
 import { Feed } from './Feed.ts';
@@ -90,7 +91,7 @@ function expectAlmostAll(storage: Storage, from: number, to: number) {
 }
 
 it('loses nothing when saving fails between two steps of ranking', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const feed = start(storage);
   const [a, b, end] = [8.05, 9, 9.1].map(at) as [number, number, number];
   const { ranks } = storage;
@@ -122,7 +123,7 @@ it('loses nothing when saving fails between two steps of ranking', async () => {
 });
 
 it('sees an interruption that happens just when loading ends', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, c, end] = [8.3, 8.6, 8.61, 8.9].map(at) as [number, number, number, number];
   let isFirst = true;
   const feed: Feed = start(storage, async function* (instrument, hole) {
@@ -140,7 +141,7 @@ it('sees an interruption that happens just when loading ends', async () => {
 });
 
 it('does not give up a hole after one error, even when 24 h after it are loaded', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, c, end] = [8.01, 8.02, 9.5, 9.6].map(at) as [number, number, number, number];
   const before = start(storage, never);
   push(before, a, b);
@@ -173,7 +174,7 @@ it('does not give up a hole after one error, even when 24 h after it are loaded'
 });
 
 it('does not give up a hole without a connection', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const feed = start(storage, () => {
     throw new Error('offline');
   });
@@ -192,7 +193,7 @@ it('does not give up a hole without a connection', async () => {
 });
 
 it('ranks a loaded hole that follows a very short recording', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [one, c, end] = [8.2, 8.6, 8.7].map(at) as [number, number, number];
   const before = start(storage, never);
   push(before, one, one + 1);
@@ -211,7 +212,7 @@ it('ranks a loaded hole that follows a very short recording', async () => {
 });
 
 it('ranks series before a permanent hole against their own 24 h', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, c, end] = [8.2, 8.5, 8.6, 9.7].map(at) as [number, number, number, number];
   let failures = 0;
   const feed = start(storage, (instrument, hole) => {
@@ -240,7 +241,7 @@ it('ranks series before a permanent hole against their own 24 h', async () => {
 });
 
 it('settles the last series before a long interruption', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const feed = start(storage);
   // The ranker would drop a small series, and the last one is what matters here.
   let last = at(8.25);
@@ -270,7 +271,7 @@ it('settles the last series before a long interruption', async () => {
 
 it('tries again at once after an interruption', async () => {
   let asked = 0;
-  const feed = start(openStorage(':memory:'), () => {
+  const feed = start(openMemory(), () => {
     asked++;
     throw new Error('no connection');
   });
@@ -283,7 +284,7 @@ it('tries again at once after an interruption', async () => {
 });
 
 it('settles history again when that failed once', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const feed = start(storage);
   vi.spyOn(storage.series, 'firstUnsettledTs').mockImplementationOnce(() => {
     throw new Error('database is locked');
@@ -297,7 +298,7 @@ it('settles history again when that failed once', async () => {
 });
 
 it('does not give up a hole before 24 h after it are stored, but settles what it can', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, c, end] = [8.2, 8.5, 8.51, 8.9].map(at) as [number, number, number, number];
   const feed = start(storage, (instrument, hole) => {
     if (!hole.after) throw new Error('no archive');
@@ -367,7 +368,7 @@ async function waitAttempts(storage: Storage, feed: Feed, asked: () => number[],
 }
 
 it('waits for a short hole for attempts at 0, 30 and 90 s, then ranks across it and keeps trying it', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, end] = [8.2, 8.5, 8.7].map(at) as [number, number, number];
   const c = afterShortPause(all, b);
   const { feed, asked } = withShortHoles(storage, c);
@@ -389,7 +390,7 @@ it('waits for a short hole for attempts at 0, 30 and 90 s, then ranks across it 
 });
 
 it('fills a short hole that failed once before ranking goes past it', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
   const c = afterShortPause(all, b);
   const { feed, state } = withShortHoles(storage, c);
@@ -405,7 +406,7 @@ it('fills a short hole that failed once before ranking goes past it', async () =
 });
 
 it('gives up a long hole even when reconnections and new holes come between the attempts', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, c, d] = [8.2, 8.5, 8.6, 9.7].map(at) as [number, number, number, number];
   const { feed, asked } = withShortHoles(storage, c); // this one is long
   push(feed, a, b);
@@ -427,7 +428,7 @@ it('gives up a long hole even when reconnections and new holes come between the 
 });
 
 it('counts an attempt once even when settling fails after loading', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, c, d] = [8.2, 8.5, 8.6, 9.7].map(at) as [number, number, number, number];
   const { feed, asked } = withShortHoles(storage, c); // this one is long
   vi.spyOn(storage.series, 'firstUnsettledTs').mockImplementation(() => {
@@ -450,7 +451,7 @@ it('counts an attempt once even when settling fails after loading', async () => 
 
 for (const by of ['an interruption', 'a failed save']) {
   it(`gives a short hole after ${by} its own attempts while an older one is waited for`, async () => {
-    const storage = openStorage(':memory:');
+    const storage = openMemory();
     const [a, b, d, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
     const c = afterShortPause(all, b);
     const e = d + 3; // the trades from d to e are lost
@@ -476,7 +477,7 @@ for (const by of ['an interruption', 'a failed save']) {
 }
 
 it('tries again at 0, 30 and 90 s after a new short hole, even when attempts had slowed down to 30 min', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, c, d, end] = [8.2, 8.5, 8.6, 8.7, 8.8].map(at) as [
     number,
     number,
@@ -500,7 +501,7 @@ it('tries again at 0, 30 and 90 s after a new short hole, even when attempts had
 });
 
 it('gives up a long hole and passes a short one behind it after its own 3 attempts', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, c] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
   const d = all.findIndex(
     (t, i) => t.ts > all[c]!.ts + DAY - 60_000 && t.ts - all[i - 1]!.ts > 500,
@@ -522,7 +523,7 @@ it('gives up a long hole and passes a short one behind it after its own 3 attemp
 });
 
 it('does not hold back a short hole for a new one that is filled at once', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, d, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
   const c = afterShortPause(all, b);
   const { feed, asked } = withShortHoles(storage, c);
@@ -536,7 +537,7 @@ it('does not hold back a short hole for a new one that is filled at once', async
 });
 
 it('does not count an attempt for a hole that a failed save makes meanwhile', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, d, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
   const c = afterShortPause(all, b);
   const e = d + 3;
@@ -563,7 +564,7 @@ it('does not count an attempt for a hole that a failed save makes meanwhile', as
 });
 
 it('slows attempts down when ranking fails, without asking for holes every 30 s', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
   const c = afterShortPause(all, b);
   const { feed, asked } = withShortHoles(storage, c);
@@ -581,7 +582,7 @@ it('slows attempts down when ranking fails, without asking for holes every 30 s'
 });
 
 it('does not count a failure to store, nor one after some trades were stored', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
   const c = afterShortPause(all, b);
   const { feed, state, asked } = withShortHoles(storage, c);
@@ -613,7 +614,7 @@ it('does not count a failure to store, nor one after some trades were stored', a
 });
 
 it('counts a failure when only trades of the second shared with the stored ones came: none were stored', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
   const c = afterShortPause(all, b);
   const { feed, state, asked } = withShortHoles(storage, c);
@@ -646,7 +647,7 @@ async function gapsOf(feed: Feed, asked: () => number[], count: number) {
 it('tries a hole that keeps failing 30 s after its first failure, doubling up to 30 min and no longer', async () => {
   // Spec, Loading: attempts follow the waited-for hole with the fewest failures, 30 s after its first failure,
   // doubling up to 30 min. The hole is long and less than 24 h after it are stored, so it is never given up.
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, c, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
   const { feed, asked } = withShortHoles(storage, c);
   push(feed, a, b);
@@ -665,7 +666,7 @@ it('tries a hole that keeps failing 30 s after its first failure, doubling up to
 });
 
 it('slows down attempts while storing fails, and from the start after an attempt without such errors', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
   const c = afterShortPause(all, b);
   const { feed, state, asked } = withShortHoles(storage, c);
@@ -692,7 +693,7 @@ it('slows down attempts while storing fails, and from the start after an attempt
 });
 
 it('slows down attempts when one hole fails to be stored and another to be loaded', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, d, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
   const c = afterShortPause(all, b);
   const e = d + 3;
@@ -714,7 +715,7 @@ it('slows down attempts when one hole fails to be stored and another to be loade
 });
 
 it('counts only attempts that the connection lasted through, and keeps the count over a reconnection', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
   const c = afterShortPause(all, b);
   const { feed, state, asked } = withShortHoles(storage, c);
@@ -744,7 +745,7 @@ it('counts only attempts that the connection lasted through, and keeps the count
 });
 
 it('gives a hole after a failed save its own attempts, without the delay of an old hole', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, d, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
   const c = afterShortPause(all, b);
   const e = d + 3; // the trades from d to e are lost
@@ -799,14 +800,14 @@ for (const isPartial of [false, true]) {
       return feed;
     }
 
-    const continued = openStorage(':memory:');
+    const continued = openMemory();
     const feed = await fillLate(continued);
     for (let i = mid; i < end; i++) feed.push(all[i]!, true);
     await idle(feed);
     const expected = ranksAfter(continued, mid);
     continued.close();
 
-    const restarted = openStorage(':memory:');
+    const restarted = openMemory();
     (await fillLate(restarted)).close();
     const after = withShortHoles(restarted, c).feed; // the rest of the hole still gives nothing
     for (let i = mid; i < end; i++) after.push(all[i]!, true);
@@ -820,7 +821,7 @@ it('ranks the series of a short hole filled late, after hours of live ranking, a
   // Spec, Short holes: filled late, its own series are ranked against the 24 h before them. Guide (service): the
   // rank entries before a late hole are kept for that (RANK_KEEP_MS). One pass has every trade and prunes nothing,
   // so its ranks of these series are the ones the rule asks for.
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, mid] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
   const c = afterShortPause(all, b);
   const { feed, state, asked } = withShortHoles(storage, c);
@@ -850,7 +851,7 @@ it('ranks the series of a short hole filled late, after hours of live ranking, a
 });
 
 it('gives up trying a short hole when 24 h after it are stored', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, mid, end] = [8.2, 8.5, 8.6, 9.6].map(at) as [number, number, number, number];
   const c = afterShortPause(all, b);
   const { feed, asked } = withShortHoles(storage, c);
@@ -870,7 +871,7 @@ it('gives up trying a short hole when 24 h after it are stored', async () => {
 });
 
 it('logs a repeated error of loading as one line after the first full log', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, c, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
   let asked = 0;
   const feed = start(storage, async function* (instrument, hole) {
@@ -921,7 +922,7 @@ const loadingLog = () =>
     .map((args) => [args.slice(0, 2).join(' '), args.some((arg) => arg instanceof Error)]);
 
 it('logs a limit of the exchange once without a stack, though the time in its message changes', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const [a, b, c, d, e, end] = [8.2, 8.5, 8.6, 8.7, 8.8, 8.9].map(at) as [
     number,
     number,
@@ -968,7 +969,7 @@ it('says that a gap is filled only when it is still tried 30 min after its trade
   const said = [];
   for (const availableTs of [lastTryTs, lastTryTs + 1]) {
     vi.mocked(console.error).mockClear();
-    const feed = start(openStorage(':memory:'), async function* (instrument, hole) {
+    const feed = start(openMemory(), async function* (instrument, hole) {
       if (!hole.after) return yield* exchange.loadHole(instrument, hole);
       throw new HistoryLimit('no archive', { limit: 'no archive yet', availableTs });
     });
@@ -992,7 +993,7 @@ it('logs a failure of one hole in full beside the limit of another', async () =>
     number,
     number,
   ];
-  const feed = start(openStorage(':memory:'), async function* (instrument, hole) {
+  const feed = start(openMemory(), async function* (instrument, hole) {
     if (!hole.after) return yield* exchange.loadHole(instrument, hole);
     if (hole.before.id === all[c]!.id)
       throw new HistoryLimit('no archive', { limit: 'no archive yet' });

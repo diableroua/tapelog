@@ -2,16 +2,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Market } from '@tapelog/contracts';
+import { BarCache, RECENT_MS, levelColumn, levelDetail } from '@tapelog/engine';
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
-import { Ingest } from '../feed/Ingest.ts';
-import { openStorage } from '../storage/index.ts';
-import { market } from '../testing/market.ts';
-import { makeTrades } from '../testing/trades.ts';
-import { BarCache } from './BarCache.ts';
+import { Ingest } from '../../../../packages/engine/src/feed/Ingest.ts';
+import { openDatabase } from '../storage/index.ts';
+import { market } from '../../../../packages/engine/src/testing/market.ts';
+import { makeTrades } from '../../../../packages/engine/src/testing/trades.ts';
 import { LevelReader } from './LevelReader.ts';
-import { levelDetail } from './levelDetail.ts';
-import { levelColumn } from './levelsView.ts';
-import { RECENT_MS, type Job } from './types.ts';
+import type { Job } from './jobs.ts';
 
 /** Every worker the reader starts, with the jobs sent to it. */
 interface Recorded {
@@ -72,7 +70,7 @@ const query = { fromTs: 0, toTs: 60_000, step: 10, xBps: 20, horizonMs: 60_000 }
 /** A database of markets a, b and c with a few trades each. */
 function smallDatabase(name: string) {
   const path = join(dir, name);
-  const storage = openStorage(path);
+  const storage = openDatabase(path);
   for (const stored of [a, b, c]) {
     const ingest = new Ingest({ storage, market: stored });
     [50_005, 50_015, 50_025].forEach((price, i) =>
@@ -96,7 +94,7 @@ function sentJobs() {
 
 it('reads the markets of a view in workers as one process would, also when polled', async () => {
   const path = join(dir, 'levels.db');
-  const storage = openStorage(path);
+  const storage = openDatabase(path);
   const other: Market = { ...market, id: 1, symbol: 'OTHER' };
   const trades = makeTrades(1);
   for (const [stored, shift] of [[market, 0] as const, [other, 7.3] as const]) {

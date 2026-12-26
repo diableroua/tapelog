@@ -1,5 +1,6 @@
 import type { Instrument } from '@tapelog/contracts';
 import { DAY, dayStart, isoTime, type Trade } from '@tapelog/core';
+import type { ArchiveFiles } from '../archive/ArchiveFiles.ts';
 import { HoleCursor, reaches, recentTrades } from '../HoleCursor.ts';
 import { openSocket } from '../openSocket.ts';
 import { RecentIds } from '../RecentIds.ts';
@@ -55,9 +56,8 @@ export class BybitExchange implements Exchange {
 
   #archive: ArchiveDays;
 
-  /** Daily archives are kept in archiveDir. */
-  constructor(archiveDir: string) {
-    this.#archive = new ArchiveDays(archiveDir);
+  constructor(archives: ArchiveFiles) {
+    this.#archive = new ArchiveDays(archives);
   }
 
   async listTickers() {

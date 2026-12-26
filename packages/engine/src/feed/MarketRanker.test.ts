@@ -1,6 +1,7 @@
 import { DAY } from '@tapelog/core';
 import { describe, expect, it } from 'vitest';
-import { openStorage, type RankEntry, type Segment } from '../storage/index.ts';
+import type { RankEntry, Segment } from '../storage/index.ts';
+import { openMemory } from '../testing/openMemory.ts';
 import { MarketRanker, UNRANKED, hasFullWindow, warmupFrom } from './MarketRanker.ts';
 
 const segment = (id: number, fromTs: number, toTs: number): Segment => ({
@@ -12,7 +13,7 @@ const segment = (id: number, fromTs: number, toTs: number): Segment => ({
 });
 
 it('continues the warm-up across short holes and starts it again after longer ones', () => {
-  const storage = openStorage(':memory:'); // without bars a segment is covered from its start
+  const storage = openMemory(); // without bars a segment is covered from its start
   const segments = [
     segment(1, 0, 1000),
     segment(2, 301_000, 400_000), // exactly 5 min later

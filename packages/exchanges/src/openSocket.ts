@@ -31,8 +31,8 @@ interface Options {
 export function openSocket(url: string, options: Options): () => void {
   const { name, onMessage, onState, onOpen, isSubscribed, ping } = options;
   let socket: WebSocket | undefined;
-  let timer: NodeJS.Timeout | undefined;
-  let pinger: NodeJS.Timeout | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let pinger: ReturnType<typeof setInterval> | undefined;
   let failures = 0;
   /** The outage that is logged and not over, with the last error logged for it. */
   let outage: { sinceTs: number; error: string | undefined } | undefined;

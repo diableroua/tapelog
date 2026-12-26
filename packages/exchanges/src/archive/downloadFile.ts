@@ -1,10 +1,5 @@
-import { createHash } from 'node:crypto';
-import { createWriteStream, existsSync } from 'node:fs';
-import { mkdir, rename, rm } from 'node:fs/promises';
-import { dirname } from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { retry } from '../retry.ts';
+import type { ArchiveFiles } from './ArchiveFiles.ts';
 
 const ATTEMPTS = 4;
 /** A download fails when nothing arrives for this long, however long the whole file takes. */
@@ -18,18 +13,16 @@ interface Options {
   stallMs?: number;
 }
 
-/** Reads a response, calling progress whenever data arrives, and stops at the signal. */
-type Reader<T> = (response: Response, progress: () => void, signal: AbortSignal) => Promise<T>;
-
 /** The response read by `read`, undefined when the file does not exist. Aborts when nothing arrives for stallMs. */
 async function request<T>(
   url: string,
   name: string,
   stallMs: number,
-  read: Reader<T>,
+  read: (response: Response) => Promise<T>,
 ): Promise<T | undefined> {
   const stall = new AbortController();
-  let timer: NodeJS.Timeout | undefined;
+  const { signal } = stall;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const progress = () => {
     clearTimeout(timer);
     timer = setTimeout(
@@ -39,46 +32,39 @@ async function request<T>(
   };
   progress();
   try {
-    const response = await fetch(url, { signal: stall.signal });
+    const response = await fetch(url, { signal });
     if (response.status === 404) return undefined;
     if (!response.ok) throw new Error(`${name} ${response.status}`);
-    return await read(response, progress, stall.signal);
+    const watched = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+      transform(chunk, controller) {
+        progress();
+        controller.enqueue(chunk);
+      },
+    });
+    return await read(new Response(response.body?.pipeThrough(watched, { signal })));
   } catch (error) {
     // Aborting gives a generic error; the reason says what happened.
-    throw stall.signal.aborted ? stall.signal.reason : error;
+    throw signal.aborted ? signal.reason : error;
   } finally {
     clearTimeout(timer);
   }
 }
 
-/** Writes the body to path chunk by chunk, so a large file is never held in memory. Returns its SHA-256 in hex. */
-const saveTo =
-  (path: string): Reader<string> =>
-  async (response, progress, signal) => {
-    const hash = createHash('sha256');
-    const body = response.body ? Readable.fromWeb(response.body) : Readable.from([]);
-    async function* hashed(chunks: AsyncIterable<Buffer>) {
-      for await (const chunk of chunks) {
-        progress();
-        hash.update(chunk);
-        yield chunk;
-      }
-    }
-    await mkdir(dirname(path), { recursive: true });
-    await pipeline(body, hashed, createWriteStream(path), { signal });
-    return hash.digest('hex');
-  };
+/** Web Crypto hashes no streams, so the file is held in memory for a moment. */
+const sha256Of = async (file: Blob) =>
+  new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer())).toHex();
 
 /**
- * Saves the file at url to path once, false when it is not published. It is written to a `.part` file first,
+ * Saves the file at url among the files once, false when it is not published. It is written to a `.part` file first,
  * so an interrupted download never looks complete.
  */
 export async function downloadFile(
   url: string,
-  path: string,
+  files: ArchiveFiles,
+  file: string,
   { name, sha256Url, stallMs = STALL_MS }: Options,
 ): Promise<boolean> {
-  if (existsSync(path)) return true;
+  if ((await files.names()).includes(file)) return true;
   const checksum =
     sha256Url === undefined
       ? null
@@ -86,16 +72,19 @@ export async function downloadFile(
   // A file without its published checksum is not complete yet.
   if (checksum === undefined) return false;
 
-  const part = `${path}.part`;
+  const part = `${file}.part`;
+  const save = async ({ body }: Response) => {
+    await files.write(part, body ?? new Blob().stream());
+    return true;
+  };
   try {
-    const sha256 = await retry(ATTEMPTS, () => request(url, name, stallMs, saveTo(part)));
-    if (sha256 === undefined) return false;
-    if (checksum !== null && sha256 !== checksum.split(/\s/)[0])
+    if (!(await retry(ATTEMPTS, () => request(url, name, stallMs, save)))) return false;
+    if (checksum !== null && (await sha256Of(await files.open(part))) !== checksum.split(/\s/)[0])
       throw new Error(`Checksum mismatch: ${url}`);
-    await rename(part, path);
+    await files.rename(part, file);
     return true;
   } finally {
     // Nothing is left of a failed download: a part of an archive takes space and is never read.
-    await rm(part, { force: true });
+    await files.delete(part);
   }
 }

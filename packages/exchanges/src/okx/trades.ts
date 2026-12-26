@@ -10,8 +10,8 @@ export interface RawTrade {
   ts: string;
 }
 
-const NEWLINE = 10;
-const HEADER = Buffer.from('instrument_name,');
+const HEADER = 'instrument_name,';
+const decoder = new TextDecoder('latin1');
 
 /** Coins in one contract. Every OKX swap has a contract size. */
 export function contractOf({ symbol, contractSize }: Instrument): number {
@@ -47,12 +47,13 @@ export const parseTrade = ({ tradeId, ts, px, sz, side }: RawTrade, contract: nu
  * Whole lines of a daily archive, oldest first: instrument_name,trade_id,side,price,size,created_time,source. The
  * first part of a day starts with this header.
  */
-export function* parseArchive(csv: Buffer, contract: number): Generator<SequentialTrade> {
-  const start = csv.subarray(0, HEADER.length).equals(HEADER) ? csv.indexOf(NEWLINE) + 1 : 0;
+export function* parseArchive(lines: Uint8Array, contract: number): Generator<SequentialTrade> {
+  const csv = decoder.decode(lines);
+  const start = csv.startsWith(HEADER) ? csv.indexOf('\n') + 1 : 0;
   for (let at = start; at < csv.length;) {
-    const end = csv.indexOf(NEWLINE, at);
+    const end = csv.indexOf('\n', at);
     const lineEnd = end < 0 ? csv.length : end;
-    const [, id, side, px, sz, ts] = csv.toString('latin1', at, lineEnd).split(',');
+    const [, id, side, px, sz, ts] = csv.slice(at, lineEnd).split(',');
     at = lineEnd + 1;
     yield toTrade(id!, ts!, px!, sz!, side!, contract);
   }

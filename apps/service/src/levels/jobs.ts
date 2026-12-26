@@ -1,18 +1,5 @@
 import type { Interval, Market } from '@tapelog/contracts';
-
-export interface LevelQuery {
-  fromTs: number;
-  toTs: number;
-  step: number;
-  xBps: number;
-  horizonMs: number;
-}
-
-/**
- * A query is recent for this long: twice the longest poll of the interface (a week every 20 s) and some more.
- * Markets and period starts asked for within it keep their bars.
- */
-export const RECENT_MS = 60_000;
+import type { LevelQuery } from '@tapelog/engine';
 
 /**
  * The levels of one market of a view, the details of one level, or the markets whose bars a worker keeps.

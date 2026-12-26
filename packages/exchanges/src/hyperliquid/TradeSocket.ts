@@ -28,7 +28,7 @@ interface Coin {
   /** Subscriptions in a row that got no answer. */
   timeouts: number;
   /** Waits for the answer, the next check of the list or the next attempt. */
-  timer?: NodeJS.Timeout;
+  timer?: ReturnType<typeof setTimeout>;
 }
 
 const request = (method: 'subscribe' | 'unsubscribe', coin: string) =>
@@ -143,7 +143,7 @@ export class TradeSocket {
       this.#isListRecent = true;
       setTimeout(() => {
         this.#isListRecent = false;
-      }, LIST_MS).unref();
+      }, LIST_MS);
       this.#listing = this.#listCoins().then(
         (coins) => {
           this.#listed = new Set(coins);

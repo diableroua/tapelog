@@ -13,7 +13,7 @@ const isDigit = (byte: number | undefined) => byte !== undefined && byte >= ZERO
 
 /** Rows: agg_trade_id,price,quantity,first_trade_id,last_trade_id,transact_time,is_buyer_maker. Spot adds one more field. */
 export function* parseAggTrades(
-  csv: Buffer,
+  csv: Uint8Array,
   contractSize: number | null = null,
 ): Generator<SequentialTrade> {
   let at = isDigit(csv[0]) ? 0 : csv.indexOf(NEWLINE) + 1;

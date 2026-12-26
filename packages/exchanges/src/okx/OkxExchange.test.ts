@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Trade } from '@tapelog/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { zipSingle } from '../archive/fixtures/zipSingle.ts';
+import { archiveFolder } from '../node/index.ts';
 import { OkxExchange } from './OkxExchange.ts';
 
 const BTC = { symbol: 'BTC-USDT-SWAP', contractSize: 0.01 };
@@ -68,7 +69,7 @@ const trade = (id: number) =>
 
 function openStream(after?: { id: number; ts: number }) {
   const got: [number | string, boolean][] = [];
-  const close = new OkxExchange(dir).openStream(
+  const close = new OkxExchange(archiveFolder(dir)).openStream(
     BTC,
     {
       onTrade: ({ id }, isNext) => got.push([id, isNext]),
@@ -108,7 +109,7 @@ it('subscribes to every fill, ignores pongs and acks, and restarts the socket on
 
 it('is connected only from the subscription ack, not from trades or pongs before it', () => {
   const states: boolean[] = [];
-  new OkxExchange(dir).openStream(BTC, {
+  new OkxExchange(archiveFolder(dir)).openStream(BTC, {
     onTrade: () => {},
     onMissed: () => {},
     onState: (state) => states.push(state),
@@ -204,7 +205,8 @@ it('assembles a UTC day from two archive days that start at 16:00 UTC', async ()
     fromTs: 0,
     before: { id: 106, ts: Date.parse('2026-12-21T00:00:00.000Z') },
   };
-  for await (const batch of new OkxExchange(dir).loadHole(BTC, hole)) trades.push(...batch);
+  for await (const batch of new OkxExchange(archiveFolder(dir)).loadHole(BTC, hole))
+    trades.push(...batch);
 
   expect(trades.map((t) => t.id)).toEqual([102, 103, 104, 105]);
   expect(trades[0]).toEqual({

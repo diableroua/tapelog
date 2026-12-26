@@ -2,10 +2,11 @@ import { setImmediate } from 'node:timers/promises';
 import { DAY, type Trade } from '@tapelog/core';
 import type { Exchange } from '@tapelog/exchanges';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { openStorage, type Storage } from '../storage/index.ts';
+import type { Storage } from '../storage/index.ts';
 import { CLOCK_START, clock, freezeClock, idle } from '../testing/clock.ts';
 import { dumpStored, settledSeries as settledSeriesOf } from '../testing/compare.ts';
 import { market } from '../testing/market.ts';
+import { openMemory } from '../testing/openMemory.ts';
 import { afterShortPause, makeTrades } from '../testing/trades.ts';
 import { storeAll } from '../testing/storeAll.ts';
 import { Feed } from './Feed.ts';
@@ -84,7 +85,7 @@ it(
   { timeout: 60_000 },
   async () => {
     const expected = onePass();
-    const storage = openStorage(':memory:');
+    const storage = openMemory();
     const feed = new Feed({ storage, market, exchange });
     const [a, b, c, d] = [0.962, 0.97, 0.975, 0.98].map(burstAt) as [
       number,
@@ -125,7 +126,7 @@ it(
       if (Number(hole.after?.id) === all[b - 1]!.id) throw new Error('no trades');
       return exchange.loadHole(instrument, hole);
     };
-    const storage = openStorage(':memory:');
+    const storage = openMemory();
     const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
     feed.isConnected = true;
     send(feed, a, b);
@@ -151,7 +152,7 @@ it(
 );
 
 it('loses nothing when saving fails for a while', { timeout: 60_000 }, async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const feed = new Feed({ storage, market, exchange });
   const [a, b, c] = [0.97, 0.98, 0.985].map(burstAt) as [number, number, number];
   send(feed, a, b);
@@ -172,7 +173,7 @@ it(
   'continues the stored segment after a restart whose first trade is next',
   { timeout: 60_000 },
   async () => {
-    const storage = openStorage(':memory:');
+    const storage = openMemory();
     const [a, b] = [0.97, 0.98].map(burstAt) as [number, number];
     const before = new Feed({ storage, market, exchange });
     send(before, a, b);
@@ -196,7 +197,7 @@ it('reports a failed load and tries again later', { timeout: 60_000 }, async () 
   const loadHole = vi.fn(exchange.loadHole).mockImplementationOnce(() => {
     throw new Error('no connection');
   });
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
   send(feed, burstAt(0.99), all.length);
   await idle(feed);
@@ -212,7 +213,7 @@ it(
   { timeout: 60_000 },
   async () => {
     const loadHole = vi.fn(exchange.loadHole);
-    const storage = openStorage(':memory:');
+    const storage = openMemory();
     const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
     const listed = all.slice(burstAt(0.9)).map((trade, i) => ({ ...trade, id: 1000 + i }));
     loadHole.mockImplementation(async function* (_, { before }) {
@@ -236,7 +237,7 @@ it('accepts that nothing was traded before the live stream', async () => {
   const loadHole = vi.fn(async function* () {
     // no trades
   });
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
   feed.isConnected = true;
   send(feed, burstAt(0.99), all.length);
@@ -246,7 +247,7 @@ it('accepts that nothing was traded before the live stream', async () => {
 });
 
 it('saves nothing after it is closed', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const feed = new Feed({ storage, market, exchange });
   send(feed, burstAt(0.99), all.length);
   expect(feed.status().loadingTs).not.toBeNull();
@@ -257,8 +258,39 @@ it('saves nothing after it is closed', async () => {
   expect(feed.status()).toMatchObject({ loadingTs: null, error: null });
 });
 
+it(
+  'lets timers and live trades in while history is loaded, ranked and settled',
+  { timeout: 60_000 },
+  async () => {
+    const storage = openMemory();
+    const feed = new Feed({ storage, market, exchange });
+    // Ranking pauses after every 10 000 series: a fifth of the trades without ranks takes several pauses.
+    const from = burstAt(0.8);
+    send(feed, from, all.length - 100);
+    /** What the feed was doing each time a timer ran. */
+    const seen = new Set<string>();
+    let next = all.length - 100;
+    await new Promise<void>((resolve) => {
+      const timer = setInterval(() => {
+        const { loadingTs } = feed.status();
+        if (loadingTs === null) {
+          clearInterval(timer);
+          resolve();
+          return;
+        }
+        if (loadingTs < all[from]!.ts) seen.add('loading');
+        else seen.add(storage.ranks.firstUnrankedTs(0) === null ? 'settling' : 'ranking');
+        if (next < all.length) feed.push(all[next++]!, true);
+      }, 0);
+    });
+    expect([...seen]).toEqual(['loading', 'ranking', 'settling']);
+    await idle(feed);
+    expect(storage.segments.list(0)).toMatchObject([{ firstId: 1000, lastId: all[next - 1]!.id }]);
+  },
+);
+
 it('loads nothing before the first trade', () => {
-  const feed = new Feed({ storage: openStorage(':memory:'), market, exchange });
+  const feed = new Feed({ storage: openMemory(), market, exchange });
   expect(feed.flush()).toEqual([]);
   expect(feed.status()).toMatchObject({
     lastTs: null,
@@ -272,7 +304,7 @@ it(
   'keeps all volume when saving fails just before ranking starts',
   { timeout: 60_000 },
   async () => {
-    const storage = openStorage(':memory:');
+    const storage = openMemory();
     const feed = new Feed({ storage, market, exchange });
     const [a, b] = [0.97, 0.98].map(burstAt) as [number, number];
     const { segments, save } = storage;
@@ -298,7 +330,7 @@ it(
   'fills the holes it can and ranks again 24 h after one it cannot fill',
   { timeout: 60_000 },
   async () => {
-    const storage = openStorage(':memory:');
+    const storage = openMemory();
     const asked: number[] = [];
     const loadHole: Exchange['loadHole'] = (instrument, hole) => {
       asked.push(Number(hole.before.id) - 1000);
@@ -364,7 +396,7 @@ const aftermathOf = (storage: Storage) =>
   storage.series.since(0, 0).map((row) => [row.knownTs, row.side, row.ret10]);
 
 it('learns what happened after series of a quiet ticker', async () => {
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const feed = new Feed({ storage, market, exchange: ofQuiet });
   send(feed, 0, 10, quiet);
   await ready(storage, feed);
@@ -381,7 +413,7 @@ it('learns what happened after series of a quiet ticker', async () => {
 it('settles series again when trades after them are loaded late', { timeout: 60_000 }, async () => {
   let isAvailable = true;
   let refused = 0;
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const loadHole: Exchange['loadHole'] = (instrument, hole) => {
     if (!isAvailable && ++refused) throw new Error('no connection');
     return exchange.loadHole(instrument, hole);
@@ -423,7 +455,7 @@ it('joins prices of a second that was loaded in two parts', async () => {
     qty: 1,
     side: 1 as const,
   }));
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const loadHole: Exchange['loadHole'] = async function* (_, { after, before }) {
     yield trades.slice(after ? Number(after.id) - 999 : 0, Number(before.id) - 1000);
   };
@@ -455,7 +487,7 @@ it('saves the second shared with live trades once, even when loading is slow', a
     now += 2000; // every batch is due for saving
     return now;
   });
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const loadHole: Exchange['loadHole'] = async function* () {
     for (const trade of trades.slice(0, 3)) yield [trade];
   };
@@ -477,7 +509,7 @@ it('shows the part of a hole loaded so far in its status, before the hole is don
     qty: 1,
     side: 1 as const,
   }));
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const seen: number[] = [];
   const feed = new Feed({
     storage,
@@ -508,7 +540,7 @@ it('gives the same ranks when the first attempts to load fail', { timeout: 60_00
     if (++attempts <= 2) throw new Error('no connection');
     return exchange.loadHole(instrument, hole);
   };
-  const storage = openStorage(':memory:');
+  const storage = openMemory();
   const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
   feed.isConnected = true; // failures without a connection are not counted
   const a = burstAt(0.95);

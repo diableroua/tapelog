@@ -79,16 +79,17 @@ One coin of one market type. A column per exchange that offers the type. The scr
 ## Architecture
 
 ```
-exchanges → packages/exchanges → feed → SQLite → local API → apps/web → browser
-                                  └────── apps/service ─────┘
-feed uses packages/core for every calculation
+exchanges → packages/exchanges → feed → SQLite → level queries → local API → apps/web → browser
+                                 └───── packages/engine ─────┘
+                                 └──────────── apps/service ─────────────┘
+packages/engine uses packages/core for every calculation, and nothing that only Node has
 ```
 
 - TypeScript, pnpm workspaces, Vitest. SQLite through the built-in `node:sqlite`. The interface is Next.js (App Router) with React Query.
 - Only the service connects to exchanges. It and the interface listen only on `127.0.0.1` and check `Host` and `Origin`.
 - **Running:** `pnpm start` starts the service, builds the interface and starts it as a second process; it refuses before it builds when the port or the database is in use, as a build replaces the files a running terminal serves. The browser sees one address, `http://127.0.0.1:8377` (`TAPELOG_PORT`), the interface, which passes `/api/` on to the service on a free port. The service is the parent: a stop saves its data and ends both, and when the interface ends by itself, for example as its port is taken, the service stops too.
 - **Server rendering:** the page arrives with the windows in their saved places, the tickers and the venues. Trades, levels and prices are asked for by the browser only. When the service does not answer, the page opens and says that it is connecting.
-- Storage sits behind an interface so that a server can be added later.
+- Storage sits behind an interface so that a server can be added later. It works on an open SQLite connection, which the service gives it.
 - **Stored:** 1-second OHLC bars, a "minute × base step" summary, large series with labels, gap intervals. Raw trades are not stored in the database; daily archives can be downloaded again.
 - **Loading:** the live stream starts at once. Behind it, the last 8 days load from daily archives and REST, as far as each exchange allows (see Exchanges below). Until that ends, live series have no efficiency or label.
 - **Quiet and new tickers:** history starts loading after the first live trade. A ticker listed less than 8 days ago starts from its first trade. If the exchange has no data for a part of the history, the terminal shows an error and does not treat that part as empty.

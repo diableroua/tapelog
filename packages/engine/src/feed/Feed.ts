@@ -1,4 +1,3 @@
-import { setImmediate } from 'node:timers/promises';
 import type { Interval, Market, SeriesRow, Status } from '@tapelog/contracts';
 import { DAY, DEFAULTS, HOUR, MINUTE, SECOND, dayStart, type Trade } from '@tapelog/core';
 import { HistoryLimit, type Exchange, type TradePoint } from '@tapelog/exchanges';
@@ -7,6 +6,7 @@ import { HistoryLoader, type HoleFailure } from './HistoryLoader.ts';
 import { Ingest } from './Ingest.ts';
 import { SHORT_RETRY_MS, isShortHole, type FoundHole } from './findHole.ts';
 import { RANK_WINDOW_MS, hasFullWindow, rankerAt } from './MarketRanker.ts';
+import { nextTurn } from './nextTurn.ts';
 import { rankPending } from './rankPending.ts';
 import { SETTLE_LOOKBACK_MS, settle } from './settle.ts';
 
@@ -584,7 +584,7 @@ export class Feed {
         this.#rankError = null;
         return true;
       }
-      await setImmediate();
+      await nextTurn();
     }
   }
 
@@ -597,7 +597,7 @@ export class Feed {
         if (this.#closing.signal.aborted) return;
         const now = this.#last!.ts;
         settle(this.#storage, this.market.id, fromTs, now, Math.min(fromTs + HOUR, now));
-        await setImmediate();
+        await nextTurn();
       }
       this.#isSettled = true;
     } finally {

@@ -4,7 +4,7 @@
   "type": "module",
   "dependencies": {
     "@tapelog/contracts": "workspace:*",
-    "@tapelog/core": "workspace:*",
+    "@tapelog/engine": "workspace:*",
     "@tapelog/exchanges": "workspace:*"
   }
 }
