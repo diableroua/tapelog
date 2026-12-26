@@ -9,18 +9,20 @@ interface Props {
   minUsd: number;
   period: Period;
   onMinUsd: (market: number, minUsd: number) => void;
+  /** Goes on the exchange and ticker, which name the window. */
+  nameId: string;
 }
 
 /**
  * Title of a tape window: the exchange, its ticker, connection and missing data, and the smallest series shown.
  */
-export function TapeHead({ exchange, market, minUsd, period, onMinUsd }: Props) {
-  if (!market) return <span>{exchange}</span>;
+export function TapeHead({ exchange, market, minUsd, period, onMinUsd, nameId }: Props) {
+  if (!market) return <span id={nameId}>{exchange}</span>;
   return (
     <>
       <Connection market={market.id} />
       <StatusMark market={market.id} period={period} />
-      <span>
+      <span id={nameId}>
         {exchange} {market.symbol}
       </span>
       <MinSizeInput value={minUsd} onChange={(value) => onMinUsd(market.id, value)} />

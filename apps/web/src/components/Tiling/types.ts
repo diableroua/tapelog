@@ -15,7 +15,8 @@ export type Drop = Edge | 'centre';
 /** What a window shows: its name for menus, its title bar and its content. */
 export interface TileWindow {
   name: string;
-  title?: ReactNode;
+  /** Shown on the title bar instead of the name. `nameId` goes on the part that names the window. */
+  renderTitle?: (nameId: string) => ReactNode;
   content: ReactNode;
 }
 
@@ -35,4 +36,6 @@ export interface Splitter {
   sizes: number[];
   unit: number;
   box: Box;
+  /** The shown windows it resizes: before it and after it. */
+  sides: [string[], string[]];
 }

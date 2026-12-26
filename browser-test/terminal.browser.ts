@@ -145,6 +145,60 @@ test('keeps the smallest size of the tape after a reload', async ({ page }) => {
   await expectTape(page, [SELL_300K]);
 });
 
+test('names every window after its title for a screen reader', async ({ page }) => {
+  for (const name of WINDOWS) {
+    await expect(page.getByRole('region', { name, exact: true })).toBeVisible();
+  }
+});
+
+test('names every close button after the window it closes', async ({ page }) => {
+  for (const name of WINDOWS) {
+    await expect(page.getByRole('button', { name: `Close ${name}`, exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
+});
+
+test('names every splitter after the windows it resizes', async ({ page }) => {
+  await expect(title(page, TAPE)).toBeVisible();
+  // Every column has a tape, also an exchange that does not record the coin.
+  const tapes = 'Tape: Binance, Tape: OKX, Tape: Bybit, Tape: Hyperliquid';
+  const side = 'Status, Level detail, Marks';
+  const splitters = [
+    [`Resize Filters and Levels, ${tapes}, ${side}`, 'horizontal'],
+    [`Resize Levels, ${tapes} and ${side}`, 'vertical'],
+    [`Resize Levels and ${tapes}`, 'horizontal'],
+    ['Resize Tape: Binance and Tape: OKX', 'vertical'],
+    ['Resize Tape: OKX and Tape: Bybit', 'vertical'],
+    ['Resize Tape: Bybit and Tape: Hyperliquid', 'vertical'],
+    ['Resize Status and Level detail', 'horizontal'],
+    ['Resize Level detail and Marks', 'horizontal'],
+  ] as const;
+  for (const [name, orientation] of splitters) {
+    await expect(page.getByRole('separator', { name, exact: true })).toHaveAttribute(
+      'aria-orientation',
+      orientation,
+    );
+  }
+  await expect(page.getByRole('separator')).toHaveCount(splitters.length);
+});
+
+test('says which rows of the tape are marked, not only by their colour', async ({ page }) => {
+  const marked = (mark: string) => windowOf(page, TAPE).getByRole('row', { name: mark });
+  await expectTape(page, [SELL_300K, BUY_200K]);
+  await expect(marked('level pointed at')).toHaveCount(0);
+  await expect(marked('chosen level')).toHaveCount(0);
+
+  await levelRow(page, LEVEL_100000).hover();
+  await expect(marked('level pointed at')).toContainText(['300K']);
+  await levelRow(page, LEVEL_100000).getByRole('gridcell').nth(1).click();
+  await expect(marked('chosen level')).toContainText(['300K']);
+  await expect(marked('level pointed at')).toHaveCount(0);
+  // Another level under the pointer: the tape marks that one instead of the chosen one.
+  await levelRow(page, '100100 100K 0/1 100K +100K 1 –').hover();
+  await expect(marked('level pointed at')).toContainText(['200K']);
+  await expect(marked('chosen level')).toHaveCount(0);
+});
+
 test('keeps windows moved, resized and closed after a reload', async ({ page }) => {
   // The windows stand still until the page knows their latest places, and so does this menu.
   const menu = page.getByRole('button', { name: 'Windows' });
@@ -173,7 +227,7 @@ test('keeps windows moved, resized and closed after a reload', async ({ page }) 
   await page.mouse.up();
   await expect.poll(async () => (await placeOf('Status')).width).toBeCloseTo(status.width + 200, 0);
 
-  await windowOf(page, 'Level detail').getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Close Level detail', exact: true }).click();
   await expect(title(page, 'Level detail')).toBeHidden();
 
   const places = await placesOf(page, WINDOWS);

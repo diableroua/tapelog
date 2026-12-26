@@ -8,6 +8,15 @@
 .chosen:hover {
   background: var(--chosen);
 }
+/* Read by a screen reader only: to the eye the mark is the background and the bar. */
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .large {
   font-weight: 700;
   color: #fff;

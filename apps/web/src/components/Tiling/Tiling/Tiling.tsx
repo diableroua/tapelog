@@ -171,6 +171,8 @@ export function Tiling({ root, windows, isLocked, onChange, onClose, empty }: Pr
     );
   };
 
+  const namesOf = (side: string[]) => side.map((id) => windows[id]!.name).join(', ');
+
   const ids = Object.keys(boxes.windows).sort();
   return (
     <div className={`${styles.tiling} ${dragged ? styles.dragging : ''}`}>
@@ -182,7 +184,8 @@ export function Tiling({ root, windows, isLocked, onChange, onClose, empty }: Pr
             key={id}
             id={id}
             style={fluid ? fluid[id]! : px(boxes.windows[id]!)}
-            title={windows[id]!.title ?? windows[id]!.name}
+            name={windows[id]!.name}
+            renderTitle={windows[id]!.renderTitle}
             onGrab={grab}
             onClose={onClose}
           >
@@ -192,6 +195,10 @@ export function Tiling({ root, windows, isLocked, onChange, onClose, empty }: Pr
         {boxes.splitters.map((splitter) => (
           <div
             key={`${splitter.path.join('.')}:${splitter.before}`}
+            role="separator"
+            // Windows side by side have an upright line between them.
+            aria-orientation={splitter.dir === 'row' ? 'vertical' : 'horizontal'}
+            aria-label={`Resize ${namesOf(splitter.sides[0])} and ${namesOf(splitter.sides[1])}`}
             className={`${styles.splitter} ${styles[splitter.dir]}`}
             style={px(splitter.box)}
             onPointerDown={(event) => resize(splitter, event)}

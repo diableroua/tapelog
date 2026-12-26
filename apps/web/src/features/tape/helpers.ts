@@ -1,6 +1,7 @@
 import { levelOf } from '@tapelog/core';
 import type { SeriesRow } from '../../api';
 import { levelTitle } from '../../lib';
+import { MARK_NAMES } from './constants';
 import type { Highlight } from './types';
 
 export const rowKey = ({ knownTs, side }: Pick<SeriesRow, 'knownTs' | 'side'>) =>
@@ -54,4 +55,4 @@ export const isAtLevel = (price: number, step: number, shift: number, level: num
 
 /** Which rows are marked and why, in the market's own prices, as its rows are. */
 export const markedNote = ({ level, step, shift, isChosen }: Highlight) =>
-  `Marked: ${levelTitle(level + shift, step)}, ${isChosen ? 'chosen level' : 'level pointed at'}`;
+  `Marked: ${levelTitle(level + shift, step)}, ${MARK_NAMES[isChosen ? 'chosen' : 'pointed']}`;
