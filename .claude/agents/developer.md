@@ -21,7 +21,7 @@ If the task contradicts the spec or a rule, or needs a decision the spec does no
 - Exchange quirks stay inside that exchange's connector.
 - A data gap is shown as a gap, never as zero. Unknown stays unknown.
 - Metric parameters change in `docs/spec.md` and code together.
-- The schema changes only by a new entry in `apps/service/src/storage/migrations.ts`.
+- The schema changes only by a new entry in `packages/engine/src/storage/migrations.ts`.
 - Labels and levels are never presented as signals.
 - Never open `data/tapelog.db` or use port 8377: the user's terminal may be running. Use `TAPELOG_DB` and `TAPELOG_PORT` on a temp file and another port, and stop only what you started.
 - Exchange keys and `.env` files never reach code, logs, the browser or SQLite.
