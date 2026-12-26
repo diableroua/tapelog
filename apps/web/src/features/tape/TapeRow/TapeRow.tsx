@@ -2,7 +2,7 @@ import { memo } from 'react';
 import type { SeriesRow } from '../../../api';
 import { tip } from '../../../components';
 import { LABEL_LETTERS, bps, exactPrice, time, tone, usd } from '../../../lib';
-import { DROP, LARGE_RANK } from '../constants';
+import { DROP, LARGE_RANK, MARK_NAMES } from '../constants';
 import styles from './TapeRow.module.css';
 
 const RETENTION = ['ret10', 'ret60', 'ret300'] as const;
@@ -17,7 +17,10 @@ interface Props {
 
 export const TapeRow = memo(({ row, tickSize, labels, mark }: Props) => (
   <tr className={mark ? styles[mark] : ''}>
-    <td>{time(row.knownTs)}</td>
+    <td>
+      {time(row.knownTs)}
+      {mark && <span className={styles.spoken}>{MARK_NAMES[mark]}</span>}
+    </td>
     <td className={tone(row.side)}>{row.side === 1 ? 'Buy' : 'Sell'}</td>
     <td className={(row.sizeRank ?? 0) >= LARGE_RANK ? styles.large : ''}>{usd(row.usd)}</td>
     <td>{exactPrice(row.lastPrice, tickSize)}</td>

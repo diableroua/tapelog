@@ -192,6 +192,7 @@ describe('boxesOf', () => {
         sizes: [0.5, 0.5],
         unit: 200,
         box: { left: 100, top: 0, width: 6, height: 106 },
+        sides: [['a'], ['b', 'c']],
       },
       {
         path: [1],
@@ -201,6 +202,7 @@ describe('boxesOf', () => {
         sizes: [0.5, 0.5],
         unit: 100,
         box: { left: 106, top: 50, width: 100, height: 6 },
+        sides: [['b'], ['c']],
       },
     ]);
   });
@@ -212,7 +214,10 @@ describe('boxesOf', () => {
       a: { left: 0, top: 0, width: 50, height: 10 },
       c: { left: 56, top: 0, width: 100, height: 10 },
     });
-    expect(splitters).toMatchObject([{ path: [], before: 0, after: 2 }]);
+    expect(splitters).toMatchObject([{ path: [], before: 0, after: 2, sides: [['a'], ['c']] }]);
+    // A window not shown is not one of those a splitter resizes.
+    const [outer] = boxesOf(tree, 100, 100, 6, (id) => id !== 'c').splitters;
+    expect(outer!.sides).toEqual([['a'], ['b']]);
     expect(boxesOf(tree, 100, 100, 6, (id) => id === 'c').windows).toEqual({
       c: { left: 0, top: 0, width: 100, height: 100 },
     });

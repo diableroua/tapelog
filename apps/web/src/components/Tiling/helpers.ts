@@ -222,6 +222,10 @@ export function boxesOf(
         sizes: node.sizes,
         unit,
         box: line,
+        sides: [
+          leavesOf(node.children[i]!).filter(isShown),
+          leavesOf(node.children[next]!).filter(isShown),
+        ],
       });
       at += gap;
     });

@@ -187,13 +187,14 @@ export function Terminal({ markets, venues }: Props) {
     const id = tapeWindow(exchange);
     windows[id] = {
       name: windowName(id),
-      title: (
+      renderTitle: (nameId) => (
         <TapeHead
           exchange={exchange}
           market={market}
           minUsd={minUsd}
           period={period}
           onMinUsd={setMinUsd}
+          nameId={nameId}
         />
       ),
       content: market ? (
