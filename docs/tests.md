@@ -13,7 +13,7 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 | Module | Proven | Weak | Flaky risk | Missing |
 |---|---|---|---|---|
 | packages/core | 26 | 0 | 0 | 0 |
-| packages/exchanges | 26 | 0 | 0 | 0 |
+| packages/exchanges | 29 | 0 | 0 | 0 |
 | packages/engine | 30 | 0 | 0 | 1 |
 | apps/service | 16 | 0 | 0 | 0 |
 | apps/web | 38 | 0 | 0 | 1 |
@@ -82,7 +82,10 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Archives: two at once, 9 days kept, a broken file deleted, one that cannot be read from the disk kept | `archive/readArchive.test.ts:36-157` (promise reactions drained, no real waits), `bybit/loadHole.test.ts:220` | proven (E18, E19, E26–E28) |
 | Archive download: stall restarts, 4 attempts, part file removed, checksum | `archive/downloadFile.test.ts:49-223` | proven (DL1–DL4, DL6, DL7) |
 | Zip rows in batches that never cut a row; a zip of several files refused | `archive/unzipRows.test.ts:23,39` | proven (UZ1, UZ2) |
-| A file that does not unpack says why; its reader lets go of it when it stops early | `archive/unzipRows.test.ts:46`, `archive/unpack.test.ts:14` | proven (UP1, UP2) |
+| A zip whose data lies past its end is damaged, not empty: loading fails, the archive goes, no day is left out; an empty file is a day without trades | `binance/loadHole.test.ts:58,74` | proven (UZ3–UZ5) |
+| A file that does not unpack says why | `archive/unzipRows.test.ts:46` | proven (UP1) |
+| No archive stays open after its reader stopped early or failed, or after it did not unpack | `archive/unpack.test.ts:73,82,93` (descriptors of a real file, counted by its inode) | proven (UP2) |
+| An archive read in parts gives every byte in order | `archive/unpack.test.ts:60` | proven (UP4, UP5) |
 | Hyperliquid: listed coins only, one socket, answer timeout restarts | `hyperliquid/HyperliquidExchange.test.ts:247-463` | proven (sampled) |
 
 ## packages/engine
@@ -271,8 +274,7 @@ All closed except the parts named in "Open items".
 | C25 | `steps.ts` tie `>=` → `>` differs only when `step / target` equals `target / best` exactly; for neighbouring steps of 1/2/5 × 10ⁿ that needs a target of √2, √10 or √50 times a power of ten, which a price × 0.0002 in floating point does not reach exactly. |
 | FD3 | `Ingest` dropping trades over 4.9 coins changes the feed and its one-pass reference alike; not a mutant the reference tests can see (target of the core and level volume tests instead). |
 | DL5 | `retry` sleeping 4 × longer is invisible to `downloadFile.test.ts`, which checks only end states; it is killed by `fetchJson.test.ts:37,99`. |
-| DL6 | `downloadFile`: checksum not compared | KILLED: "refuses a file whose checksum differs" |
-| DL7 | `downloadFile`: a stall does not end the body | KILLED: "starts again when nothing arrives for a while" |
+| UP3 | `unpack` without `cancel()` when its reader stops early: every part closes its file itself and no more parts are asked for, so only memory is freed later. |
 
 ## Load and determinism
 
@@ -388,13 +390,21 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | HL6 | `HyperliquidExchange`: a list of fewer than 10 trades is wrong | KILLED: "gives the limit for a quiet coin whose only trade is the one after the hole" |
 | UZ1 | `unzipRows`: chunks not cut at a line end | KILLED: "gives the rows of a large file in batches that never cut a row" |
 | UZ2 | `unzipRows`: several files accepted | KILLED: "refuses a zip with more than one file" |
+| UZ3 | `unzipRows`: the end of the data not checked | KILLED: "fails on a kept archive damaged so that its data starts past its end…" |
+| UZ4 | `unzipRows`: only the start of the data checked | KILLED: "fails on a kept archive damaged so that its data starts at its end…" |
+| UZ5 | `unzipRows`: an empty file unpacked too | KILLED: "takes an archive with an empty file for a day without trades, and keeps it" |
 | UP1 | `unpack`: the error without its reason | KILLED: "says why a zip does not unpack" |
-| UP2 | `unpack`: the file not let go | KILLED: "stops reading the file when its reader stops early" |
+| UP2 | `unpack`: `Blob.stream()` instead of parts (the code of da253ef) | KILLED: "leaves no file open when its reader stops early" and the two after it |
+| UP3 | `unpack`: no `cancel()` | SURVIVED: equivalent |
+| UP4 | `unpack`: a byte left out between parts | KILLED: "gives the unpacked bytes in order" |
+| UP5 | `unpack`: the last part left out | KILLED: "gives the rows of a large file in batches that never cut a row" |
 | DL1 | `downloadFile`: 3 attempts | KILLED: "tries again after a server error, then gives up" |
 | DL2 | `downloadFile`: data does not reset the stall timer | KILLED: "waits for a slow download as long as data keeps coming" |
 | DL3 | `downloadFile`: abort reason dropped | KILLED: "gives up a download that keeps stalling, with the reason" |
 | DL4 | `downloadFile`: part file kept | KILLED: "checks the checksum of a streamed body" |
 | DL5 | `retry`: sleeps × 4 | SURVIVED `downloadFile.test.ts` (equivalent there); KILLED: `fetchJson` "tries again… waiting longer each time" |
+| DL6 | `downloadFile`: checksum not compared | KILLED: "refuses a file whose checksum differs" |
+| DL7 | `downloadFile`: a stall does not end the body | KILLED: "starts again when nothing arrives for a while" |
 | S1 | `MarketRanker`: tape from the 80th percentile | KILLED: "does not keep a series of size bin 159, at the 80-th percentile" |
 | S2 | `settle`: reversal for every label | KILLED: "records a reversal only for a pushed series" |
 | S3 | `MarketRanker`: warm-up 23 h | KILLED: "fills the holes it can and ranks again 24 h after one it cannot fill" |
