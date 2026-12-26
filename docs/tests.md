@@ -94,19 +94,19 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 |---|---|---|
 | Volume conservation in levels (every trade counted) | `levels/levels.test.ts:14` | proven (hand sum of trades) |
 | Batch equals trade by trade (late start, breaks, restart) | `feed/Feed.test.ts:83,172`, `feed/Feed.textIds.test.ts:140` | proven (FD1, FD4; one pass as reference) |
-| No loss when saving fails | `feed/Feed.test.ts:154,303`, `feed/Feed.failures.test.ts:93` | proven |
+| No loss when saving fails | `feed/Feed.test.ts:154,303`, `feed/Feed.recovery.test.ts:38` | proven |
 | Warm-up 24 h: unranked 1 ms before, ranked at exactly 24 h | `feed/MarketRanker.test.ts:15,123,130,135`, `feed/Feed.test.ts:330` | proven (S3, S3b) |
 | Tape keeps series ≥ 90th size percentile | `feed/MarketRanker.test.ts:59` (hand-counted window) | proven (S1) |
 | Labels in the feed: size class and the 99th percentile | `feed/MarketRanker.test.ts:92,99,110` | proven (S3b, C3 through core) |
 | Reversal only for pushed series; retention filled in as known (`settle`) | `feed/settle.test.ts:60,70` | proven (S2) |
-| Short hole: tried at 0, 30, 90 s, then ranking goes on, no new warm-up | `feed/Feed.failures.test.ts:370,392,479,503,525`, `feed/Feed.test.ts:120` | proven (S4) |
-| Long hole: permanent after 1 h, ≥ 5 failures and 24 h stored | `feed/Feed.failures.test.ts:143,176,408`, `feed/Feed.test.ts:330` | proven (S5, FD2) |
-| Failure counting: connected, nothing stored, storing not failed | `feed/Feed.failures.test.ts:539-747` | proven (S6) |
-| Retry slows 30 s doubling to 30 min and no further | `feed/Feed.failures.test.ts:479,647` | proven (S7) |
-| A limit of the exchange is logged as one line without a stack, once until its gap is filled, with what happens to the gap; failures keep their stack; the status shows both; lines name exchange and type | `feed/Feed.failures.test.ts` | proven (LL1–LL8) |
+| Short hole: tried at 0, 30, 90 s, then ranking goes on, no new warm-up | `feed/Feed.waiting.test.ts:29,51,138,162,184`, `feed/Feed.test.ts:120` | proven (S4) |
+| Long hole: permanent after 1 h, ≥ 5 failures and 24 h stored | `feed/Feed.recovery.test.ts:88,121`, `feed/Feed.waiting.test.ts:67`, `feed/Feed.test.ts:330` | proven (S5, FD2) |
+| Failure counting: connected, nothing stored, storing not failed | `feed/Feed.retries.test.ts:17-225` | proven (S6) |
+| Retry slows 30 s doubling to 30 min and no further | `feed/Feed.waiting.test.ts:138`, `feed/Feed.retries.test.ts:125` | proven (S7) |
+| A limit of the exchange is logged as one line without a stack, once until its gap is filled, with what happens to the gap; failures keep their stack; the status shows both; lines name exchange and type | `feed/Feed.logging.test.ts` | proven (LL1–LL8) |
 | A hole on Bybit is said to be filled when the archive of its last day appears, not of an earlier one; its closed days still load before (real connector over a fake server) | `feed/Feed.limits.test.ts` | proven (BY6–BY9) |
 | Cut late hole: waits 3 attempts, then new warm-up; filled late keeps ranks | `feed/Feed.textIds.test.ts:362-393` | proven |
-| A short hole filled late is ranked against its full 24 h (`RANK_KEEP_MS`) | `feed/Feed.failures.test.ts:820` | proven (S31, S31c); 1 h margin open (S31b) |
+| A short hole filled late is ranked against its full 24 h (`RANK_KEEP_MS`) | `feed/Feed.lateFill.test.ts:74` | proven (S31, S31c); 1 h margin open (S31b) |
 | A run is cut once | `feed/Feed.textIds.test.ts:214`, `packages/exchanges/src/RecentIds.test.ts:226` | proven |
 | A cut needs both trades inside the live segment, never at its first trade | `feed/Feed.textIds.test.ts:397,418` | proven (S8) |
 | `findHole`: oldest first, short and late until 24 h stored | `feed/findHole.test.ts:20-117` | proven (S23) |
@@ -249,7 +249,7 @@ All closed except the parts named in "Open items".
 | 14 | Warm-up boundary | `MarketRanker.test.ts:123` (S3b) |
 | 15 | No cut at the first trade of the live segment | `Feed.textIds.test.ts:418` (S8) |
 | 16–18 | Bybit 4th decimal; short holes via REST; futures first id 1 | `bybit/archive.test.ts:60`, `sequential/loadHole.test.ts:264-277`, `BinanceExchange.test.ts:159` (E14, E4, E21) |
-| 19–20 | Retry cap 30 min; 5 attempts in `fetchJson` | `Feed.failures.test.ts:647`, `fetchJson.test.ts:99` (S7, E17) |
+| 19–20 | Retry cap 30 min; 5 attempts in `fetchJson` | `Feed.retries.test.ts:125`, `fetchJson.test.ts:99` (S7, E17) |
 | 21–23 | Listen on 127.0.0.1; server tests on a fixed port; EPERM masking in `Storage.test.ts` | `server.test.ts:313` (S27); free port and events (b13e886); handles closed first (cbe285d) |
 | 24–25 | Layout saving rule; "≥" summary | `createSaver`, `summaryVolume` helpers (W14, W16); the hook wiring stays open |
 | 26–27 | Research costs, baseline, bootstrap | `costs.test.ts`, `stats.test.ts` (R4–R7) |
@@ -263,7 +263,7 @@ All closed except the parts named in "Open items".
 - **`useLayout` and `usePause` wiring** of `createSaver`, `layoutStateOf` (the unlock by `isFetchedAfterMount`) and `pausedView` needs the DOM; no component tests by project rule. The browser test covers saving the layout and reading it back (B8, B9), not the pause nor a change made before the unlock.
 - **Sides of non-Binance candles:** OKX, Bybit and Hyperliquid candles have no volume bought, so the minute tests check volume, prices and (Hyperliquid) the count, not the aggressor side; sides are proven by the parser tests (E10, E13) only.
 - **`LEAD_MS` in `settle.ts`** (11 s of bars before the first series): S32 (1 s) survives every service test.
-- **`RANK_KEEP_MS` margins:** removing the 24 h window or the short-hole retry time fails `Feed.failures.test.ts:820` (S31, S31c), removing the extra hour does not (S31b): it is a safety margin with no boundary a test can reach without a fixture longer than the 9.8 days used.
+- **`RANK_KEEP_MS` margins:** removing the 24 h window or the short-hole retry time fails `Feed.lateFill.test.ts:74` (S31, S31c), removing the extra hour does not (S31b): it is a safety margin with no boundary a test can reach without a fixture longer than the 9.8 days used.
 - **`useReaction` wiring** (first known price, no levels asked before the first status, no redraw on a price tick) needs the DOM: looked at in headless Chrome only.
 - **Feed reference tests** compare with one pass of the same core code: right for "batch equals trade by trade", blind to a wrong rule shared by both (FD3 survives them; the rules have their own tests now).
 
