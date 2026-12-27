@@ -46,7 +46,7 @@ Each module marked above has its own `CLAUDE.md`: where to look for a task, what
 
 ## Process
 
-- Developed by the process of stage-link; it names the stages, nothing here repeats them.
+- Developed by the process of Superpowers, beginning with its skill `superpowers:brainstorming`. The plugin `stage-link` names the next stage and adds ours: evidence-tests, change-review, spec-sync. Nothing here repeats them. The plugins are named in `.claude/settings.json`.
 - Designs and plans go into folders of `docs/` named designs and plans, made with the first one.
 - Build in a worktree. Set-up: `pnpm install`. Tests before the first change: `pnpm test`.
 - Agents of this project: `developer` for tasks, `small-task` for small ones with a known solution, `test-engineer` for tests, `reviewer` for reviews.
