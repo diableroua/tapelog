@@ -128,7 +128,6 @@ export class HoleLoader {
     this.#loadingTs = isShort ? null : left.toTs;
     const batches = this.#exchange.loadHole(this.#market, {
       after: { id: left.lastId, ts: left.toTs },
-      fromTs: left.toTs,
       before: { id: right.firstId, ts: right.fromTs },
     });
     let writer: HoleWriter | undefined;

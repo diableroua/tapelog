@@ -461,7 +461,7 @@ it('joins prices of a second that was loaded in two parts', async () => {
   }));
   const storage = openMemory();
   const loadHole: Exchange['loadHole'] = async function* (_, { after, before }) {
-    yield trades.slice(Number(after!.id) - 999, Number(before.id) - 1000);
+    yield trades.slice(Number(after.id) - 999, Number(before.id) - 1000);
   };
   const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
   feed.push(trades[0]!, false);

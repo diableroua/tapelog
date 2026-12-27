@@ -36,9 +36,9 @@ export class BybitRest {
     return restTrades(list);
   }
 
-  /** Every linear contract, or the one of a symbol. */
-  async instruments(symbol?: string): Promise<RawInstrument[]> {
-    const query = `instruments-info?category=linear&limit=1000${symbol ? `&symbol=${encodeURIComponent(symbol)}` : ''}`;
+  /** Every linear contract. */
+  async instruments(): Promise<RawInstrument[]> {
+    const query = 'instruments-info?category=linear&limit=1000';
     const instruments: RawInstrument[] = [];
     let cursor = '';
     do {

@@ -477,7 +477,7 @@ describe('loadHole', () => {
   /** A hole between two of the latest trades, by their index from the newest. */
   const between = (after: number, before: number): Hole => {
     const point = (i: number) => ({ id: latest[i]!.tid, ts: latest[i]!.time });
-    return { after: point(after), fromTs: 0, before: point(before) };
+    return { after: point(after), before: point(before) };
   };
   const load = async (hole: Hole) => {
     const trades: Trade['id'][] = [];
@@ -501,6 +501,10 @@ describe('loadHole', () => {
     const [url, init] = vi.mocked(fetch).mock.lastCall!;
     expect(url).toBe('https://api.hyperliquid.xyz/info');
     expect(init?.body).toBe('{"type":"recentTrades","coin":"BTC"}');
+    // No batch at all when nothing was traded between the ends.
+    const instrument = { symbol: 'BTC', contractSize: null };
+    const empty = new HyperliquidExchange().loadHole(instrument, between(2, 1));
+    expect(await Array.fromAsync(empty)).toEqual([]);
   });
 
   it('says that there is no history when the latest trades do not reach the hole', async () => {
@@ -510,21 +514,12 @@ describe('loadHole', () => {
     );
   });
 
-  it('says the same for the history before the first trade of a new ticker', async () => {
-    const first = between(0, 0).before;
-    const hole = { after: undefined, fromTs: first.ts - 8 * DAY, before: first };
-    await expect(load(hole)).rejects.toThrow(/^Hyperliquid keeps no trade history$/);
-  });
-
   it('gives a limit only for trades it no longer has, and a plain error for a wrong answer', async () => {
     const failure = (hole: Hole) => load(hole).catch((error: unknown) => error);
     const old = { ...between(0, 0), after: { id: 1, ts: 0 } };
     const limit = await failure(old);
     expect(limit).toBeInstanceOf(HistoryLimit);
-    expect(limit).toMatchObject({
-      limit: 'no trade history beyond the last 10 trades',
-      availableTs: undefined,
-    });
+    expect(limit).toMatchObject({ limit: 'no trade history beyond the last 10 trades' });
     // The list has the trade before the hole, but not the one after it.
     const lagging = await failure({ ...between(8, 1), before: { id: 2, ts: latest[0]!.time } });
     expect(lagging).toMatchObject({ message: 'Hyperliquid has no trade 2 after the hole' });
@@ -538,7 +533,7 @@ describe('loadHole', () => {
     const before = { id: 2, ts: latest[0]!.time };
     const wrong =
       /^Hyperliquid gave a list of the latest trades that ends before the end of the hole$/;
-    const old = { after: { id: 1, ts: 0 }, fromTs: 0, before };
+    const old = { after: { id: 1, ts: 0 }, before };
     vi.mocked(fetch).mockResolvedValueOnce(Response.json([]));
     await expect(load(old)).rejects.toThrow(wrong);
     const error = await load({ ...old, before: { ...before, ts: before.ts + 1 } }).catch(
@@ -552,13 +547,10 @@ describe('loadHole', () => {
     const only = latest[0]!;
     const before = { id: only.tid, ts: only.time };
     // Received hours ago, and nothing has traded since: the list is short and old, but right.
-    for (const after of [undefined, { id: 1, ts: only.time - DAY }]) {
-      vi.mocked(fetch).mockResolvedValueOnce(Response.json([only]));
-      const error = await load({ after, fromTs: only.time - 8 * DAY, before }).catch(
-        (reason: unknown) => reason,
-      );
-      expect(error).toBeInstanceOf(HistoryLimit);
-    }
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json([only]));
+    const hole = { after: { id: 1, ts: only.time - DAY }, before };
+    const error = await load(hole).catch((reason: unknown) => reason);
+    expect(error).toBeInstanceOf(HistoryLimit);
   });
 
   it('tries a failed request again, and passes on the error of the last attempt', async () => {

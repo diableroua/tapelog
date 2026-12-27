@@ -40,7 +40,7 @@ export const exchange: Exchange = {
   openStream: () => () => {},
   async *loadHole(_, { after, before }) {
     const to = Number(before.id) - 1000;
-    for (let i = Number(after!.id) - 999; i < to; i += 20) yield all.slice(i, Math.min(i + 20, to));
+    for (let i = Number(after.id) - 999; i < to; i += 20) yield all.slice(i, Math.min(i + 20, to));
   },
 };
 
@@ -118,7 +118,7 @@ export function withShortHoles(storage: Storage, ...before: number[]) {
     state.asks.push({ index, ms: clock.passedMs });
     state.onAsk();
     if (state.isPartial) {
-      const from = Number(hole.after!.id) - 999;
+      const from = Number(hole.after.id) - 999;
       yield all.slice(from, from + 5);
       yield all.slice(from + 5, from + 10);
       throw new Error('cut off');

@@ -1,6 +1,6 @@
 import type { Instrument } from '@tapelog/contracts';
 import { HistoryLimit } from '../HistoryLimit.ts';
-import { HoleCursor, reaches, recentTrades } from '../HoleCursor.ts';
+import { tradesOfHole } from '../tradesOfHole.ts';
 import type { Exchange, Hole, StreamHandlers, TradePoint } from '../types.ts';
 import { HyperliquidInfo } from './info.ts';
 import { toTickers, type RawMeta } from './tickers.ts';
@@ -35,8 +35,8 @@ export class HyperliquidExchange implements Exchange {
   }
 
   /**
-   * Throws one HistoryLimit for every hole the latest trades do not cover, the history of a new ticker too. The
-   * trade after the hole was received already, so a list that ends before it is a wrong answer, however quiet the coin.
+   * Throws one HistoryLimit for every hole the latest trades do not cover. The trade after the hole was received
+   * already, so a list that ends before it is a wrong answer, however quiet the coin.
    */
   async *loadHole({ symbol }: Instrument, hole: Hole) {
     const answer = await this.#info.post<RawTrade[]>({ type: 'recentTrades', coin: symbol });
@@ -47,11 +47,10 @@ export class HyperliquidExchange implements Exchange {
         'Hyperliquid gave a list of the latest trades that ends before the end of the hole',
       );
     }
-    const cursor = new HoleCursor(hole, this.name);
-    if (!reaches(latest, cursor.position)) {
+    const trades = tradesOfHole(latest, hole, this.name);
+    if (!trades) {
       throw new HistoryLimit(NO_HISTORY, { limit: 'no trade history beyond the last 10 trades' });
     }
-    // All or nothing: when the list lacks the trade after the hole, it throws before a part is given.
-    yield* [...cursor.take(recentTrades(latest))];
+    if (trades.length) yield trades;
   }
 }

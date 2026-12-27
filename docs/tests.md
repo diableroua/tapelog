@@ -13,7 +13,7 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 | Module | Proven | Weak | Flaky risk | Missing |
 |---|---|---|---|---|
 | packages/core | 28 | 0 | 0 | 0 |
-| packages/exchanges | 29 | 0 | 0 | 0 |
+| packages/exchanges | 23 | 0 | 0 | 0 |
 | packages/engine | 30 | 0 | 0 | 1 |
 | apps/service | 16 | 0 | 0 | 0 |
 | apps/web | 39 | 0 | 0 | 1 |
@@ -60,31 +60,25 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 
 | Rule | Tests | Verdict |
 |---|---|---|
-| Consecutive ids: a jump is not next, repeats dropped (Binance, OKX) | `binance/BinanceExchange.test.ts:54`, `okx/OkxExchange.test.ts:125` | proven (E1, E2) |
-| Restart continues after the stored trade (`after`) | `binance/...:60,70`, `okx/...:115`, `RecentIds.test.ts:303-351`, `bybit/BybitExchange.test.ts:227`, `hyperliquid/...:192` | proven (E2, E6) |
-| `loadHole` gives every trade or throws on a missing id | `sequential/loadHole.test.ts:62,77,145` | proven (E3, E5) |
-| Archive for closed days, REST for the rest; holes < 30 min via REST | `sequential/loadHole.test.ts:46,92,106,264,271,277` | proven (E4) |
-| Futures REST reaches 2 days: older holes from archives | `sequential/loadHole.test.ts:106` | proven |
-| First trade proves days without archive are empty: id 0 spot, id 1 futures | `binance/BinanceExchange.test.ts:88,159,164` | proven (E21) |
-| OKX archive days 16:00–16:00 UTC | `sequential/loadHole.test.ts:168-183`, `okx/OkxExchange.test.ts:171` | proven |
-| Same trade from stream, REST and archive (size in coins, ms, aggressor) | `binance/rest.test.ts:5,14`, `binance/archive/archive.test.ts`, `okx/trades.test.ts`, `bybit/trades.test.ts:17` | proven (E10, E11, E12) |
+| Consecutive ids: a jump is not next, repeats dropped (Binance, OKX) | `binance/BinanceExchange.test.ts:52`, `okx/OkxExchange.test.ts:119` | proven (E1, E2) |
+| Restart continues after the stored trade (`after`) | `binance/...:66,76`, `okx/...:131`, `RecentIds.test.ts:303-351`, `bybit/BybitExchange.test.ts:226`, `hyperliquid/...:192` | proven (E2, E6) |
+| `loadHole` gives every trade, from REST alone, or throws on a missing id | `sequential/loadHole.test.ts`, `binance/loadHole.test.ts`, `okx/OkxExchange.test.ts:160` | proven (E3, E5, SQ1, SQ2) |
+| Same trade from stream and REST, on Binance from the archive too (size in coins, ms, aggressor) | `binance/rest.test.ts:5,14`, `binance/archive/archive.test.ts`, `okx/trades.test.ts`, `bybit/trades.test.ts:16` | proven (E10, E11, E12) |
 | A recorded minute of trades sums to the exchange's own 1-minute candle | `binance/minute.test.ts:33,44`, `okx/minute.test.ts:47`, `bybit/minute.test.ts:18`, `hyperliquid/minute.test.ts:25` | proven (E22–E25) |
-| Bybit archive time: 4th decimal dropped | `bybit/archive.test.ts:44-60` | proven (E14) |
-| Bybit day read in parts that end where a ms ends | `bybit/loadHole.test.ts:289` | proven (BY1, BY2) |
-| A limit of the exchange is told from a failure by its type (`HistoryLimit`): Bybit days without an archive until 3 h after them, Hyperliquid trades beyond the last 10, but not a list that is empty or ends before the hole does | `bybit/loadHole.test.ts`, `hyperliquid/HyperliquidExchange.test.ts` | proven (BY3–BY5, BY10, BY11, HL1–HL6) |
+| A limit of the exchange is told from a failure by its type (`HistoryLimit`): Bybit trades beyond the latest 1000, Hyperliquid trades beyond the last 10, but not a list that is empty or ends before the hole does | `bybit/loadHole.test.ts`, `hyperliquid/HyperliquidExchange.test.ts` | proven (BY10–BY13, HL1–HL6) |
 | Hyperliquid `B`/`A` aggressor side | `hyperliquid/HyperliquidExchange.test.ts:147` | proven (E13) |
 | `kPEPE` is `1000PEPE` | `hyperliquid/tickers.test.ts:5` | proven (E15) |
-| Unordered ids: snapshot past the last trade continues as next | `RecentIds.test.ts:119-181`, `bybit/...:166`, `hyperliquid/...:146` | proven (E6) |
-| Late trade or snapshot trade never received: reported once via `onMissed` | `RecentIds.test.ts:73,181-294`, `bybit/...:179` | proven (E7) |
-| `HoleCursor`: ends by id, cut oldest ms, refuses foreign sources | `HoleCursor.test.ts:39-157` | proven (E8, E9) |
+| Unordered ids: snapshot past the last trade continues as next | `RecentIds.test.ts:119-181`, `bybit/...:183`, `hyperliquid/...:146` | proven (E6) |
+| Late trade or snapshot trade never received: reported once via `onMissed` | `RecentIds.test.ts:73,181-294`, `bybit/...:196` | proven (E7) |
+| Hole from a list of latest trades: ends by id, throws without the trade after it | `tradesOfHole.test.ts` | proven (E8, TH1–TH3) |
 | Silence 15 s reconnects; pings; restart on handler error | `openSocket.test.ts:58-201` | proven (E16) |
 | An outage is logged at its start with the reason and at its end with its length since the last message, sleep of the PC included; retries and a close on purpose are not | `openSocket.test.ts:229-343` | proven (OS1–OS12) |
-| Retry codes (OKX 500xx, Bybit 10006/10429), 429 holds the limiter; 5 attempts 2/4/8/16 s apart | `fetchJson.test.ts:37,51,62,76,99`, `okx/rest.test.ts:94`, `bybit/tickers.test.ts:88` | proven (E17, DL5) |
-| OKX REST paging by id and by time | `okx/rest.test.ts:40-67` | proven (E20) |
-| Archives: two at once, 9 days kept, a broken file deleted, one that cannot be read from the disk kept | `archive/readArchive.test.ts:36-157` (promise reactions drained, no real waits), `bybit/loadHole.test.ts:220` | proven (E18, E19, E26–E28) |
+| Retry codes (OKX 500xx, Bybit 10006/10429), 429 holds the limiter; 5 attempts 2/4/8/16 s apart | `fetchJson.test.ts:37,51,62,76,99`, `okx/rest.test.ts:76`, `bybit/tickers.test.ts:87` | proven (E17, DL5) |
+| OKX REST paging by id | `okx/rest.test.ts:38,46` | proven (E20) |
+| Archives: two at once, a broken file deleted, one that cannot be read from the disk kept | `archive/readArchive.test.ts` (promise reactions drained, no real waits) | proven (E18, E26–E28) |
 | Archive download: stall restarts, 4 attempts, part file removed, checksum | `archive/downloadFile.test.ts:49-223` | proven (DL1–DL4, DL6, DL7) |
 | Zip rows in batches that never cut a row; a zip of several files refused | `archive/unzipRows.test.ts:23,39` | proven (UZ1, UZ2) |
-| A zip whose data lies past its end is damaged, not empty: loading fails, the archive goes, no day is left out; an empty file is a day without trades | `binance/loadHole.test.ts:58,74` | proven (UZ3–UZ5) |
+| A zip whose data lies past its end is damaged, not empty: reading fails and the archive goes; an empty file is a day without trades | `binance/archive/readArchiveDay.test.ts` | proven (UZ3–UZ5) |
 | A file that does not unpack says why | `archive/unzipRows.test.ts:46` | proven (UP1) |
 | No archive stays open after its reader stopped early or failed, or after it did not unpack | `archive/unpack.test.ts:73,82,93` (descriptors of a real file, counted by its inode) | proven (UP2) |
 | An archive read in parts gives every byte in order | `archive/unpack.test.ts:60` | proven (UP4, UP5) |
@@ -254,7 +248,7 @@ All closed except the parts named in "Open items".
 | 12–13 | No lookahead and batch equals trade by trade in core | `properties.test.ts` (LA1–LA4, C26–C29) |
 | 14 | Warm-up boundary | `MarketRanker.test.ts:123` (S3b) |
 | 15 | No cut at the first trade of the live segment | `Feed.textIds.test.ts` (S8) |
-| 16–18 | Bybit 4th decimal; short holes via REST; futures first id 1 | `bybit/archive.test.ts:60`, `sequential/loadHole.test.ts:264-277`, `BinanceExchange.test.ts:159` (E14, E4, E21) |
+| 16–18 | Bybit 4th decimal; short holes via REST; futures first id 1 | tests deleted on 2026-12-27 with their rules, which concerned archives |
 | 19–20 | Retry cap 30 min; 5 attempts in `fetchJson` | `Feed.retries.test.ts`, `fetchJson.test.ts:99` (S7, E17) |
 | 21–23 | Listen on 127.0.0.1; server tests on a fixed port; EPERM masking in `Storage.test.ts` | `server.test.ts:313` (S27); free port and events (b13e886); handles closed first (cbe285d) |
 | 24–25 | Layout saving rule; "≥" summary | `createSaver`, `summaryVolume` helpers (W14, W16); the hook wiring stays open |
@@ -284,7 +278,7 @@ All closed except the parts named in "Open items".
 
 ## Load and determinism
 
-Tests near their limit in a full parallel run (durations from the vitest JSON reporter) were made robust in ee9b2d8 without weakening them: a 10 000-trade head for the core lookahead property (LA1–LA4 still killed), 40 000 lines for `unzipRows` (UZ1), 2 s fake-time steps and 5 ms polls in `downloadFile` (DL1–DL4), an explicit 20 s limit for the Bybit large day, whose 60 000 trades follow from `PART` in `ArchiveDays.ts` (BY1, BY2), and the Feed one-pass reference built in `beforeAll` (FD1, FD2, FD4). The core lookahead property still reached 39 % of the 5 s default in shuffled runs and got an explicit 15 s limit (fd841da). In the shuffled and serial runs, every other test stayed under 30 % of its limit.
+Tests near their limit in a full parallel run (durations from the vitest JSON reporter) were made robust in ee9b2d8 without weakening them: a 10 000-trade head for the core lookahead property (LA1–LA4 still killed), 40 000 lines for `unzipRows` (UZ1), 2 s fake-time steps and 5 ms polls in `downloadFile` (DL1–DL4), and the Feed one-pass reference built in `beforeAll` (FD1, FD2, FD4). The core lookahead property still reached 39 % of the 5 s default in shuffled runs and got an explicit 15 s limit (fd841da). In the shuffled and serial runs, every other test stayed under 30 % of its limit.
 
 Integrated suite, 78 files, 569 tests, one run at a time: `--sequence.shuffle` with seeds 1001, 2002 and 3003, and serially with `--pool=forks --maxWorkers=1 --no-file-parallelism` (no files overlapped): all passed, none skipped, no result changed.
 
@@ -350,18 +344,15 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | P8 | purity: `new Date` needs parentheses | KILLED: "finds the violation in new Date;" |
 | E1 | `passNew`: any higher id is next | KILLED: OKX and Binance "marks a jump in ids" |
 | E2 | `passNew`: repeats `<=` → `<` | KILLED: same, and restarts |
-| E3 | `loadHole`: no throw on missing id | KILLED: "refuses data with missing trades" |
-| E4 | `loadHole`: archive even for short holes | KILLED: "takes a hole shorter than 30 min from REST…" |
-| E5 | `loadHole`: `id >= endId` → `>` | KILLED: four loadHole tests |
+| E3 | `loadHole`: no throw on missing id | KILLED: "throws when an id is missing" |
+| E5 | `loadHole`: `id >= endId` → `>` | KILLED: "asks REST for every trade of a hole across midnight" and three others |
 | E6 | `RecentIds`: snapshot with the last trade not connected | KILLED: snapshot tests |
 | E7 | `RecentIds`: ignore a lost trade for `isNext` | KILLED: "marks the next trade after an older trade…" |
-| E8 | `HoleCursor`: never throw when `before` is missing | KILLED (hung before 3e418cd): "refuses a list of the latest trades without the trade after the hole" |
-| E9 | `HoleCursor`: ignore `isCut` | KILLED: "starts the history at a time from the latest trades…" |
+| E8 | `tradesOfHole`: never throw when `before` is missing | KILLED: "throws without the trade after the hole" |
 | E10 | `binance/rest`: `m` side inverted | KILLED: "reads the same spot trade from REST and the archive" |
 | E11 | `parseAggTrades`: keep microseconds | KILLED: same |
 | E12 | `okx/trades`: contracts not converted | KILLED: all OKX trade tests |
 | E13 | `hyperliquid/trades`: `B`/`A` inverted | KILLED: "reads trades with the aggressor side" |
-| E14 | `bybit/archive`: 4th decimal rounded, not dropped | KILLED: "drops the 4th decimal…" |
 | E15 | `hyperliquid/tickers`: no `1000` prefix | KILLED: "offers listed perpetuals" |
 | E16 | `openSocket`: silence 15 s → 30 s | KILLED: "reconnects after 15 s of silence" |
 | OS1 | `openSocket`: every failed attempt logged | KILLED: "logs an outage once when it starts and once when it ends…" |
@@ -378,9 +369,7 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | OS12 | `openSocket`: length counted from the first message of the connection | KILLED: "counts an outage from the last message…" |
 | E17 | `fetchJson`: 4 attempts | KILLED: "makes 5 attempts by default, 2, 4, 8 and 16 s apart…" |
 | E18 | `readArchive`: 3 archives at once | KILLED: "downloads or reads at most two archives at once" |
-| E19 | `readArchive`: 8 days kept | KILLED: "deletes archives of days before the 9 days…" |
-| E20 | `okx/rest`: `after` one id too far | KILLED: four OKX REST tests |
-| E21 | `BinanceExchange`: first trade id 0 on every type | KILLED: "on usdm starts from a first trade with id 1" |
+| E20 | `okx/rest`: `after` one id too far | KILLED: two OKX REST tests and the minute candle test |
 | E22 | `binance/rest`: side inverted | KILLED: Binance minute "gives the volume, the volume bought…" |
 | E23 | `okx/trades`: size in contracts | KILLED: OKX minute candle test |
 | E24 | `bybit/trades`: REST size × 1.0001 | KILLED: Bybit minute candle test |
@@ -388,22 +377,20 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | E26 | `readArchive`: a file that cannot be read taken for a broken one | KILLED: "keeps an archive that cannot be read from the disk" |
 | E27 | `readArchive`: an error of the system taken for a broken file | KILLED: "keeps an archive that fails to read because of the file system" |
 | E28 | `readArchive`: a broken file kept | KILLED: "deletes an archive that fails to read, so that the next attempt downloads it again" |
-| BY1 | `ArchiveDays`: part cut anywhere, not at a ms end | KILLED: "reads a large day in parts that end where a millisecond does" |
-| BY2 | `ArchiveDays`: cut one trade early | KILLED: same |
-| BY3 | `notPublished`: the limit has the message with its changing time | KILLED: "gives one limit for a day without its archive…" |
-| BY4 | `ArchiveDays`: a missing archive is a limit for ever | KILLED: same |
-| BY5 | `notPublished`: available at midnight, not at 01:10 | KILLED: same |
-| BY6 | `ArchiveDays`: the limit of the missing day, not of the last day of the hole | Not tried again: the test that killed it was deleted on 2026-12-27 with its rule, the promises of the archive at 01:10 |
-| BY7 | `ArchiveDays`: always the limit of today | Not tried again: the test that killed it was deleted on 2026-12-27 with its rule, the promises of the archive at 01:10 |
-| BY8 | `BybitExchange`: closed days not loaded while today's part is missing | Not tried again: the test that killed it was deleted on 2026-12-27 with its rule, the promises of the archive at 01:10 |
-| BY9 | `BybitExchange`: a hole judged by the start of the cursor, past the days read before, not by its last stored trade | Not tried again: the test that killed it was deleted on 2026-12-27 with its rule, the promises of the archive at 01:10 |
 | BY10 | `BybitExchange`: an empty list of the latest trades is a limit | KILLED: "takes a list of the latest trades that is empty…" |
 | BY11 | `BybitExchange`: a list that ends before the hole does is a limit | KILLED: "takes a list of the latest trades that ends before the hole does…" |
+| BY12 | `BybitExchange`: a hole that the latest trades do not reach is a plain error | KILLED: "throws a `HistoryLimit` for one they do not reach…" |
+| BY13 | `BybitExchange`: the latest trades given before the limit | KILLED: same |
+| SQ1 | `loadHole`: ends quietly when REST gives nothing more | KILLED: "throws when the last trades of the hole are missing…" |
+| SQ2 | `loadHole`: starts one id too late | KILLED: "asks REST for every trade of a hole across midnight" and four others |
+| TH1 | `tradesOfHole`: a list without the trade before the hole taken from its start | KILLED: "gives undefined without the trade before the hole…" and five others |
+| TH2 | `tradesOfHole`: the end found by time, not by id | KILLED: "gives the rest of the millisecond at both ends by id" and five others |
+| TH3 | `tradesOfHole`: the start found by time, not by id | KILLED: same and four others |
 | HL1 | `HyperliquidExchange`: a list without the trade after the hole is a limit too | KILLED: "gives a limit only for trades it no longer has…" |
 | HL2 | `HyperliquidExchange`: no history is a plain error | KILLED: same |
 | HL3 | `HyperliquidExchange`: a list that ends before the hole does is a limit | KILLED: "takes an empty list, or one that ends before the hole does, for a wrong answer" |
 | HL4 | `HyperliquidExchange`: an empty list is a limit | KILLED: same |
-| HL5 | `HyperliquidExchange`: a list that ends with the trade after the hole is wrong | KILLED: six loadHole tests |
+| HL5 | `HyperliquidExchange`: a list that ends with the trade after the hole is wrong | KILLED: five loadHole tests |
 | HL6 | `HyperliquidExchange`: a list of fewer than 10 trades is wrong | KILLED: "gives the limit for a quiet coin whose only trade is the one after the hole" |
 | UZ1 | `unzipRows`: chunks not cut at a line end | KILLED: "gives the rows of a large file in batches that never cut a row" |
 | UZ2 | `unzipRows`: several files accepted | KILLED: "refuses a zip with more than one file" |

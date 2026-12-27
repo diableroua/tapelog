@@ -1,10 +1,10 @@
 ---
 name: exchange-connector
-description: Add or fix a Tapelog exchange connector (trade stream, REST, archive). Use when connecting a new exchange, when an exchange API changes, or when data has gaps or duplicates.
+description: Add or fix a Tapelog exchange connector (trade stream, REST). Use when connecting a new exchange, when an exchange API changes, or when data has gaps or duplicates.
 ---
 
 1. Read `docs/exchanges.md` and `packages/exchanges/CLAUDE.md`. Check anything unverified against the live API and update the file with the date.
-2. Save small samples of real responses (stream, REST, archive) as test fixtures.
+2. Save small samples of real responses (stream, REST) as test fixtures.
 3. Implement `Exchange` from `packages/exchanges/src/types.ts` in a folder of its own under `packages/exchanges/src/`, like the OKX one, and add it to `apps/service/src/startService.ts`. Share `openSocket`, `RateLimiter` and `fetchJson`. Tests first, then code.
 4. Run it live on a separate database (below) and compare volumes with the exchange's 1-minute candles. Explain or fix any difference.
 
@@ -18,23 +18,23 @@ description: Add or fix a Tapelog exchange connector (trade stream, REST, archiv
   - `after` is the last stored trade, the restart seed: never pass it or older trades again, and pass the first new trade as next only when nothing can be missing since `after`.
   - `onMissed(after, before)`: trades between two passed ones turned out to be missing, though `before` was passed as next. Call it once per `before`; the service cuts its stored data there and loads them as a hole.
   - `onState(isConnected)`: from `openSocket`, which pings, reconnects with a growing random delay, restarts after 15 s of silence or when a handler throws, and reports connected only after `isSubscribed`.
-- `loadHole(instrument, { after, fromTs, before })` yields every trade after `after` (or from `fromTs` without it) up to, not including, `before`, in batches and in order. It throws when any of them cannot be loaded, never skips silently. The service keeps what was stored before an error and tries again later. Trades that the exchange does not offer by its own rules, now or ever, are a `HistoryLimit`, not a plain error (Bybit, Hyperliquid; Binance and OKX have none). Its `availableTs` is when all of the hole can be filled.
+- `loadHole(instrument, { after, before })` yields every trade after `after` up to, not including, `before`, in batches and in order, from REST alone. The service asks only for holes of at most 1 h. It throws when any of them cannot be loaded, never skips silently. The service keeps what was stored before an error and tries again later. Trades that the exchange does not offer by its own rules are a `HistoryLimit`, not a plain error (Bybit, Hyperliquid; Binance and OKX have none): the service never tries that hole again. A list that is only late is a plain error.
 
 ## Ids decide the tools
 
-- Consecutive ids (Binance, OKX): `packages/exchanges/src/sequential/passNew.ts` drops old trades and marks `isNext` by id + 1; `packages/exchanges/src/sequential/loadHole.ts` takes closed archive days and REST and throws at a jump in ids. Give it `dayOffsetMs` when archive days are not UTC days, `listedTs` and `isFirst` for tickers listed within the history.
+- Consecutive ids (Binance, OKX): `packages/exchanges/src/sequential/passNew.ts` drops old trades and marks `isNext` by id + 1; `packages/exchanges/src/sequential/loadHole.ts` asks REST for the trades from an id on and throws at a jump in ids.
 - Unordered ids (Bybit, Hyperliquid): `RecentIds` drops duplicates and passes the first trade of a new connection as not next. Call `snapshot(trades)` with a list of latest trades the connection starts with (it proves continuity when it holds the last trade and reports skipped trades through `onMissed`), or `reconnect()` when there is none.
-- Holes with unordered ids: `HoleCursor` takes sources `{ trades, fromTs, toTs, isCut }` in turn. A source holds every trade in [fromTs, toTs) in the exchange's order and nothing outside, except that the first millisecond may be cut when `isCut` (lists of latest trades: `recentTrades()`). Split archives only where a millisecond ends (`packages/exchanges/src/bybit/ArchiveDays.ts`).
+- Holes with unordered ids: `packages/exchanges/src/tradesOfHole.ts` takes them from the list of latest trades by the ids at both ends, and tells when the list does not reach back to the hole.
 
 ## Tests
 
 - Aggressor side: buy and sell. Size in coins and USD, including contract size and multiplier prefixes.
-- The same trade from the stream, REST and archive gives the same result, and duplicates are dropped.
-- A restart with `after`, a reconnection, a list that skipped a trade, and a hole across an archive day boundary.
+- The same trade from the stream and REST gives the same result, and duplicates are dropped.
+- A restart with `after`, a reconnection, a list that skipped a trade, and a hole across midnight.
 
 ## Live check
 
-Never use the user's database (`TAPELOG_DB` defaults to data/tapelog.db) or port 8377: the user's terminal may be running on them. Start a separate service from the repository root; archives are downloaded under its data folder. Prefer a new database file: a copy records every ticker the user records, on the same per-IP limits (Hyperliquid: 10 connections). Use a copy only when the test needs stored data:
+Never use the user's database (`TAPELOG_DB` defaults to data/tapelog.db) or port 8377: the user's terminal may be running on them. Start a separate service from the repository root. Prefer a new database file: a copy records every ticker the user records, on the same per-IP limits (Hyperliquid: 10 connections). Use a copy only when the test needs stored data:
 
 ```bash
 DB=/path/outside/the/repo/tapelog-test.db

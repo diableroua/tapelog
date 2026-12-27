@@ -1,15 +1,7 @@
-import { DAY, dayStart, isoDay } from '@tapelog/core';
 import type { ArchiveFiles } from './ArchiveFiles.ts';
 
 /** Archives downloaded or read at once in the process: reading a busy day takes about 100 MB. */
 const TURNS = 2;
-/**
- * Days of archives kept: the service loads the last 8 days of history (`HISTORY_DAYS` in packages/engine), and an OKX
- * day starts at 16:00 UTC of the day before its name.
- */
-const KEEP_DAYS = 9;
-/** The day in an archive's name, like `BTCUSDT2026-12-20.csv.gz` or `BTC-USDT-SWAP-trades-2026-12-20.zip`. */
-const DAY_NAME = /(\d{4}-\d{2}-\d{2})\.(?:csv\.gz|zip)$/;
 
 let taken = 0;
 const waiting: (() => void)[] = [];
@@ -74,14 +66,4 @@ export async function readArchive<T>(
     end();
   }
   return isPublished ? readOnce(files, file, read) : undefined;
-}
-
-/** Deletes archives of days older than the history that the service keeps. */
-export async function deleteOldDays(files: ArchiveFiles, now: number) {
-  const firstKept = isoDay(dayStart(now) - KEEP_DAYS * DAY);
-  for (const name of await files.names()) {
-    const day = DAY_NAME.exec(name)?.[1];
-    // A file still being read cannot be deleted on Windows: it goes next time.
-    if (day !== undefined && day < firstKept) await files.delete(name).catch(() => {});
-  }
 }

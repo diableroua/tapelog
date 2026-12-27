@@ -2,7 +2,6 @@ import type { Trade } from '@tapelog/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openSocket } from '../openSocket.ts';
 import type { TradePoint } from '../types.ts';
-import { noArchives } from '../testing/noArchives.ts';
 import { BybitExchange } from './BybitExchange.ts';
 import { readFixture } from './fixtures/readFixture.ts';
 import type { RawRestTrade } from './trades.ts';
@@ -52,7 +51,7 @@ afterEach(() => {
 function open(after?: TradePoint, failOn?: Trade['id']) {
   const passed: [Trade['id'], boolean][] = [];
   const missed: [Trade['id'], Trade['id']][] = [];
-  const close = new BybitExchange(noArchives).openStream(
+  const close = new BybitExchange().openStream(
     BTC,
     {
       onTrade: (trade, isNext) => {

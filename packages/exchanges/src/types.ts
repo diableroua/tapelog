@@ -5,9 +5,8 @@ export type TradePoint = Pick<Trade, 'id' | 'ts'>;
 
 /** Missing trades between two stored ones. */
 export interface Hole {
-  /** The last trade before the hole. Without it history starts at fromTs. */
-  after: TradePoint | undefined;
-  fromTs: number;
+  /** The last trade before the hole. */
+  after: TradePoint;
   /** The first trade after the hole. */
   before: TradePoint;
 }

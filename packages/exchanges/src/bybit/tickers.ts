@@ -7,8 +7,6 @@ export interface RawInstrument {
   /** With the multiplier prefix: 1000BONK for 1000BONKUSDT. */
   baseCoin: string;
   quoteCoin: string;
-  /** When trading started, ms as text. */
-  launchTime: string;
   /** A number as text with trailing zeros, such as "0.10". */
   priceFilter: { tickSize: string };
 }

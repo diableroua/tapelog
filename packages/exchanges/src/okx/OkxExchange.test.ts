@@ -1,10 +1,7 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Trade } from '@tapelog/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { zipSingle } from '../archive/fixtures/zipSingle.ts';
-import { archiveFolder } from '../node/index.ts';
+import { settle } from '../testing/fakeTime.ts';
 import { OkxExchange } from './OkxExchange.ts';
 
 const BTC = { symbol: 'BTC-USDT-SWAP', contractSize: 0.01 };
@@ -38,9 +35,7 @@ class FakeSocket {
   close() {}
 }
 
-let dir: string;
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'tapelog-okx-'));
   FakeSocket.all = [];
   vi.stubGlobal('WebSocket', FakeSocket);
 });
@@ -48,7 +43,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
   vi.restoreAllMocks();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 const trade = (id: number) =>
@@ -69,7 +63,7 @@ const trade = (id: number) =>
 
 function openStream(after?: { id: number; ts: number }) {
   const got: [number | string, boolean][] = [];
-  const close = new OkxExchange(archiveFolder(dir)).openStream(
+  const close = new OkxExchange().openStream(
     BTC,
     {
       onTrade: ({ id }, isNext) => got.push([id, isNext]),
@@ -109,7 +103,7 @@ it('subscribes to every fill, ignores pongs and acks, and restarts the socket on
 
 it('is connected only from the subscription ack, not from trades or pongs before it', () => {
   const states: boolean[] = [];
-  new OkxExchange(archiveFolder(dir)).openStream(BTC, {
+  new OkxExchange().openStream(BTC, {
     onTrade: () => {},
     onMissed: () => {},
     onState: (state) => states.push(state),
@@ -163,60 +157,32 @@ it('continues the ids on a new connection', async () => {
   close();
 });
 
-const HEADER = 'instrument_name,trade_id,side,price,size,created_time,source\r\n';
-const row = (id: number, time: string) =>
-  `${BTC.symbol},${id},buy,45000,2,${Date.parse(time)},0\r\n`;
-const ARCHIVE = 'https://www.okx.com/cdn/okex/traderecords/trades/daily';
-
-it('assembles a UTC day from two archive days that start at 16:00 UTC', async () => {
-  vi.useFakeTimers({ toFake: ['Date'] });
-  // REST keeps less than half a year, so the whole hole comes from archives.
-  vi.setSystemTime(Date.parse('2027-06-01T00:00:00Z'));
-  const listTime = String(Date.parse('2019-11-12T00:00:00Z'));
-  const files: Record<string, string> = {
-    [`${ARCHIVE}/20261220/BTC-USDT-SWAP-trades-2026-12-20.zip`]:
-      HEADER +
-      row(100, '2026-12-19T16:00:00.000Z') +
-      row(101, '2026-12-19T23:59:59.999Z') +
-      row(102, '2026-12-20T00:00:00.000Z') +
-      row(103, '2026-12-20T15:59:59.999Z'),
-    [`${ARCHIVE}/20261221/BTC-USDT-SWAP-trades-2026-12-21.zip`]:
-      HEADER +
-      row(104, '2026-12-20T16:00:00.000Z') +
-      row(105, '2026-12-20T23:59:59.999Z') +
-      row(106, '2026-12-21T00:00:00.000Z'),
-  };
-  const fetch = vi.fn(async (url: string) => {
-    if (
-      url.startsWith(
-        'https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId=BTC-USDT-SWAP',
-      )
-    ) {
-      return Response.json({ code: '0', msg: '', data: [{ instId: BTC.symbol, listTime }] });
-    }
-    const file = files[url];
-    return file === undefined ? new Response(null, { status: 404 }) : new Response(zipSingle(file));
+it('fills a hole of 1 h across 16:00 UTC, where an archive day ends, from REST alone', async () => {
+  const start = Date.parse('2026-12-21T15:15:00Z');
+  const minute = 60_000;
+  vi.useFakeTimers({ now: start + 120 * minute });
+  const requests: string[] = [];
+  // history-trades with type=1: the newest of the trades below an id, newest first. Trade i is at minute i.
+  vi.stubGlobal('fetch', async (url: string) => {
+    requests.push(url);
+    const top = Math.min(Number(new URL(url).searchParams.get('after')), 100) - 1;
+    const data = Array.from({ length: top }, (_, i) => ({
+      tradeId: String(top - i),
+      px: '45000',
+      sz: '2',
+      side: 'buy',
+      ts: String(start + (top - i) * minute),
+    }));
+    return Response.json({ code: '0', msg: '', data });
   });
-  vi.stubGlobal('fetch', fetch);
-
-  const trades: Trade[] = [];
-  const hole = {
-    after: { id: 101, ts: Date.parse('2026-12-19T23:59:59.999Z') },
-    fromTs: 0,
-    before: { id: 106, ts: Date.parse('2026-12-21T00:00:00.000Z') },
-  };
-  for await (const batch of new OkxExchange(archiveFolder(dir)).loadHole(BTC, hole))
-    trades.push(...batch);
-
-  expect(trades.map((t) => t.id)).toEqual([102, 103, 104, 105]);
-  expect(trades[0]).toEqual({
-    id: 102,
-    ts: Date.parse('2026-12-20T00:00:00Z'),
-    price: 45000,
-    qty: 0.02,
-    side: 1,
+  const loading = new OkxExchange().loadHole(BTC, {
+    after: { id: 1, ts: start + minute },
+    before: { id: 61, ts: start + 61 * minute },
   });
-  expect(fetch.mock.calls.map(([url]) => url).filter((url) => url.startsWith(ARCHIVE))).toEqual(
-    Object.keys(files),
-  );
+  const trades = (await settle(Array.fromAsync(loading))).flat();
+  expect(trades.map(({ id }) => id)).toEqual(Array.from({ length: 59 }, (_, i) => i + 2));
+  expect(trades[0]).toEqual({ id: 2, ts: start + 2 * minute, price: 45000, qty: 0.02, side: 1 });
+  const rest = 'https://www.okx.com/api/v5/market/history-trades?instId=BTC-USDT-SWAP&type=1&';
+  expect(requests).not.toEqual([]);
+  expect(requests.filter((url) => !url.startsWith(rest))).toEqual([]);
 });

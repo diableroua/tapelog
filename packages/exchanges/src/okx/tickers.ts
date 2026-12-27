@@ -9,7 +9,6 @@ export interface RawInstrument {
   ctVal: string;
   ctValCcy: string;
   tickSz: string;
-  listTime: string;
 }
 /** An item of market/tickers. volCcy24h is in coins. */
 export interface RawTicker {

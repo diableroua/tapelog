@@ -9,15 +9,13 @@ afterEach(() => {
 });
 
 /**
- * Plays history-trades as checked live on 2026-12-21, for trades 1 to newest, trade i at i s.
- * Both kinds of `after` return the trades below it, newest first: type=1 below an id, type=2 before a time.
+ * Plays history-trades as checked live on 2026-12-21, for trades 1 to newest, trade i at i s: with type=1, `after`
+ * returns the trades below an id, newest first.
  */
 function serve(newest: number) {
   const fetch = vi.fn(async (url: string) => {
     const params = new URL(url).searchParams;
-    const after = Number(params.get('after'));
-    const below = params.get('type') === '1' ? after : Math.ceil(after / 1000);
-    const top = Math.min(below - 1, newest);
+    const top = Math.min(Number(params.get('after')) - 1, newest);
     const ids = Array.from({ length: Number(params.get('limit')) }, (_, i) => top - i).filter(
       (id) => id >= 1,
     );
@@ -53,22 +51,6 @@ it('stops at the newest trade without repeating it', async () => {
   // Past the newest trade the newest ones come back, all below the id asked for.
   serve(1250);
   expect(await settle(new OkxRest().tradesFrom('BTC-USDT-SWAP', 0.01, 1251))).toEqual([]);
-});
-
-it('starts at a time with the trade that follows the last one before it', async () => {
-  serve(5000);
-  const trades = await settle(new OkxRest().tradesSince('BTC-USDT-SWAP', 0.01, 2_000_000));
-  expect(ids(trades)).toEqual(range(2000, 2799));
-  expect(ids(await settle(new OkxRest().tradesSince('BTC-USDT-SWAP', 0.01, 2_000_001)))).toEqual(
-    range(2001, 2800),
-  );
-});
-
-it('starts from the first trade when nothing was traded before the time', async () => {
-  serve(5000);
-  expect(ids(await settle(new OkxRest().tradesSince('BTC-USDT-SWAP', 0.01, 500)))).toEqual(
-    range(1, 800),
-  );
 });
 
 it('tries again after a server error', async () => {

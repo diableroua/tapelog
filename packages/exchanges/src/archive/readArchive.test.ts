@@ -1,10 +1,10 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { archiveFolder } from '../node/index.ts';
 import type { ArchiveFiles } from './ArchiveFiles.ts';
-import { deleteOldDays, readArchive } from './readArchive.ts';
+import { readArchive } from './readArchive.ts';
 import { unpack } from './unpack.ts';
 
 let dir: string;
@@ -114,9 +114,9 @@ it('keeps an archive that fails to read because of the file system', async () =>
   expect(existsSync(path)).toBe(true);
 });
 
-/** The chunks of a gzip file, each as a batch. */
-async function* gunzip(archive: Blob) {
-  for await (const chunk of unpack(archive, 'gzip')) yield [chunk];
+/** The chunks of a packed file, each as a batch. */
+async function* inflate(archive: Blob) {
+  for await (const chunk of unpack(archive)) yield [chunk];
 }
 
 it('keeps an archive that cannot be read from the disk', async () => {
@@ -128,7 +128,7 @@ it('keeps an archive that cannot be read from the disk', async () => {
     async () => true,
     (archive) => {
       truncateSync(path, 10); // a file that changed since it was opened refuses to be read
-      return gunzip(archive);
+      return inflate(archive);
     },
   );
   await expect(Array.fromAsync(parts!)).rejects.toThrow('could not be read');
@@ -137,9 +137,9 @@ it('keeps an archive that cannot be read from the disk', async () => {
 
 it('deletes an archive that fails to unpack', async () => {
   const path = join(dir, 'day.zip');
-  writeFileSync(path, 'not gzip');
-  const parts = await readArchive(files, 'day.zip', async () => true, gunzip);
-  await expect(Array.fromAsync(parts!)).rejects.toThrow('incorrect header check');
+  writeFileSync(path, 'not packed');
+  const parts = await readArchive(files, 'day.zip', async () => true, inflate);
+  await expect(Array.fromAsync(parts!)).rejects.toThrow('invalid block type');
   expect(existsSync(path)).toBe(false);
 });
 
@@ -152,26 +152,4 @@ it('keeps an archive whose reader stops early', async () => {
   await rows.next();
   await rows.return!(undefined);
   expect(existsSync(path)).toBe(true);
-});
-
-it('deletes archives of days before the 9 days of history kept, and nothing else', async () => {
-  const names = [
-    'BTCUSDT2026-12-12.csv.gz',
-    'BTCUSDT2026-12-13.csv.gz',
-    'BTC-USDT-SWAP-trades-2026-12-12.zip',
-    'BTC-USDT-SWAP-trades-2026-12-13.zip',
-    'BTCUSDT2026-12-21.csv.gz',
-    'notes-2026-01-01.txt',
-  ];
-  for (const name of names) writeFileSync(join(dir, name), '');
-  await deleteOldDays(files, Date.parse('2026-12-22T15:00:00Z'));
-  expect(readdirSync(dir).sort()).toEqual(
-    [
-      'BTCUSDT2026-12-13.csv.gz',
-      'BTC-USDT-SWAP-trades-2026-12-13.zip',
-      'BTCUSDT2026-12-21.csv.gz',
-      'notes-2026-01-01.txt',
-    ].sort(),
-  );
-  await deleteOldDays(archiveFolder(join(dir, 'missing')), Date.now());
 });

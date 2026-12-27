@@ -1,8 +1,6 @@
 interface Limit {
-  /** The limit in words that stay the same at every attempt while it holds: it is logged once for as long. */
+  /** The limit in words that stay the same at every attempt while it holds, for the log. */
   limit: string;
-  /** When the exchange should have the trades, undefined when it never will. */
-  availableTs?: number;
 }
 
 /**
@@ -13,11 +11,8 @@ interface Limit {
 export class HistoryLimit extends Error {
   readonly limit: string;
 
-  readonly availableTs: number | undefined;
-
-  constructor(message: string, { limit, availableTs }: Limit) {
+  constructor(message: string, { limit }: Limit) {
     super(message);
     this.limit = limit;
-    this.availableTs = availableTs;
   }
 }

@@ -46,19 +46,6 @@ export class OkxRest {
     return rows.map((row) => parseTrade(row, contract));
   }
 
-  /** The first trades at or after a time: the ones that follow the last trade before it. */
-  async tradesSince(instId: string, contract: number, ts: number): Promise<SequentialTrade[]> {
-    // With type=2, `after` returns the trades strictly before a time, newest first.
-    const [last] = await this.get<RawTrade[]>('market/history-trades', {
-      instId,
-      type: 2,
-      after: ts,
-      limit: 1,
-    });
-    // The trades of an instrument are numbered from 1, so with none before the time its history starts after it.
-    return this.tradesFrom(instId, contract, last ? Number(last.tradeId) + 1 : 1);
-  }
-
   /** Throws at once on an error code other than a busy one: asking again would not change the answer. */
   async get<T>(path: string, params: Record<string, string | number>): Promise<T> {
     const query = new URLSearchParams(

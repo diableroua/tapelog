@@ -1,8 +1,8 @@
 import { DAY, HOUR, MINUTE, SECOND, type Trade } from '@tapelog/core';
 import type { Exchange, Hole } from '@tapelog/exchanges';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HoleCursor, recentTrades } from '../../../exchanges/src/HoleCursor.ts';
 import { RecentIds } from '../../../exchanges/src/RecentIds.ts';
+import { tradesOfHole } from '../../../exchanges/src/tradesOfHole.ts';
 import type { RankEntry, Storage } from '../storage/index.ts';
 import { clock, freezeClock, idle } from '../testing/clock.ts';
 import { dumpStored, settledSeries } from '../testing/compare.ts';
@@ -14,8 +14,8 @@ import { Feed } from './Feed.ts';
 
 /**
  * Exchanges whose trade ids are text and not ordered, like Bybit and Hyperliquid: gaps are known only from
- * reconnections, a new connection may start with a list of the latest trades, and holes are filled through
- * HoleCursor from a list of the latest trades.
+ * reconnections, a new connection may start with a list of the latest trades, and holes are filled from a
+ * list of the latest trades.
  */
 
 /** Storing a day of trades takes a second or more. */
@@ -73,8 +73,9 @@ function setup(venue: Venue, storage = openMemory()) {
       state.holes.push(asked);
       try {
         if (state.fails(hole)) throw new Error('The exchange is busy');
-        const cursor = new HoleCursor(hole, 'Test');
-        yield* cursor.take(recentTrades(venue.latest(state.end)));
+        const trades = tradesOfHole(venue.latest(state.end), hole, 'Test');
+        if (!trades) throw new Error(`Test no longer has trade ${hole.after.id}`);
+        if (trades.length) yield trades;
       } catch (error) {
         asked.error = error;
         throw error;
