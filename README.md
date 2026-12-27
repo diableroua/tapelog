@@ -56,6 +56,7 @@ Important rules are covered by tests that were shown to fail when the code is br
 - `docs/spec.md`: what the terminal does and how each metric is defined
 - `docs/exchanges.md`: how the exchange APIs behave
 - `docs/hypotheses.md`: ideas tested on history, including those that failed
+- `docs/decisions.md`: what was decided, when and why
 
 ## Rights
 

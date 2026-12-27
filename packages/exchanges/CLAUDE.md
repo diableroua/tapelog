@@ -14,7 +14,7 @@ Everything that differs between exchanges: addresses, limits, formats, units of 
 
 ## Rules
 
-- No Node API outside tests, `testing/`, `fixtures/` and `node/`, as the connectors will run in a browser too: `tsconfig.browser.json` and ESLint check it.
+- No Node API outside tests, `testing/`, `fixtures/` and `node/`: `tsconfig.browser.json` and ESLint check it.
 - Nothing outside a connector knows about its formats, ids or limits.
 - `base` is the priced unit with any multiplier prefix (`Ticker` in `packages/contracts/src/markets.ts`): the same base must mean the same price everywhere, so a connector normalizes names like `kPEPE`. `contractSize` is read only by its own connector.
 - The same trade gives the same result from the stream, REST and archive: size in coins, time in ms, aggressor side.

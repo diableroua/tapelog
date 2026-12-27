@@ -17,5 +17,22 @@
         ]
       }
     ]
+  },
+  "extraKnownMarketplaces": {
+    "diableroua-agent-toolkit": {
+      "source": { "source": "github", "repo": "diableroua/agent-toolkit" }
+    }
+  },
+  "enabledPlugins": {
+    "superpowers@diableroua-agent-toolkit": true,
+    "stage-link@diableroua-agent-toolkit": true,
+    "evidence-tests@diableroua-agent-toolkit": true,
+    "change-review@diableroua-agent-toolkit": true,
+    "spec-sync@diableroua-agent-toolkit": true,
+    "sdd@context-engineering-kit": false,
+    "tdd@context-engineering-kit": false,
+    "sadd@context-engineering-kit": false,
+    "review@context-engineering-kit": false,
+    "reflexion@context-engineering-kit": false
   }
 }
