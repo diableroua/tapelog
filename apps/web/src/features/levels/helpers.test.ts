@@ -170,6 +170,19 @@ it('says in one line why the levels of a column are missing or partial', () => {
   expect(note(column(5, 0, [100]))).toBe(null);
 });
 
+it('does not say that there were no trades while a part of the period is missing', () => {
+  const note = (change: Partial<LevelColumn>, isConnected = true) =>
+    columnNote({ ...column(5, 0, []), ...change }, true, isConnected, 0);
+  const long = { gaps: gap, isIncomplete: true };
+  expect(note(long, false)).toBe('Exchange disconnected: recent trades are missing');
+  expect(note(long)).toBe('Gaps in this period: volume is partial');
+  expect(note({ gaps: gap })).toBe('Short gaps in this period, 5 min or less in total');
+  const dataFromTs = new Date(2025, 11, 27, 14, 5).getTime();
+  expect(note({ dataFromTs, isIncomplete: true })).toBe('Data from 27.12 14:05: volume is partial');
+  // 5 min or less before the data are too little to matter.
+  expect(note({ dataFromTs })).toBe('No trades in this period');
+});
+
 it('says since when there is data when it begins inside the period', () => {
   const dataFromTs = new Date(2025, 11, 27, 14, 5).getTime();
   const note = (gaps: LevelColumn['gaps'], isIncomplete: boolean, periodFromTs = dataFromTs - 1) =>

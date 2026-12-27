@@ -271,15 +271,15 @@ it.each([
   },
 );
 
-it('adds the time before the data to the gaps', () => {
+it.each([
+  ['5 min', 300_000, false],
+  ['5 min and 1 ms', 300_001, true],
+])('adds the time before the data to the gaps: %s in total', (_, nextTs, isIncomplete) => {
   const storage = openMemory();
-  store(storage, 0, 1, 180_000, [50_005], [1]); // 3 min not recorded
-  store(storage, 0, 1, 301_000, [50_005], [1]); // and a gap of 2 min and 1 s
+  store(storage, 0, 1, 180_000, [50_005], [1]); // 3 min not recorded, then a gap of 2 min or 1 ms more
+  store(storage, 0, 1, nextTs, [50_005], [1]);
   const [column] = viewOf(storage, [marketWithId(0)], { ...query, toTs: 302_000 }).columns;
-  expect(column).toMatchObject({
-    gaps: [{ fromTs: 180_000, toTs: 301_000 }],
-    isIncomplete: true,
-  });
+  expect(column).toMatchObject({ gaps: [{ fromTs: 180_000, toTs: nextTs }], isIncomplete });
 });
 
 it('tells a period without any recording from one without trades', () => {

@@ -154,8 +154,9 @@ export function columnNote(
   if (!hasLevels) return 'No levels for this column';
   if (!column) return null; // still loading: the grid says so
   if (!column.isRecorded) return 'Nothing recorded in this period';
-  if (!column.rows.length) return 'No trades in this period';
-  const { dataFromTs, gaps, isIncomplete } = column;
+  const { rows, dataFromTs, gaps, isIncomplete } = column;
+  // With a part missing, nobody knows whether there were trades: the notes below say what is missing.
+  if (!rows.length && !gaps.length && !isIncomplete) return 'No trades in this period';
   if (isIncomplete && dataFromTs !== null && dataFromTs > periodFromTs)
     return `Data from ${time(dataFromTs, false)}${gaps.length ? ', with gaps' : ''}: volume is partial`;
   if (isConnected === false) return 'Exchange disconnected: recent trades are missing';
