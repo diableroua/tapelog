@@ -13,7 +13,7 @@ const PACKAGES = [
   'packages/engine',
   'packages/exchanges',
 ];
-/** Code that will run in a Web Worker too: types in tsconfig.browser.json. */
+/** Code that is kept free of Node: types in tsconfig.browser.json. */
 const BROWSER = ['packages/engine/**/*.ts', 'packages/exchanges/**/*.ts'];
 const NODE_GLOBALS = ['Buffer', 'global', 'process', 'require', 'setImmediate', 'clearImmediate'];
 const onlyInNode = 'Browsers do not have it.';

@@ -19,6 +19,11 @@
     ]
   },
   "enabledPlugins": {
-    "superpowers@diableroua-agent-toolkit": true
+    "superpowers@diableroua-agent-toolkit": true,
+    "sdd@context-engineering-kit": false,
+    "tdd@context-engineering-kit": false,
+    "sadd@context-engineering-kit": false,
+    "review@context-engineering-kit": false,
+    "reflexion@context-engineering-kit": false
   }
 }

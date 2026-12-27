@@ -125,6 +125,6 @@ What the owner of the project decided, oldest first. A later entry wins over an 
 
 ## 2026-12-27 Development by the process of Superpowers
 
-- What: design, plan, tests first, independent review, merge. It also chooses the models, so the project keeps no scoring of its own.
+- What: design, plan, tests first, independent review, merge. It also chooses the models, so the project keeps no scoring of its own. Plugins that bring a second process for the same work are switched off in this project.
 - Why: the next stage deletes stored data and carries a much larger load, where mistakes are expensive.
 - Replaces: choosing a model by a score, from 2026-12-25
