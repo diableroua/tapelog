@@ -70,6 +70,26 @@ it('cleans at the start and then once an hour', async () => {
   expect(storage.segments.list(0)[0]!.fromTs).toBe(CUT + HOUR);
 });
 
+it('goes on cleaning when the clock is set back by an hour or more', async () => {
+  const { storage, cuts, cleaner } = setup();
+  await cleaner.run();
+  store(storage, 0, [CUT - DAY, CUT + DAY]);
+  clock.passedMs = -59 * MINUTE;
+  await cleaner.run();
+  expect(cuts).toEqual([]);
+  clock.passedMs = -HOUR;
+  await cleaner.run();
+  expect(cuts).toEqual([0]);
+  expect(storage.segments.list(0)[0]!.fromTs).toBe(CUT - HOUR);
+  // The next one is due an hour later by the new time.
+  clock.passedMs = -MINUTE;
+  await cleaner.run();
+  expect(cuts).toEqual([0]);
+  clock.passedMs = 0;
+  await cleaner.run();
+  expect(cuts).toEqual([0, 0]);
+});
+
 it('does not start a second cleaning while one goes on, however long it takes', async () => {
   const { storage, cuts, cleaner } = setup();
   store(storage, 0, hoursBefore(3));

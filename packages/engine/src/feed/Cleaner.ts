@@ -33,7 +33,9 @@ export class Cleaner {
   /** Starts a cleaning when one is due. Never rejects: a failure is logged, and the next cleaning tries again. */
   async run(): Promise<void> {
     const now = Date.now();
-    if (this.#isClosed || this.#isCleaning || now - this.#startedAt < EVERY_MS) return;
+    // The absolute difference: a clock set back must not stop the cleaning until it has caught up.
+    const isDue = Math.abs(now - this.#startedAt) >= EVERY_MS;
+    if (this.#isClosed || this.#isCleaning || !isDue) return;
     this.#isCleaning = true;
     this.#startedAt = now;
     try {

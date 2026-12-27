@@ -111,9 +111,9 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Segments before the kept time go, the one across it is cut, the last one is only shortened and then extended; other markets stay | `storage/cleanBefore.test.ts:104-151` | proven (CL7–CL11) |
 | The rank entries of a stopped ticker go too, an hour in a portion, even when it has no other rows left; those from the time on and of other markets stay | `storage/cleanBefore.test.ts:173` (stopped after every portion of 4) | proven (CL25–CL28) |
 | Bars kept between queries are not read again after a cleaning, but after a join of the first two segments | `levels/BarCache.test.ts:154,178` | proven (CL12–CL14) |
-| 7 days and 1 hour by the clock are kept of recorded and stopped tickers; cleaned at the start and every hour | `feed/Cleaner.test.ts:45,59,73`, `feed/Recorder.test.ts:354,370` | proven (CL15–CL18) |
-| Live trades are let in between two portions and all stored | `feed/Cleaner.test.ts:85` | proven (CL19) |
-| A cleaning that fails for a ticker is logged with its name, goes on with the next and is tried again an hour later; nothing after close | `feed/Cleaner.test.ts:122,158`, `feed/Recorder.test.ts:389` | proven (CL20–CL22) |
+| 7 days and 1 hour by the clock are kept of recorded and stopped tickers; cleaned at the start and every hour, also after the clock is set back | `feed/Cleaner.test.ts:45,59,73,93`, `feed/Recorder.test.ts:354,370` | proven (CL15–CL18, CL31, CL32) |
+| Live trades are let in between two portions and all stored | `feed/Cleaner.test.ts:105` | proven (CL19) |
+| A cleaning that fails for a ticker is logged with its name, goes on with the next and is tried again an hour later; nothing after close | `feed/Cleaner.test.ts:142,178`, `feed/Recorder.test.ts:389` | proven (CL20–CL22) |
 | A ticker silent for 8 days goes on in its cleaned segment, also after a restart: every trade once | `feed/Recorder.test.ts:292,327` | proven (CL8, CL23, CL24) |
 | The time before the data is not a gap, but counts as missing volume; a period without any recording is told from one without trades | `storage/gapsOf.test.ts:90`, `levels/levelsView.test.ts:254,274,285` | proven (G1–G4) |
 | Gaps: holes, offline spans after the last trade, never past now | `storage/gapsOf.test.ts:15`, `feed/Recorder.test.ts:180,200,246`, `levels/levelsView.test.ts:144-237` | proven (S10, S11) |
@@ -545,6 +545,8 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | FH1 | `findHole`: a hole before the first segment | KILLED: "gives the same data as one pass when the stream breaks" |
 | FH2 | `findHole`: exactly 1 h not tried, 1 h and 1 ms tried | KILLED: "finds a hole of exactly 1 h, but none of 1 ms more" |
 | FH3 | `findHole`: holes of up to 2 h tried | KILLED: "a break of more than 1 h is a gap at once" |
+| CL31 | `Cleaner`: not due until a clock set back has caught up | KILLED: "goes on cleaning when the clock is set back by an hour or more" |
+| CL32 | `Cleaner`: due after any step back, or only after one of more than an hour | KILLED: same |
 | FH4 | `findHole`: given up 1 ms early or late, or 24 h after its start | KILLED: "gives up a hole 24 h after its end by the clock" |
 | FH5 | `isShortHole`: every hole short, none short | KILLED: "ranks across a hole of 40 min after 3 failed attempts…", "waits for a short hole for attempts at 0, 30 and 90 s…" |
 | FH6 | `Feed`: the first retry after 60 s | KILLED: "waits for a short hole for attempts at 0, 30 and 90 s…" |
