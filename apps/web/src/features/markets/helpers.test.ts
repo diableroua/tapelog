@@ -142,7 +142,8 @@ it('lists the recorded tickers of a coin on an exchange', () => {
 
 it('says how long the data of a stopped ticker stays', () => {
   expect(stopTexts('BTCUSDT', 'Binance')).toEqual({
-    question: 'Stop recording BTCUSDT on Binance? Stored data stays for 7 days.',
-    hint: 'Stop recording BTCUSDT. Stored data stays for 7 days',
+    question:
+      'Stop recording BTCUSDT on Binance? Stored data is deleted as it gets older than 7 days.',
+    hint: 'Stop recording BTCUSDT. Stored data is deleted as it gets older than 7 days',
   });
 });

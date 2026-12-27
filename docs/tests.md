@@ -162,7 +162,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Summary shown as "≥" when partial, incomplete exchanges named | `features/levels/helpers.test.ts:274,280` | proven (W16) |
 | A column says "Nothing recorded", "No trades" or since when it has data; "No trades" never while a part is missing | `features/levels/helpers.test.ts:157,173,186` | proven (G5, G6) |
 | The status tells the start of the data from a gap, and only a gap is a warning | `features/status/helpers.test.ts:31` | proven (G7) |
-| Before a recording is stopped the page says that its data stays for 7 days | `features/markets/helpers.test.ts:143` | proven (G8) |
+| Before a recording is stopped the page says that its data is deleted as it gets older than 7 days | `features/markets/helpers.test.ts:143` | proven (G8) |
 | Columns on the reference scale; not aligned at own prices | `features/levels/helpers.test.ts:67,94` | proven |
 | Market search: recorded first, at most 50 | `features/markets/helpers.test.ts:104` | proven (W9) |
 | Stores notify only on a new value | `hooks/createStore.test.ts:4` | proven (W10) |
@@ -560,7 +560,7 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | G5 | `columnNote`: "Nothing recorded" left out | KILLED: "says in one line why the levels of a column are missing or partial" |
 | G6 | `columnNote`: "No trades" while a part is missing | KILLED: "does not say that there were no trades while a part of the period is missing" |
 | G7 | `statusNotes`: the start of the data is a warning | KILLED: "tells the start of the data from a gap…" |
-| G8 | `stopTexts`: without the 7 days | KILLED: "says how long the data of a stopped ticker stays" |
+| G8 | `stopTexts`: without the 7 days, or with "stays for 7 days" | KILLED: "says how long the data of a stopped ticker stays" |
 | W1 | `status/helpers`: keep empty gaps | KILLED: "cuts the gaps of the service to the period" |
 | W2 | `levels/helpers`: incomplete columns not listed | KILLED: "counts only aligned columns without long gaps…" |
 | W3 | `format`: unknown shown as 0.0 | KILLED: "bps has no sign for zero and a dot for unknown" |
