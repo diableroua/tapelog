@@ -120,6 +120,7 @@ The target of stage 5. It replaces the engine in the browser, see `docs/decision
   - A coin with another unit elsewhere (`1000PEPE` on Binance, `PEPE` on OKX) is the same coin for this choice. How its prices share one table is settled in the design of step 2; until then the screen shows it as a separate coin.
   - A coin leaves, on all exchanges, after three days in a row below $50M on Binance USD-M.
   - Only the administrator adds a coin below the limit, in the settings of the server, with a fixed number of places. Users choose among the recorded coins.
+  - The administrator can switch off any coin that is recorded by its turnover, for example the heaviest ones to spare the server, and switch it on again at any time. While it is off it is recorded on no exchange, whatever it turns over. Its stored data stays until it is 7 days old; the time it was off is a gap.
   - The limits are settings of the server.
 - **What is kept:** the last 7 days, in the form of today (see Stored under Architecture). Older rows are deleted by the server itself.
 - **No loading of history:** a ticker starts empty and fills from the moment its recording starts. The time before is shown as not recorded, never as zero or as "no trades".
