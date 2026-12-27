@@ -206,7 +206,11 @@ it('deletes no prices of a ticker whose results cannot be kept, goes on with the
   expect([0, 1].map((id) => keptMoves(storage, id))).toEqual([null, MARK_MOVES]);
 
   failing.mockRestore();
-  clock.passedMs += HOUR;
+  clock.passedMs += 59 * MINUTE;
+  await cleaner.run();
+  expect(countTrades(storage, 0)).toBe(4);
+  expect(keptMoves(storage, 0)).toBeNull();
+  clock.passedMs += MINUTE;
   await cleaner.run();
   expect(countTrades(storage, 0)).toBe(0);
   expect(keptMoves(storage, 0)).toEqual(MARK_MOVES);

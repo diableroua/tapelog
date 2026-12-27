@@ -81,3 +81,15 @@ it('keeps all results that are due or none', () => {
   expect(() => keepResults(storage, 0, KEPT_FROM)).toThrow('disk is full');
   expect(keptOf()).toEqual([null, null]);
 });
+
+// docs/designs/2026-12-27-mark-results.md: never fixed before a hole around it could still be filled.
+it('calculates a result at every look until it is kept, so a hole filled before 27 h counts', () => {
+  const { storage, movesOf, keptOf } = setup([990]);
+  keepResults(storage, 0, KEPT_FROM - 1);
+  expect(movesOf()).toEqual([expect.closeTo(100, 6), null, null]);
+  storage.bars.add(0, [{ ts: 902_000, open: 1010, high: 1010, low: 1010, close: 1010 }], []);
+  const filled = [expect.closeTo(100, 6), expect.closeTo(-100, 6), null];
+  expect(movesOf()).toEqual(filled);
+  keepResults(storage, 0, KEPT_FROM);
+  expect(keptOf()).toEqual([filled]);
+});

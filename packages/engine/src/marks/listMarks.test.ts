@@ -29,3 +29,19 @@ it('gives kept moves as they are', () => {
     [1, [12.345, null, -6]],
   ]);
 });
+
+// docs/spec.md, Marks: a move without a price within 10 s of the needed time is unknown.
+it.each([
+  { name: 'an entry 10 s late counts', times: [12_000, 312_000], move: 100 },
+  { name: 'an entry 11 s late does not', times: [13_000, 313_000], move: null },
+  { name: 'an exit 10 s late counts', times: [2000, 312_000], move: 100 },
+  { name: 'an exit 11 s late does not', times: [2000, 313_000], move: null },
+])('takes a price up to 10 s after the needed time: $name', ({ times, move }) => {
+  const storage = storeAll(
+    times.map((ts, id) => ({ id, ts, price: [1000, 1010][id]!, qty: 1, side: 1 })),
+  );
+  // Needed at second 2, and 5 min after the entry. From 1000 to 1010 is 1% up.
+  storage.marks.add({ market: 0, ts: 1000, price: 1000, direction: 1 });
+  const expected = move === null ? null : (expect.closeTo(move, 6) as number);
+  expect(listMarks(storage, 0)[0]!.moves).toEqual([expected, null, null]);
+});
