@@ -57,11 +57,6 @@ export class SegmentStore {
     return laterId;
   }
 
-  /** Moves the start: nothing is missing since fromTs, which may be earlier or later than the first trade. */
-  startFrom(id: number, fromTs: number) {
-    this.#db.run('UPDATE segments SET fromTs = ? WHERE id = ?', fromTs, id);
-  }
-
   /**
    * Ends the claim that the time before ts is stored. The last segment is only shortened, down to its last trade at
    * most: live trades may be extending it. Returns whether something changed.
@@ -74,7 +69,8 @@ export class SegmentStore {
         const startTs = Math.min(ts, toTs);
         if (toTs < ts && i < segments.length - 1)
           this.#db.run('DELETE FROM segments WHERE id = ?', id);
-        else if (fromTs < startTs) this.startFrom(id, startTs);
+        else if (fromTs < startTs)
+          this.#db.run('UPDATE segments SET fromTs = ? WHERE id = ?', startTs, id);
         else continue;
         isChanged = true;
       }

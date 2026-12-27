@@ -1,5 +1,5 @@
 import type { Market } from '@tapelog/contracts';
-import type { Exchange } from '@tapelog/exchanges';
+import { HistoryLimit, type Exchange } from '@tapelog/exchanges';
 import type { Segment, Storage } from '../storage/index.ts';
 import { findHoles, type FoundHole } from './findHole.ts';
 import { HoleWriter } from './HoleWriter.ts';
@@ -33,7 +33,7 @@ function saving<T>(work: () => T): T {
 }
 
 /** Fills holes in stored data from the exchange, oldest first. */
-export class HistoryLoader {
+export class HoleLoader {
   #storage: Storage;
 
   #market: Market;
@@ -43,6 +43,9 @@ export class HistoryLoader {
   #signal: AbortSignal;
 
   #loadingTs: number | null = null;
+
+  /** Holes that met a limit of the exchange, by the first trade after them: never tried again. */
+  #permanent = new Set<Segment['firstId']>();
 
   #onWritten: () => void;
 
@@ -63,41 +66,43 @@ export class HistoryLoader {
     return this.#loadingTs;
   }
 
-  /** Holes still to fill since startTs, oldest first, but those skipped. */
-  holes(startTs: number, skipped?: Set<Segment['firstId']>): FoundHole[] {
+  /** Holes still to fill, oldest first, but those skipped. */
+  holes(skipped = new Set<Segment['firstId']>()): FoundHole[] {
     const { id } = this.#market;
-    const rankedTs = this.#storage.ranks.lastRankedTs(id);
-    return findHoles(this.#storage.segments.list(id), { startTs, rankedTs, skipped });
+    return findHoles(this.#storage.segments.list(id), {
+      nowTs: Date.now(),
+      rankedTs: this.#storage.ranks.lastRankedTs(id),
+      skipped: skipped.union(this.#permanent),
+    });
   }
 
   /** The earliest hole still to fill, but those skipped. */
-  findHole(startTs: number, skipped?: Set<Segment['firstId']>): FoundHole | undefined {
-    return this.holes(startTs, skipped)[0];
+  findHole(skipped?: Set<Segment['firstId']>): FoundHole | undefined {
+    return this.holes(skipped)[0];
   }
 
   /**
    * Tries every hole once. A hole that cannot be filled does not stop the others. Returns those that failed.
    * `isWaitedFor` tells the holes that series wait for: after one of them fails, later holes are stored unranked.
+   * A hole that meets a limit of the exchange is permanent from then on: nothing waits for it.
    */
-  async fillHoles(
-    startTs: number,
-    isWaitedFor: (hole: FoundHole) => boolean,
-  ): Promise<HoleFailure[]> {
+  async fillHoles(isWaitedFor: (hole: FoundHole) => boolean): Promise<HoleFailure[]> {
     const failures: HoleFailure[] = [];
     const failed = new Set<Segment['firstId']>();
     let isWaiting = false;
     try {
       // Read again after each hole: filling it joins segments, and the rank entries may have changed.
-      for (let hole = this.findHole(startTs, failed); hole; hole = this.findHole(startTs, failed)) {
+      for (let hole = this.findHole(failed); hole; hole = this.findHole(failed)) {
         const progress = { hasSaved: false };
         try {
           // Ranks after a hole that is still to be filled would be wrong, and would make it permanent.
           // Series after a late one are ranked already, unless it was cut and still holds ranking.
-          await this.#fill(hole, hole.left?.toTs ?? startTs, !isWaiting, progress);
+          await this.#fill(hole, !isWaiting, progress);
         } catch (error) {
           this.#signal.throwIfAborted();
           failed.add(hole.right.firstId);
-          isWaiting ||= isWaitedFor(hole);
+          if (error instanceof HistoryLimit) this.#permanent.add(hole.right.firstId);
+          else isWaiting ||= isWaitedFor(hole);
           failures.push({
             hole,
             error,
@@ -112,29 +117,30 @@ export class HistoryLoader {
     return failures;
   }
 
-  async #fill(
-    { left, right, isShort }: FoundHole,
-    fromTs: number,
-    isRanking: boolean,
-    progress: { hasSaved: boolean },
-  ) {
+  /** A cleaning deletes the segment before a hole when it is older than 7 days: then there is no hole any more. */
+  #isGone({ left }: FoundHole): boolean {
+    return !this.#storage.segments.list(this.#market.id).some(({ id }) => id === left.id);
+  }
+
+  async #fill(hole: FoundHole, isRanking: boolean, progress: { hasSaved: boolean }) {
+    const { left, right, isShort } = hole;
     // A short hole is tried often and usually gives nothing: it shows as loading only when trades come.
-    this.#loadingTs = isShort ? null : fromTs;
+    this.#loadingTs = isShort ? null : left.toTs;
     const batches = this.#exchange.loadHole(this.#market, {
-      after: left && { id: left.lastId, ts: left.toTs },
-      fromTs,
+      after: { id: left.lastId, ts: left.toTs },
+      fromTs: left.toTs,
       before: { id: right.firstId, ts: right.fromTs },
     });
     let writer: HoleWriter | undefined;
     try {
       for await (const trades of batches) {
         this.#signal.throwIfAborted();
+        if (saving(() => this.#isGone(hole))) return;
         // Created only now: preparing it takes time, and a hole may give nothing at every attempt.
         const options = {
           storage: this.#storage,
           market: this.#market,
-          hole: { left, right },
-          fromTs,
+          hole,
           isRanking,
         };
         writer ??= saving(() => new HoleWriter(options));
@@ -145,15 +151,15 @@ export class HistoryLoader {
       }
       this.#signal.throwIfAborted();
       saving(() => {
-        const segmentId = writer ? writer.finish() : left?.id;
-        if (segmentId !== undefined) this.#storage.segments.join(segmentId, right.id);
-        // The first trade may come long after the start: a quiet or a new ticker.
-        if (!left) this.#storage.segments.startFrom(right.id, fromTs);
+        if (this.#isGone(hole)) return;
+        writer?.finish();
+        this.#storage.segments.join(left.id, right.id);
       });
     } catch (error) {
+      if (error instanceof SaveError || this.#signal.aborted) throw error;
+      if (saving(() => this.#isGone(hole))) return;
       // What was received is kept: the next attempt continues after it.
-      if (writer && !(error instanceof SaveError) && !this.#signal.aborted)
-        saving(() => writer!.keep());
+      if (writer) saving(() => writer!.keep());
       throw error;
     } finally {
       progress.hasSaved = writer?.hasSaved ?? false;

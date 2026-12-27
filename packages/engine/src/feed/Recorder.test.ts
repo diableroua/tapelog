@@ -294,18 +294,14 @@ it('a ticker silent for 8 days continues its segment', async () => {
   const storage = openMemory();
   const old = { firstId: 1, lastId: 2, fromTs: 8 * DAY, toTs: 9 * DAY };
   storage.segments.add(1, old);
-  const { streams, exchanges, recorder } = setup(['Binance:usdm'], storage);
-  // Never answers: the old gap stays, and only the cleaning makes the feed read its segments again.
-  exchanges[0]!.loadHole = async function* () {
-    yield* [];
-    await new Promise(() => {});
-  };
+  const { streams, recorder } = setup(['Binance:usdm'], storage);
   const stream = streams.get('Binance:usdm:ETHUSDT')!;
   const gaps = () => recorder.status().find((item) => item.market === 1)!.gaps;
   stream.onState(true);
   stream.onTrade({ id: 5, ts: CLOCK_START, price: 60, qty: 1, side: 1 }, false);
   recorder.flush();
   await finishWork();
+  // A gap of a day is never filled: only the cleaning makes the feed read its segments again.
   expect(gaps()).toContainEqual({ fromTs: old.toTs, toTs: CLOCK_START });
   const { id } = storage.segments.list(1).at(-1)!;
 

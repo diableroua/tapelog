@@ -1,175 +1,103 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { gzipSync } from 'node:zlib';
-import { DAY, HOUR, MINUTE, isoDay } from '@tapelog/core';
-import { BybitExchange } from '@tapelog/exchanges';
-import { archiveFolder } from '@tapelog/exchanges/node';
+import { MINUTE } from '@tapelog/core';
+import { HistoryLimit, type Hole } from '@tapelog/exchanges';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { CLOCK_START, clock, freezeClock, idle } from '../testing/clock.ts';
-import { market } from '../testing/market.ts';
-import { openMemory } from '../testing/openMemory.ts';
-import { Feed } from './Feed.ts';
+import { freezeClock, idle } from '../testing/clock.ts';
+import {
+  LIVE,
+  NOW,
+  afterBreak,
+  all,
+  at,
+  countTrades,
+  exchange,
+  isRanked,
+  keepTrying,
+  push,
+  recorded,
+  resume,
+  start,
+} from '../testing/failingFeed.ts';
+import { afterShortPause } from '../testing/trades.ts';
 
-/** What the log promises about a gap on Bybit, checked with the real connector over a fake server. */
-
-/** Midnight of the current UTC day, 1970-01-11. */
-const TODAY = CLOCK_START;
-const bybit = { ...market, exchange: 'Bybit' };
-
-interface Row {
-  id: string;
-  ts: number;
-}
-let dir: string;
-/** Trades of the published archives by day, and the latest trades, both oldest first. */
-let archives: Record<string, Row[]>;
-let latest: Row[];
-let launchTs: number;
-
-const archiveText = (rows: Row[]) => [
-  'timestamp,symbol',
-  ...rows.map(({ id, ts }) => `${ts / 1000},BTCUSDT,Buy,0.001,45000.00,PlusTick,${id},1,1,1,0`),
-];
-const restTrade = ({ id, ts }: Row) => ({
-  execId: id,
-  time: String(ts),
-  side: 'Buy',
-  size: '0.001',
-  price: '45000',
-});
-const trade = ({ id, ts }: Row) => ({ id, ts, price: 45_000, qty: 0.001, side: 1 as const });
+/** Holes whose trades the exchange does not offer by its own rules. */
+vi.setConfig({ testTimeout: 60_000 });
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'tapelog-limits-'));
-  freezeClock();
+  freezeClock(NOW);
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (url: string) => {
-      const day = /BTCUSDT(\d{4}-\d\d-\d\d)\.csv\.gz$/.exec(url)?.[1];
-      if (day !== undefined) {
-        const rows = archives[day];
-        return rows
-          ? new Response(gzipSync(archiveText(rows).join('\n')))
-          : new Response('', { status: 404 });
-      }
-      const list = url.includes('/recent-trade?')
-        ? latest.map(restTrade).reverse()
-        : [{ symbol: 'BTCUSDT', launchTime: String(launchTs) }];
-      return Response.json({ retCode: 0, retMsg: 'OK', result: { list, nextPageCursor: '' } });
-    }),
-  );
 });
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-  rmSync(dir, { recursive: true, force: true });
-});
+afterEach(() => vi.restoreAllMocks());
 
-/** The archive of tomorrow's 01:10 is the first to have all of a hole that ends at 00:30 today. */
-const LINE =
-  'Bybit usdm BTCUSDT History is incomplete: no archive of 1970-01-11 yet, it appears about 1970-01-12 01:10 UTC; ' +
-  'the gap may stay, as it is tried only until 24 h after it are stored';
-const logged = () => vi.mocked(console.error).mock.calls.map((args) => args.join(' '));
-
-const beforeYesterday = [
-  { id: 'a1', ts: TODAY - 2 * DAY + 2 * HOUR },
-  { id: 'a2', ts: TODAY - DAY - 1000 },
-];
-const yesterday = [
-  { id: 'y1', ts: TODAY - DAY + HOUR },
-  { id: 'y2', ts: TODAY - 30 * MINUTE },
-];
-const early = { id: 't1', ts: TODAY + 5 * MINUTE };
-const first = { id: 't2', ts: TODAY + 30 * MINUTE };
-
-function start(storage = openMemory()) {
-  const feed = new Feed({
-    storage,
-    market: bybit,
-    exchange: new BybitExchange(archiveFolder(dir)),
+/** A feed that meets a limit at the holes before the given trades and gets the others. */
+function withLimits(...before: number[]) {
+  const storage = recorded();
+  const asked: Hole[] = [];
+  const feed = start(storage, async function* (instrument, hole) {
+    asked.push(hole);
+    if (before.some((i) => all[i]!.id === hole.before.id))
+      throw new HistoryLimit('Trades only since 12:00', { limit: 'only the latest trades' });
+    yield* exchange.loadHole(instrument, hole);
   });
-  feed.isConnected = true;
-  const spans = () => storage.segments.list(0).map(({ firstId, lastId }) => [firstId, lastId]);
-  /** Moves the clock to a time of today and tries again. */
-  const tryAt = async (ms: number) => {
-    clock.passedMs = ms;
-    await idle(feed);
-  };
-  return { storage, feed, spans, tryAt };
+  return { storage, feed, asked: () => asked.map((hole) => Number(hole.before.id) - 1000) };
 }
+const lineOf = (minutes: number) => [
+  'Binance usdm BTCUSDT',
+  `A gap of ${minutes} min stays: only the latest trades`,
+];
 
-it('promises nothing for 01:10 when a hole from before yesterday ends today, and still loads each day in time', async () => {
-  launchTs = TODAY - 2 * DAY + HOUR;
-  archives = { [isoDay(TODAY - 2 * DAY)]: beforeYesterday };
-  latest = [{ id: 't0', ts: first.ts - 20_000 }, first];
-  const { feed, spans, tryAt } = start();
-  feed.push(trade(first), false);
-  await tryAt(30 * MINUTE);
-  expect(spans()).toEqual([
-    ['a1', 'a2'],
-    ['t2', 't2'],
+it('a hole that meets a limit of the exchange is permanent at once', async () => {
+  const c = afterBreak(LIVE, 40 * MINUTE);
+  const [d, end] = [1.1, 1.11].map(at) as [number, number];
+  const { storage, feed, asked } = withLimits(c);
+  push(feed, c, d);
+  await idle(feed); // the clock stands still: no attempt after the first is due
+  expect(asked()).toEqual([c]);
+  expect(feed.status().error).toBeNull();
+  expect(feed.status().gaps).toEqual([
+    { fromTs: 0, toTs: all[0]!.ts },
+    { fromTs: all[LIVE - 1]!.ts, toTs: all[c]!.ts },
   ]);
-  expect(logged()).toEqual([LINE]);
+  // Ranking went on, with a new warm-up as the hole is longer than 5 min.
+  expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+  expect(storage.ranks.lastRankedTs(0)).toBeGreaterThan(all[c]!.ts);
 
-  // Yesterday's archive appears while the connector runs on: its part loads, the part in today is still missing.
-  archives[isoDay(TODAY - DAY)] = yesterday;
-  await tryAt(75 * MINUTE);
-  expect(spans()).toEqual([
-    ['a1', 'y2'],
-    ['t2', 't2'],
-  ]);
-  const readsOfYesterday = () =>
-    vi
-      .mocked(fetch)
-      .mock.calls.filter(([url]) => String(url).includes(`BTCUSDT${isoDay(TODAY - DAY)}`)).length;
-  const reads = readsOfYesterday();
-
-  // Its trades are stored, so later attempts do not read the large archive again.
-  await tryAt(3 * HOUR);
-  await tryAt(5 * HOUR);
-  expect(readsOfYesterday()).toBe(reads);
-  feed.close();
+  await keepTrying(feed);
+  resume(feed, d, end);
+  await idle(feed);
+  expect(asked()).toEqual([c]);
+  expect(vi.mocked(console.error).mock.calls).toEqual([lineOf(40)]);
+  const after = storage.series.since(0, all[c]!.ts);
+  expect(after.length).toBeGreaterThan(20);
+  expect(after.every((row) => row.sizeRank === null)).toBe(true);
 });
 
-it.each([
-  { reaches: false, verb: 'do not reach' },
-  { reaches: true, verb: 'reach' },
-])(
-  'promises nothing for 01:10 when a hole from yesterday ends today and the latest trades $verb midnight',
-  async ({ reaches }) => {
-    launchTs = TODAY - DAY;
-    archives = {};
-    latest = reaches ? [yesterday[1]!, early, first] : [{ id: 't0', ts: first.ts - 20_000 }, first];
-    const { feed, spans, tryAt } = start();
-    feed.push(trade(first), false);
-    await tryAt(30 * MINUTE);
-    expect(spans()).toEqual([['t2', 't2']]);
-    expect(logged()).toEqual([LINE]);
+it('ranks across a short hole that meets a limit without a new warm-up', async () => {
+  const c = afterShortPause(all, LIVE);
+  const { storage, feed, asked } = withLimits(c);
+  push(feed, c, at(1.08));
+  await idle(feed);
+  expect(asked()).toEqual([c]);
+  expect(isRanked(storage, all[c]!.ts, all[at(1.08)]!.ts)).toBe(true);
+});
 
-    // Whether the latest trades still reach midnight at 01:10 cannot be known: if they do, all of it is filled.
-    archives[isoDay(TODAY - DAY)] = yesterday;
-    await tryAt(75 * MINUTE);
-    expect(spans()).toEqual([[reaches ? 'y1' : 't2', 't2']]);
-    expect(logged()).toEqual([LINE]);
-    feed.close();
-  },
-);
-
-it('promises 01:10 for a hole that ended yesterday, and fills it then', async () => {
-  launchTs = TODAY - DAY;
-  archives = {};
-  latest = [first];
-  const { feed, spans, tryAt } = start();
-  feed.push(trade(yesterday[1]!), false);
-  await tryAt(30 * MINUTE);
-  expect(logged()).toEqual([
-    'Bybit usdm BTCUSDT History is incomplete: no archive of 1970-01-10 yet, it appears about 1970-01-11 01:10 UTC; ' +
-      'the gap is filled then',
-  ]);
-  archives[isoDay(TODAY - DAY)] = yesterday;
-  await tryAt(75 * MINUTE);
-  expect(spans()).toEqual([['y1', 'y2']]);
-  feed.close();
+it('another hole after it is still tried', async () => {
+  const c = afterBreak(LIVE, 40 * MINUTE);
+  const d = c + 200;
+  const e = afterBreak(d, 10 * MINUTE);
+  const f = e + 200;
+  const g = afterBreak(f, 10 * MINUTE);
+  const { storage, feed, asked } = withLimits(c, g);
+  push(feed, c, d);
+  push(feed, e, f); // both are known at the first attempt
+  await idle(feed);
+  expect(asked()).toEqual([c, e]);
+  expect(storage.segments.list(0)).toHaveLength(2);
+  expect(countTrades(storage)).toBe(LIVE + f - c);
+  push(feed, g, g + 200);
+  await idle(feed);
+  expect(asked()).toEqual([c, e, g]);
+  expect(storage.segments.list(0)).toHaveLength(3);
+  expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+  // Each gap that stays has its own line.
+  expect(vi.mocked(console.error).mock.calls).toEqual([lineOf(40), lineOf(10)]);
 });

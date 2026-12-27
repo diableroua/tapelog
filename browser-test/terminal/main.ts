@@ -3,7 +3,7 @@ import { registerHooks } from 'node:module';
 import { createServer, type AddressInfo } from 'node:net';
 import { setImmediate } from 'node:timers/promises';
 import type { Status } from '../../packages/contracts/src/index.ts';
-import { loadingBegun, send, type History, type NewTrade } from './fakeExchanges.ts';
+import { send, type History, type NewTrade } from './fakeExchanges.ts';
 
 // The terminal as src/start.ts of the service runs it, without the build and with other exchanges: started by
 // startTerminal.ts, which gives the history and then the live trades. It stops when the channel to that closes.
@@ -32,12 +32,21 @@ process.once('message', async ({ parts }: History) => {
   process.on('disconnect', () => stop());
 
   parts.forEach((part, i) => send(part, i === 0));
-  await loadingBegun;
-  const isLoading = async () => {
+  /**
+   * Whether all of it is stored and ranked: until the last part is saved, the time up to now is missing or a gap is not
+   * known yet. There is one gap before each part.
+   */
+  const isRecorded = async () => {
     const statuses = (await (await fetch(`${url}/api/status`)).json()) as Status[];
-    return statuses.some(({ loadingTs }) => loadingTs !== null);
+    return statuses.some(
+      ({ lastTs, loadingTs, gaps }) =>
+        lastTs !== null &&
+        loadingTs === null &&
+        gaps.length === parts.length &&
+        gaps.every(({ toTs }) => toTs <= lastTs),
+    );
   };
-  while (await isLoading()) await setImmediate();
+  while (!(await isRecorded())) await setImmediate();
 
   process.on('message', (trades: NewTrade[]) => send(trades));
   startInterface({

@@ -2,7 +2,7 @@ import { DAY } from '@tapelog/core';
 import { describe, expect, it } from 'vitest';
 import type { RankEntry, Segment } from '../storage/index.ts';
 import { openMemory } from '../testing/openMemory.ts';
-import { MarketRanker, UNRANKED, hasFullWindow, warmupFrom } from './MarketRanker.ts';
+import { MarketRanker, UNRANKED, warmupFrom } from './MarketRanker.ts';
 
 const segment = (id: number, fromTs: number, toTs: number): Segment => ({
   id,
@@ -23,12 +23,6 @@ it('continues the warm-up across short holes and starts it again after longer on
   expect(segments.map((_, i) => warmupFrom(storage, 0, segments, i))).toEqual([
     0, 0, 700_001, 1_100_000,
   ]);
-  expect(hasFullWindow(storage, 0, segments)).toBe(false);
-  expect(hasFullWindow(storage, 0, segments.slice(0, 2))).toBe(false);
-  expect(hasFullWindow(storage, 0, [...segments.slice(0, 2), segment(5, 400_000, DAY - 1)])).toBe(
-    false,
-  );
-  expect(hasFullWindow(storage, 0, [...segments.slice(0, 2), segment(5, 400_000, DAY)])).toBe(true);
 });
 
 /**

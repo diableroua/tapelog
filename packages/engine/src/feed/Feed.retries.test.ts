@@ -1,7 +1,18 @@
+import { MINUTE } from '@tapelog/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { clock, freezeClock, idle } from '../testing/clock.ts';
-import { all, at, passHours, push, waitAttempts, withShortHoles } from '../testing/failingFeed.ts';
-import { openMemory } from '../testing/openMemory.ts';
+import {
+  LIVE,
+  NOW,
+  afterBreak,
+  all,
+  at,
+  passHours,
+  push,
+  recorded,
+  waitAttempts,
+  withShortHoles,
+} from '../testing/failingFeed.ts';
 import { afterShortPause } from '../testing/trades.ts';
 import type { Feed } from './Feed.ts';
 
@@ -9,19 +20,18 @@ import type { Feed } from './Feed.ts';
 vi.setConfig({ testTimeout: 60_000 });
 
 beforeEach(() => {
-  freezeClock();
+  freezeClock(NOW);
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => vi.restoreAllMocks());
 
 it('does not count an attempt for a hole that a failed save makes meanwhile', async () => {
-  const storage = openMemory();
-  const [a, b, d, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
-  const c = afterShortPause(all, b);
+  const storage = recorded();
+  const [d, end] = [1.08, 1.11].map(at) as [number, number];
+  const c = afterShortPause(all, LIVE);
   const e = d + 3;
-  expect(all[c]!.ts - all[b - 1]!.ts + all[e]!.ts - all[d - 1]!.ts).toBeLessThanOrEqual(300_000);
+  expect(all[c]!.ts - all[LIVE - 1]!.ts + all[e]!.ts - all[d - 1]!.ts).toBeLessThanOrEqual(300_000);
   const { feed, state, asked } = withShortHoles(storage, c, e);
-  push(feed, a, b);
   push(feed, c, d);
   await waitAttempts(storage, feed, asked, 2);
   let madeMs = 0;
@@ -42,14 +52,13 @@ it('does not count an attempt for a hole that a failed save makes meanwhile', as
 });
 
 it('slows attempts down when ranking fails, without asking for holes every 30 s', async () => {
-  const storage = openMemory();
-  const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
-  const c = afterShortPause(all, b);
+  const storage = recorded();
+  const end = at(1.08);
+  const c = afterShortPause(all, LIVE);
   const { feed, asked } = withShortHoles(storage, c);
   vi.spyOn(storage.series, 'firstUnsettledTs').mockImplementation(() => {
     throw new Error('database is locked');
   });
-  push(feed, a, b);
   push(feed, c, end);
   for (let i = 0; i < 240; i++) {
     clock.passedMs += 30_000;
@@ -60,11 +69,10 @@ it('slows attempts down when ranking fails, without asking for holes every 30 s'
 });
 
 it('does not count a failure to store, nor one after some trades were stored', async () => {
-  const storage = openMemory();
-  const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
-  const c = afterShortPause(all, b);
+  const storage = recorded();
+  const end = at(1.08);
+  const c = afterShortPause(all, LIVE);
   const { feed, state, asked } = withShortHoles(storage, c);
-  push(feed, a, b);
   push(feed, c, end);
   state.isPartial = true; // stores 5 trades, then fails
   await waitAttempts(storage, feed, asked, 3);
@@ -92,12 +100,11 @@ it('does not count a failure to store, nor one after some trades were stored', a
 });
 
 it('counts a failure when only trades of the second shared with the stored ones came: none were stored', async () => {
-  const storage = openMemory();
-  const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
-  const c = afterShortPause(all, b);
+  const storage = recorded();
+  const end = at(1.08);
+  const c = afterShortPause(all, LIVE);
   const { feed, state, asked } = withShortHoles(storage, c);
   state.isJoinOnly = true;
-  push(feed, a, b);
   push(feed, c, end);
   await idle(feed);
   await waitAttempts(storage, feed, asked, 3);
@@ -124,11 +131,11 @@ async function gapsOf(feed: Feed, asked: () => number[], count: number) {
 
 it('tries a hole that keeps failing 30 s after its first failure, doubling up to 30 min and no longer', async () => {
   // Spec, Loading: attempts follow the waited-for hole with the fewest failures, 30 s after its first failure,
-  // doubling up to 30 min. The hole is long and less than 24 h after it are stored, so it is never given up.
-  const storage = openMemory();
-  const [a, b, c, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
+  // doubling up to 30 min. Ranking passes the hole after the third, which does not change them.
+  const storage = recorded();
+  const end = at(1.1);
+  const c = afterBreak(LIVE, 40 * MINUTE);
   const { feed, asked } = withShortHoles(storage, c);
-  push(feed, a, b);
   push(feed, c, end);
   await idle(feed);
   expect(asked()).toEqual([0]);
@@ -144,11 +151,10 @@ it('tries a hole that keeps failing 30 s after its first failure, doubling up to
 });
 
 it('slows down attempts while storing fails, and from the start after an attempt without such errors', async () => {
-  const storage = openMemory();
-  const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
-  const c = afterShortPause(all, b);
+  const storage = recorded();
+  const end = at(1.08);
+  const c = afterShortPause(all, LIVE);
   const { feed, state, asked } = withShortHoles(storage, c);
-  push(feed, a, b);
   push(feed, c, end);
   await idle(feed);
   const [left] = storage.segments.list(0);
@@ -171,14 +177,12 @@ it('slows down attempts while storing fails, and from the start after an attempt
 });
 
 it('slows down attempts when one hole fails to be stored and another to be loaded', async () => {
-  const storage = openMemory();
-  const [a, b, d, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
-  const c = afterShortPause(all, b);
+  const storage = recorded();
+  const [d, end] = [1.08, 1.11].map(at) as [number, number];
+  const c = afterShortPause(all, LIVE);
   const e = d + 3;
-  expect(all[c]!.ts - all[b - 1]!.ts + all[e]!.ts - all[d - 1]!.ts).toBeLessThanOrEqual(300_000);
+  expect(all[c]!.ts - all[LIVE - 1]!.ts + all[e]!.ts - all[d - 1]!.ts).toBeLessThanOrEqual(300_000);
   const { feed, asked } = withShortHoles(storage, e); // the hole before c is given by the exchange
-  push(feed, a, b);
-  feed.flush();
   const [left] = storage.segments.list(0);
   const save = storage.save.bind(storage);
   vi.spyOn(storage, 'save').mockImplementation((...args) => {
@@ -193,15 +197,14 @@ it('slows down attempts when one hole fails to be stored and another to be loade
 });
 
 it('counts only attempts that the connection lasted through, and keeps the count over a reconnection', async () => {
-  const storage = openMemory();
-  const [a, b, end] = [8.2, 8.5, 8.6].map(at) as [number, number, number];
-  const c = afterShortPause(all, b);
+  const storage = recorded();
+  const end = at(1.08);
+  const c = afterShortPause(all, LIVE);
   const { feed, state, asked } = withShortHoles(storage, c);
   const attempt = async () => {
     passHours(0.1);
     await idle(feed);
   };
-  push(feed, a, b);
   push(feed, c, end);
   feed.isConnected = false;
   for (let i = 0; i < 4; i++) await attempt();
@@ -223,13 +226,12 @@ it('counts only attempts that the connection lasted through, and keeps the count
 });
 
 it('gives a hole after a failed save its own attempts, without the delay of an old hole', async () => {
-  const storage = openMemory();
-  const [a, b, d, end] = [8.2, 8.5, 8.6, 8.7].map(at) as [number, number, number, number];
-  const c = afterShortPause(all, b);
+  const storage = recorded();
+  const [d, end] = [1.08, 1.11].map(at) as [number, number];
+  const c = afterShortPause(all, LIVE);
   const e = d + 3; // the trades from d to e are lost
-  expect(all[c]!.ts - all[b - 1]!.ts + all[e]!.ts - all[d - 1]!.ts).toBeLessThanOrEqual(300_000);
+  expect(all[c]!.ts - all[LIVE - 1]!.ts + all[e]!.ts - all[d - 1]!.ts).toBeLessThanOrEqual(300_000);
   const { feed, asked } = withShortHoles(storage, c, e);
-  push(feed, a, b);
   push(feed, c, d);
   await waitAttempts(storage, feed, asked, 3);
   // The old hole is tried every 30 min now

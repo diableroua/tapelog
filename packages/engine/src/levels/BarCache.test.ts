@@ -90,17 +90,17 @@ it('reads everything again when a hole is filled after the bars were kept', () =
     [6000, 7000, 8000],
   ]);
 
-  // As HistoryLoader fills it: the trades continue the left segment, which is then joined to the right one.
+  // As HoleLoader fills it: the trades continue the left segment, which is then joined to the right one.
   const [left, right] = storage.segments.list(0);
   const writer = new HoleWriter({
     storage,
     market,
-    hole: { left, right: right! },
-    fromTs: 2000,
+    hole: { left: left!, right: right! },
     isRanking: false,
   });
   writer.add(trades(4, [3000, 4000, 5000, 6000]));
-  storage.segments.join(writer.finish()!, right!.id);
+  writer.finish();
+  storage.segments.join(left!.id, right!.id);
   live.push(trades(53, [9000])[0]!);
   live.commit();
 
@@ -127,8 +127,7 @@ it('reads everything again when a hole commit adds trades to the last second of 
   const writer = new HoleWriter({
     storage,
     market,
-    hole: { left, right: right! },
-    fromTs: 2000,
+    hole: { left: left!, right: right! },
     isRanking: false,
   });
   writer.add(trades(4, [2000]));

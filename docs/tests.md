@@ -102,16 +102,16 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Labels in the feed: size class and the 99th percentile | `feed/MarketRanker.test.ts:92,99,110` | proven (S3b, C3 through core) |
 | Reversal only for pushed series; retention filled in as known (`settle`) | `feed/settle.test.ts:60,70` | proven (S2) |
 | Short hole: tried at 0, 30, 90 s, then ranking goes on, no new warm-up | `feed/Feed.waiting.test.ts:29,51,138,162,184`, `feed/Feed.test.ts:120` | proven (S4) |
-| Long hole: permanent after 1 h, ≥ 5 failures and 24 h stored | `feed/Feed.recovery.test.ts:88,121`, `feed/Feed.waiting.test.ts:67`, `feed/Feed.test.ts:330` | proven (S5, FD2) |
+| Holes: none before the first segment, none over 1 h, exactly 1 h tried, given up 24 h after their end by the clock | `feed/findHole.test.ts`, `feed/Feed.test.ts` | proven (boundaries moved by 1 ms, limit of 2 h) |
 | Failure counting: connected, nothing stored, storing not failed | `feed/Feed.retries.test.ts:17-225` | proven (S6) |
 | Retry slows 30 s doubling to 30 min and no further | `feed/Feed.waiting.test.ts:138`, `feed/Feed.retries.test.ts:125` | proven (S7) |
-| A limit of the exchange is logged as one line without a stack, once until its gap is filled, with what happens to the gap; failures keep their stack; the status shows both; lines name exchange and type | `feed/Feed.logging.test.ts` | proven (LL1–LL8) |
-| A hole on Bybit is said to be filled when the archive of its last day appears, not of an earlier one; its closed days still load before (real connector over a fake server) | `feed/Feed.limits.test.ts` | proven (BY6–BY9) |
+| A hole of over 5 min: ranking waits for 3 counted failures while connected, then a new warm-up; filled later, passed series keep their missing ranks | `feed/Feed.waiting.test.ts`, `feed/Feed.recovery.test.ts` | proven (2 and 4 failures, no connection) |
+| A limit of the exchange makes its hole permanent at once: one attempt, one line without a stack, no error in the status, ranking goes on, other holes are tried; failures keep their stack | `feed/Feed.limits.test.ts`, `feed/Feed.logging.test.ts` | proven (limit tried again, limit delays attempts) |
 | Cut late hole: waits 3 attempts, then new warm-up; filled late keeps ranks | `feed/Feed.textIds.test.ts:362-393` | proven |
 | A short hole filled late is ranked against its full 24 h (`RANK_KEEP_MS`) | `feed/Feed.lateFill.test.ts:74` | proven (S31, S31c); 1 h margin open (S31b) |
 | A run is cut once | `feed/Feed.textIds.test.ts:214`, `packages/exchanges/src/RecentIds.test.ts:226` | proven |
 | A cut needs both trades inside the live segment, never at its first trade | `feed/Feed.textIds.test.ts:397,418` | proven (S8) |
-| `findHole`: oldest first, short and late until 24 h stored | `feed/findHole.test.ts:20-117` | proven (S23) |
+| A cleaning that deletes the segment before a hole during its load ends the load quietly, nothing more of it is written | `feed/Feed.recovery.test.ts` | proven (each of the three checks removed) |
 | Gaps: holes, offline spans after the last trade, never past now | `storage/gapsOf.test.ts`, `feed/Recorder.test.ts:177,197,244`, `levels/levelsView.test.ts:141-232` | proven (S10, S11) |
 | Levels: unknown after a hole; visits near the end decided after it | `levels/levels.test.ts:36,75,94` | proven (S20, S21) |
 | Summary: aligned sum, not aligned left out, incomplete adds but never confirms | `levels/levelsView.test.ts:70-189` | proven (S12, S13) |
@@ -497,7 +497,7 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | FD2 | `Feed`: give up after 4 failures | KILLED: "counts an attempt once even when settling fails after loading" |
 | FD3 | `Ingest`: trades over 4.9 coins dropped | SURVIVED `Feed.test.ts`: equivalent for a one-pass reference |
 | FD4 | `Feed.push`: a break only before the first trade | KILLED: "gives the same data as one pass when the stream starts late and breaks" |
-| T1 | `HistoryLoader`: no pause between the parts of history | KILLED: "lets timers and live trades in while history is loaded, ranked and settled" |
+| T1 | `HoleLoader`: no pause between the parts of history | KILLED: "lets timers and live trades in while history is loaded, ranked and settled" |
 | T2 | `Feed`: no pause while ranking | KILLED: "lets timers and live trades in while history is loaded, ranked and settled" |
 | T3 | `Feed`: no pause while settling | KILLED: "lets timers and live trades in while history is loaded, ranked and settled" |
 | LL1 | `Feed`: a limit logged at every attempt | KILLED: "logs a limit of the exchange once without a stack…" |

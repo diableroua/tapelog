@@ -24,7 +24,6 @@ const bitcoin: Ticker = {
 };
 let stream: StreamHandlers | undefined;
 let lastId = 0;
-const historyAsked = Promise.withResolvers<void>();
 
 /** Sends trades of BTCUSDT to the service. `isNext` is false when trades before them were lost. */
 export function send(trades: NewTrade[], isNext = true) {
@@ -33,9 +32,6 @@ export function send(trades: NewTrade[], isNext = true) {
     stream!.onTrade({ ...trade, id: lastId }, isNext || i > 0);
   });
 }
-
-/** Resolves once the service has asked for what came before the first trade, so its loading has begun. */
-export const loadingBegun = historyAsked.promise;
 
 /** An exchange that is always connected and offers nothing. */
 class QuietExchange implements Exchange {
@@ -64,7 +60,7 @@ class QuietExchange implements Exchange {
 
 // The names and arguments are those of the real connectors, whose place these take.
 
-/** Lists BTCUSDT, whose trades come from `send`. Nothing was traded before the first one, and what was lost stays so. */
+/** Lists BTCUSDT, whose trades come from `send`. What was lost stays so. */
 export class BinanceExchange extends QuietExchange implements Exchange {
   constructor(type: MarketType) {
     super('Binance', type);
@@ -79,10 +75,9 @@ export class BinanceExchange extends QuietExchange implements Exchange {
     return super.openStream(instrument, handlers);
   }
 
-  override async *loadHole(...[instrument, hole]: Parameters<Exchange['loadHole']>) {
-    historyAsked.resolve();
-    if (hole.after) throw new HistoryLimit('The trades are lost', { limit: 'the trades are lost' });
-    yield* super.loadHole(instrument, hole);
+  override async *loadHole(...args: Parameters<Exchange['loadHole']>) {
+    yield* super.loadHole(...args);
+    throw new HistoryLimit('The trades are lost', { limit: 'the trades are lost' });
   }
 }
 

@@ -44,7 +44,10 @@ const BUY_200K = timedRow(2 * MINUTE, 'Buy 200K 100100.0 +10.00 · ·');
 /** Nothing was traded in the 10 s before 5 min had passed, so the price then is unknown: a dot. */
 const SELL_300K = timedRow(3 * MINUTE, 'Sell 300K 100000.0 +9.99 +20.0 ·');
 
-const LEVEL_100000 = '100000 480K 1/1 480K −240K 3 1/1';
+/** The status of the time before the first trade, from the start of the period. */
+const BEFORE = `Missing in this period: (?:\\d\\d\\.\\d\\d )?\\d\\d:\\d\\d – ${clock(0, 5)}`;
+
+const LEVEL_100000 = '100000 ≥480K 0/0 480K −240K 3 1/1';
 
 const TAPE = 'Binance BTCUSDT';
 const WINDOWS = ['Filters', 'Levels', TAPE, 'Status', 'Level detail', 'Marks'];
@@ -86,19 +89,19 @@ test('shows the recorded ticker with its tape and levels', async ({ page }) => {
 
   await expectTape(page, [SELL_300K, BUY_200K]);
 
-  // Levels of 50 dollars. Price, volume of all exchanges and how many confirm it: only the largest of four volumes is
-  // at the 80th percentile. Then of Binance: volume, buys minus sells, visits, held/broken. A reaction is 20 bps, about
+  // Levels of 50 dollars. Price, volume of all exchanges and how many confirm it: of the 24 h shown only the last two
+  // are recorded, so the volume is at least that, and an incomplete exchange confirms nothing. Then of Binance: volume, buys minus sells, visits, held/broken. A reaction is 20 bps, about
   // 200 dollars: back from where the price came (held) or further (broken), whichever is first within 60 min.
   // Entered from below at minute 34; a minute later 250 lower: held.
-  await expect(levelRow(page, '100250 10K 0/1 10K +10K 1 1/0')).toBeVisible();
+  await expect(levelRow(page, '100250 ≥10K 0/0 10K +10K 1 1/0')).toBeVisible();
   // Entered from below at minute 2; until minute 62 never 200 away: no reaction.
-  await expect(levelRow(page, '100100 100K 0/1 100K +100K 1 –')).toBeVisible();
+  await expect(levelRow(page, '100100 ≥100K 0/0 100K +100K 1 –')).toBeVisible();
   // Buys of 10 000 + 10 000 + 100 010, sells of 300 000 + 50 000 + 10 000. For the visits see the next test.
   await expect(levelRow(page, LEVEL_100000)).toBeVisible();
   // Entered from above at minute 3; at minute 34 350 higher: held.
-  await expect(levelRow(page, '99900 10K 0/1 10K −10K 1 1/0')).toBeVisible();
+  await expect(levelRow(page, '99900 ≥10K 0/0 10K −10K 1 1/0')).toBeVisible();
   await expect(windowOf(page, 'Levels').getByRole('row')).toHaveCount(5); // with the heads
-  await expect(status).not.toContainText('Missing');
+  await expect(status).toContainText(new RegExp(`${BEFORE}$`)); // and no gap after it
 });
 
 test('lists the visits and series of a level that is clicked, and marks it in the tape', async ({
@@ -128,9 +131,9 @@ test('adds a live trade to the tape', async ({ page, terminal }) => {
   ]);
   await expectTape(page, [/\sBuy\s401K\s100200\.0\s\+20\.00\s·\s·$/, SELL_300K, BUY_200K]);
   await expect(windowOf(page, 'Status')).toContainText('100200.0');
-  // 400 800 + 1002 dollars, now the second largest of five volumes, which is the 80th percentile. The page asks for the
-  // levels of 24 h 10 s after each answer, so two rounds and some time to answer.
-  await expect(levelRow(page, '100200 402K 1/1 402K +402K 1 –')).toBeVisible({ timeout: 25_000 });
+  // 400 800 + 1002 dollars. The page asks for the levels of 24 h 10 s after each answer, so two rounds and some time
+  // to answer.
+  await expect(levelRow(page, '100200 ≥402K 0/0 402K +402K 1 –')).toBeVisible({ timeout: 25_000 });
 });
 
 test('keeps the smallest size of the tape after a reload', async ({ page }) => {
@@ -194,7 +197,7 @@ test('says which rows of the tape are marked, not only by their colour', async (
   await expect(marked('chosen level')).toContainText(['300K']);
   await expect(marked('level pointed at')).toHaveCount(0);
   // Another level under the pointer: the tape marks that one instead of the chosen one.
-  await levelRow(page, '100100 100K 0/1 100K +100K 1 –').hover();
+  await levelRow(page, '100100 ≥100K 0/0 100K +100K 1 –').hover();
   await expect(marked('level pointed at')).toContainText(['200K']);
   await expect(marked('chosen level')).toHaveCount(0);
 });
@@ -240,9 +243,7 @@ test.describe('after trades were lost', () => {
   test.use({ history: { parts: [MORNING, LATER] } });
 
   test('shows the gap as a gap', async ({ page }) => {
-    const gap = new RegExp(
-      `Missing in this period: ${clock(3 * MINUTE, 5)} – ${clock(33 * MINUTE, 5)}`,
-    );
+    const gap = new RegExp(`${BEFORE}, ${clock(3 * MINUTE, 5)} – ${clock(33 * MINUTE, 5)}`);
     await expect(windowOf(page, 'Status')).toContainText(gap);
     await windowOf(page, TAPE).getByRole('img', { name: 'Warning' }).hover();
     await expect(page.getByRole('tooltip')).toContainText(gap);
@@ -254,14 +255,8 @@ test.describe('after trades were lost', () => {
     await expect(levels).toContainText('Gaps in this period: volume is partial');
     await expect(levelRow(page, '100000 ≥480K 0/0 480K −240K 2 –')).toBeVisible();
 
-    // Until the gap is given up nothing is ranked, so every series is in the tape but the one at minute 33: the price
-    // before it is unknown. Taken from before the gap it would be 99 900, and the sell would show −10.01.
-    await expectTape(page, [
-      timedRow(34 * MINUTE, 'Buy 10K 100250.0 +25.00 · ·'),
-      timedRow(3 * MINUTE + 55_000, 'Sell 10K 99900.0 +10.00 · ·'),
-      SELL_300K,
-      BUY_200K,
-      timedRow(MINUTE, 'Buy 10K 100000.0 0.00 · ·'),
-    ]);
+    // The exchange no longer has the trades, so nothing waits for them: the series after the gap are ranked at once,
+    // against those before it too, and the 10 000 dollars at minute 34 are too small for the tape.
+    await expectTape(page, [SELL_300K, BUY_200K]);
   });
 });
