@@ -30,6 +30,7 @@ const dump = (storage: Storage, fromTs: number, toTs: number, id = 0) => ({
     storage.bars.volumes(id, fromTs + hour * HOUR, fromTs + (hour + 1) * HOUR, 1),
   ),
   series: storage.series.between(id, fromTs, toTs),
+  ranks: storage.ranks.range(id, fromTs, toTs),
 });
 const dumpAll = (storage: Storage, id = 0) => ({
   segments: storage.segments.list(id),
@@ -59,11 +60,13 @@ it('keeps everything after the time as it was', () => {
   const kept = dump(storage, CUT, END);
   expect(kept.bars.length).toBeGreaterThan(100);
   expect(kept.series.length).toBeGreaterThan(100);
+  expect(kept.ranks.length).toBeGreaterThan(100);
 
   expect(clean(storage, CUT).cuts).toBe(1);
   expect(dump(storage, CUT, END)).toEqual(kept);
   expect(storage.bars.firstTs(0)).toBeGreaterThanOrEqual(CUT);
   expect(storage.series.firstTs(0)).toBeGreaterThanOrEqual(CUT);
+  expect(storage.ranks.range(0, 0, CUT)).toEqual([]);
   expect(storage.bars.range(0, 0, CUT)).toEqual([]);
   expect(storage.bars.volumes(0, 0, CUT, 1)).toEqual([]);
   expect(storage.segments.list(0)).toEqual([
@@ -152,6 +155,7 @@ it('leaves the other markets alone', () => {
   expect(before.series).toHaveLength(2); // the first trade has no price before it
   clean(storage, 36 * HOUR);
   expect(storage.series.between(0, 0, 36 * HOUR)).toEqual([]);
+  expect(storage.ranks.range(0, 0, 36 * HOUR)).toEqual([]);
   expect(dumpAll(storage, 1)).toEqual(before);
 });
 
@@ -164,4 +168,25 @@ it('rounds the time down to a whole minute', () => {
   expect(dump(storage, cut, END)).toEqual(kept);
   expect(storage.bars.firstTs(0)).toBe(cut);
   expect(storage.segments.list(0)[0]!.fromTs).toBe(cut);
+});
+
+it('deletes the rank entries of a stopped ticker that has no other rows left, stopped after any portion', () => {
+  const kept = [CUT, CUT + 1];
+  const times = [0, HOUR - 1, HOUR, 5 * HOUR, CUT - 1, ...kept];
+  const steps = 4; // the hours from 0, 1 h and 5 h, and the last millisecond
+  for (let stopped = 0; stopped <= steps; stopped++) {
+    const storage = openMemory();
+    const timesOf = (id: number) => storage.ranks.range(id, 0).map(({ knownTs }) => knownTs);
+    const entries = times.map(
+      (knownTs) => ({ knownTs, side: 1, size: 1, effect: 0, sizeClass: 0 }) as const,
+    );
+    for (const id of [0, 1]) storage.ranks.add(id, entries);
+
+    expect(clean(storage, CUT, { steps: stopped }).steps).toBe(stopped);
+    expect(timesOf(0)).toEqual(times.slice([0, 2, 3, 4, 5][stopped]));
+    expect(clean(storage, CUT).steps).toBe(steps - stopped);
+    expect(timesOf(0)).toEqual(kept);
+    expect(timesOf(1)).toEqual(times);
+    storage.close();
+  }
 });

@@ -4,7 +4,7 @@ import type { Storage } from './Storage.ts';
 /** Rows deleted in one transaction: live trades of every market wait for it. */
 const PORTION_MS = HOUR;
 
-type Stores = Pick<Storage, 'segments' | 'bars' | 'series' | 'transaction'>;
+type Stores = Pick<Storage, 'segments' | 'bars' | 'series' | 'ranks' | 'transaction'>;
 
 /**
  * Deletes what is stored of a market before `ts`, rounded down to a whole minute as cells are counted by minute.
@@ -13,7 +13,7 @@ type Stores = Pick<Storage, 'segments' | 'bars' | 'series' | 'transaction'>;
  * which begins at the first row left, deletes those.
  */
 export function* cleanBefore(
-  { segments, bars, series, transaction }: Stores,
+  { segments, bars, series, ranks, transaction }: Stores,
   market: number,
   ts: number,
   onCut: () => void,
@@ -21,12 +21,13 @@ export function* cleanBefore(
   const cutTs = ts - (ts % MINUTE);
   if (segments.cutBefore(market, cutTs)) onCut();
   const firstTs = () =>
-    Math.min(bars.firstTs(market) ?? Infinity, series.firstTs(market) ?? Infinity);
+    Math.min(...[bars, series, ranks].map((store) => store.firstTs(market) ?? Infinity));
   for (let fromTs = firstTs(); fromTs < cutTs; fromTs = firstTs()) {
-    const range = [market, fromTs, Math.min(fromTs + PORTION_MS, cutTs)] as const;
+    const toTs = Math.min(fromTs + PORTION_MS, cutTs);
     transaction(() => {
-      bars.deleteRange(...range);
-      series.deleteRange(...range);
+      bars.deleteRange(market, fromTs, toTs);
+      series.deleteRange(market, fromTs, toTs);
+      ranks.deleteBefore(market, toTs);
     });
     yield;
   }
