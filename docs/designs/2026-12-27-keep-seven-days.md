@@ -47,7 +47,7 @@ It would be a failure if: trades were counted twice or lost at the edge of the d
 ## Screen
 
 - The status and every level column know when the stored data of the ticker begins. The list of gaps holds only what is missing after that.
-- A period that begins earlier says "Data from 27 Dec 14:05". This is a note, not a warning.
+- A period that begins earlier says "Data from 27.12 14:05". This is a note, not a warning.
 - A period with nothing stored in it says "Nothing recorded in this period". "No trades in this period" is left for a recorded time without trades.
 - The time before the data counts as missing volume, as today: more than 5 min of it makes a column incomplete, so its sums are shown as "≥" and it does not confirm.
 - "Loading history" becomes "Filling a gap".
