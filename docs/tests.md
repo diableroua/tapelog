@@ -159,8 +159,8 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Labels off by default | `features/filters/helpers.test.ts:25` | proven (W4) |
 | Gaps of the service cut to the period, short ones kept | `features/status/helpers.test.ts:10` | proven (W1) |
 | Incomplete columns do not confirm; m counts complete aligned columns | `features/levels/helpers.test.ts:102` | proven (W2) |
-| Summary shown as "≥" when partial, incomplete exchanges named | `features/levels/helpers.test.ts:274,280` | proven (W16) |
-| A column says "Nothing recorded", "No trades" or since when it has data; "No trades" never while a part is missing | `features/levels/helpers.test.ts:157,173,186` | proven (G5, G6) |
+| Summary shown as "≥" when partial, incomplete exchanges named | `features/levels/helpers.test.ts:289,295` | proven (W16) |
+| A column says "Nothing recorded", "No trades" or since when it has data; "No trades" never while a part is missing; a lost connection comes before the start of the data, "Not aligned" only with levels | `features/levels/helpers.test.ts:157,175,188,205` | proven (G5, G6, G9–G11) |
 | The status tells the start of the data from a gap, and only a gap is a warning | `features/status/helpers.test.ts:31` | proven (G7) |
 | Before a recording is stopped the page says that its data is deleted as it gets older than 7 days | `features/markets/helpers.test.ts:143` | proven (G8) |
 | Columns on the reference scale; not aligned at own prices | `features/levels/helpers.test.ts:67,94` | proven |
@@ -568,6 +568,9 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | W3 | `format`: unknown shown as 0.0 | KILLED: "bps has no sign for zero and a dot for unknown" |
 | W4 | `filters/constants`: labels on by default | KILLED: "keeps valid saved filters" |
 | W5 | `tape/helpers`: add older rows | KILLED: "updates rows in place…" |
+| G9 | `columnNote`: "Not aligned" without levels | KILLED: "does not say that there were no trades while a part of the period is missing" |
+| G10 | `columnNote`: the start of the data before a lost connection | KILLED: "says that the exchange is disconnected before it says since when there is data" |
+| G11 | `columnNote`: a lost connection before "No trades" or "Nothing recorded" | KILLED: same |
 | W6 | `marks/helpers`: no fees | KILLED: "averages only finished marks" |
 | W7 | `Tiling/helpers`: splitter without the lower limit | KILLED: "moves a splitter within the limits of its two windows" |
 | W8 | `filters/helpers`: steps of any market | KILLED: "offers the steps all shown markets have" |

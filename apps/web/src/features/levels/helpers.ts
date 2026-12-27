@@ -157,10 +157,11 @@ export function columnNote(
   const { rows, dataFromTs, gaps, isIncomplete } = column;
   // With a part missing, nobody knows whether there were trades: the notes below say what is missing.
   if (!rows.length && !gaps.length && !isIncomplete) return 'No trades in this period';
+  if (isConnected === false) return 'Exchange disconnected: recent trades are missing';
   if (isIncomplete && dataFromTs !== null && dataFromTs > periodFromTs)
     return `Data from ${time(dataFromTs, false)}${gaps.length ? ', with gaps' : ''}: volume is partial`;
-  if (isConnected === false) return 'Exchange disconnected: recent trades are missing';
-  if (column.shift === null) return 'Not aligned: own prices, not in the summary';
+  // Without levels there are no common seconds, so an unknown shift says nothing about the prices.
+  if (rows.length && column.shift === null) return 'Not aligned: own prices, not in the summary';
   if (isIncomplete) return 'Gaps in this period: volume is partial';
   if (gaps.length) return 'Short gaps in this period, 5 min or less in total';
   return null;
