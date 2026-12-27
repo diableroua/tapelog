@@ -46,6 +46,25 @@ it.each([
   expect(listMarks(storage, 0)[0]!.moves).toEqual([expected, null, null]);
 });
 
+// A mark is hardly ever made at a whole second, and the needed time is not rounded up to one.
+it.each([
+  { name: '9.5 s counts', second: 12_000, move: 100 },
+  { name: '10.5 s does not', second: 13_000, move: null },
+])('counts the 10 s from the needed time within a second: $name', ({ second, move }) => {
+  const storage = storeAll(
+    [second, second + 5 * 60_000].map((ts, id) => ({
+      id,
+      ts,
+      price: [1000, 1010][id]!,
+      qty: 1,
+      side: 1,
+    })),
+  );
+  storage.marks.add({ market: 0, ts: 1500, price: 1000, direction: 1 }); // needs a price at 2500
+  const expected = move === null ? null : (expect.closeTo(move, 6) as number);
+  expect(listMarks(storage, 0)[0]!.moves).toEqual([expected, null, null]);
+});
+
 it('enters and exits at the first price of a second, not at its last, highest or lowest', () => {
   const prices = [
     ...[1000, 900, 1250, 1200].map((price, i) => [2000 + i * 100, price]),
