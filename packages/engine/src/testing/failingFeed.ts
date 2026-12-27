@@ -1,29 +1,46 @@
-import { DAY } from '@tapelog/core';
+import { DAY, HOUR } from '@tapelog/core';
 import type { Exchange } from '@tapelog/exchanges';
 import { expect } from 'vitest';
 import { Feed } from '../feed/Feed.ts';
 import type { Storage } from '../storage/index.ts';
 import { clock, idle } from './clock.ts';
 import { market } from './market.ts';
-import { storeAll } from './storeAll.ts';
+import { copiesOf, storeAll } from './storeAll.ts';
 import { makeTrades } from './trades.ts';
 
-/** What the tests of the feed with failing loading and saving share: the trades, a feed over them and checks. */
+/** What the tests of the feed share: the trades, a database that holds the first of them, a feed over it and checks. */
 
-export const all = makeTrades(9.8);
-/** Index of the first trade of a burst, so that no series is cut. */
-export const at = (day: number) =>
-  all.findIndex((t, i) => t.ts > day * DAY && t.ts - all[i - 1]!.ts > 500);
+export const all = makeTrades(2.3);
+/** Index of the first trade of a burst after `ts`, so that no series is cut. */
+const burstAfter = (ts: number) =>
+  all.findIndex((t, i) => i > 0 && t.ts > ts && t.ts - all[i - 1]!.ts > 500);
+export const at = (day: number) => burstAfter(day * DAY);
+/** Index of the first trade of a burst after a break of a little more than `ms` that starts before trade `from`. */
+export const afterBreak = (from: number, ms: number) => burstAfter(all[from - 1]!.ts + ms);
 
+/** The trades before this one are stored before a test begins: a little over 24 h, so that later series have ranks. */
+export const LIVE = at(1.05);
+/** The reference stored in one pass ends before this trade. */
+export const END = at(1.3);
+/** Where the frozen clock starts: holes from LIVE on are tried for 15 h more. */
+export const NOW = 34 * HOUR;
+
+let copy: (() => Storage) | undefined;
+/** A database of its own for each call, with the trades before LIVE stored, ranked and settled. */
+export function recorded() {
+  copy ??= copiesOf(all.slice(0, LIVE));
+  return copy();
+}
+
+/** Gives every hole, in batches small enough that a hole of a few minutes takes several. */
 export const exchange: Exchange = {
   name: 'Binance',
   type: 'usdm',
   listTickers: async () => [],
   openStream: () => () => {},
-  async *loadHole(_, { after, before, fromTs }) {
+  async *loadHole(_, { after, before }) {
     const to = Number(before.id) - 1000;
-    const from = after ? Number(after.id) - 999 : all.findIndex((t) => t.ts >= fromTs);
-    for (let i = from; i < to; i += 5000) yield all.slice(i, Math.min(i + 5000, to));
+    for (let i = Number(after.id) - 999; i < to; i += 20) yield all.slice(i, Math.min(i + 20, to));
   },
 };
 
@@ -36,11 +53,15 @@ export function start(storage: Storage, loadHole = exchange.loadHole) {
 export const push = (feed: Feed, from: number, to: number) => {
   for (let i = from; i < to; i++) feed.push(all[i]!, i > from);
 };
+/** Trades that follow the last one without an interruption. */
+export const resume = (feed: Feed, from: number, to: number) => {
+  for (let i = from; i < to; i++) feed.push(all[i]!, true);
+};
 export const passHours = (hours: number) => {
   clock.passedMs += hours * 3600_000;
 };
 
-/** Enough failed attempts to give up a hole. */
+/** Attempts over 3.6 h: more than the 3 that series wait for. */
 export async function keepTrying(feed: Feed) {
   for (let i = 0; i < 6; i++) {
     passHours(0.6);
@@ -56,16 +77,15 @@ const ranked = (storage: Storage, from: number, to: number) =>
     .filter((row) => row.knownTs < all[to]!.ts && row.sizeRank !== null)
     .map((row) => `${row.knownTs}:${row.side}`);
 
-let stored: Storage;
+let stored: Storage | undefined;
 /**
- * All trades stored in one pass: the tests only read it. Series known before the end of a shorter recording are the
- * same in it, as nothing is calculated from later trades. Built before the tests, as it takes seconds, so that it
- * does not count against the limit of whichever test needs it first; nothing in it reads the clock.
+ * The trades before END stored in one pass: the tests only read it. Series known before the end of a shorter recording
+ * are the same in it, as nothing is calculated from later trades. Nothing in it reads the clock.
  */
-export const buildOnePass = () => {
-  stored = storeAll(all);
-};
-export const onePass = () => stored;
+export function onePass() {
+  stored ??= storeAll(all.slice(0, END));
+  return stored;
+}
 
 /** The first series after a join is not recorded, which can shift a percentile a little. */
 export function expectAlmostAll(storage: Storage, from: number, to: number) {
@@ -98,7 +118,7 @@ export function withShortHoles(storage: Storage, ...before: number[]) {
     state.asks.push({ index, ms: clock.passedMs });
     state.onAsk();
     if (state.isPartial) {
-      const from = Number(hole.after!.id) - 999;
+      const from = Number(hole.after.id) - 999;
       yield all.slice(from, from + 5);
       yield all.slice(from + 5, from + 10);
       throw new Error('cut off');
@@ -127,6 +147,7 @@ export async function waitAttempts(
   asked: () => number[],
   count: number,
 ) {
+  await idle(feed); // saves the trades pushed before: a new hole is tried at once
   while (asked().length < count) {
     expect(storage.ranks.firstUnrankedTs(0)).not.toBeNull();
     clock.passedMs += 10_000;

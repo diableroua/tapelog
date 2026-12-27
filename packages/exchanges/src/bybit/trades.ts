@@ -21,12 +21,9 @@ export interface RawRestTrade {
 }
 
 /** Every side in Bybit data is the taker's. */
-export const sideOf = (side: string): Side => (side === 'Buy' ? 1 : -1);
+const sideOf = (side: RawSide): Side => (side === 'Buy' ? 1 : -1);
 
-/**
- * The trades of a stream message in their order. Block (BT) and RPI trades are ordinary trades: the archive has no
- * BT column, so history could not drop them, and history and live data must give the same result.
- */
+/** The trades of a stream message in their order. Block (BT) and RPI trades are ordinary trades, in REST too. */
 export const streamTrades = (data: RawStreamTrade[]): Trade[] =>
   data.map(({ T, S, v, p, i }) => ({
     id: i,

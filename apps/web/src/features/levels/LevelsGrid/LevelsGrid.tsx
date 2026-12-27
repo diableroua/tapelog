@@ -2,6 +2,7 @@ import { levelOf } from '@tapelog/core';
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { statusOf, type LevelsView, type LiveState } from '../../../api';
 import { useHover, useLive } from '../../../hooks';
+import type { Period } from '../../../lib';
 import { ALL_FIELDS, COMPACT_FIELDS } from '../constants';
 import { GridLine } from '../GridLine';
 import { GroupHead } from '../GroupHead';
@@ -25,6 +26,7 @@ interface Props {
   /** Exchange of each column. */
   exchanges: string[];
   reference: number;
+  period: Period;
   step: number;
   rangePct: number;
   /** Keep the line of the price in view. */
@@ -45,6 +47,7 @@ export function LevelsGrid(props: Props) {
     columns,
     exchanges,
     reference,
+    period,
     step,
     rangePct,
     followPrice,
@@ -150,6 +153,7 @@ export function LevelsGrid(props: Props) {
             key={exchanges[i]}
             market={market}
             column={view?.columns.find((column) => column.market === market)}
+            period={period}
             fields={fields}
             isLast={i === columns.length - 1}
           />

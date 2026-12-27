@@ -52,12 +52,14 @@ const column = (
   levels: number[],
   gaps: LevelColumn['gaps'] = [],
   isIncomplete = gaps.length > 0,
-) => ({
+): LevelColumn => ({
   market,
   shift,
   offset: shift === null ? null : shift * 10,
   rows: levels.map(cell),
+  dataFromTs: 0,
   gaps,
+  isRecorded: true,
   isIncomplete,
 });
 const gap = [{ fromTs: 1000, toTs: 6000 }];
@@ -153,22 +155,64 @@ it('asks for long periods less often and not again for a period that has ended',
 });
 
 it('says in one line why the levels of a column are missing or partial', () => {
-  expect(columnNote(undefined, false, undefined)).toBe('No levels for this column');
-  expect(columnNote(undefined, true, true)).toBe(null);
-  expect(columnNote(column(5, 0, [100]), true, false)).toBe(
-    'Exchange disconnected: recent trades are missing',
-  );
-  expect(columnNote(column(5, 0, []), true, true)).toBe('No trades in this period');
-  expect(columnNote(column(5, null, [100]), true, true)).toBe(
-    'Not aligned: own prices, not in the summary',
-  );
-  expect(columnNote(column(5, 0, [100], gap), true, undefined)).toBe(
-    'Gaps in this period: volume is partial',
-  );
-  expect(columnNote(column(5, 0, [100], gap, false), true, true)).toBe(
+  const note = (shown: LevelColumn | undefined, isConnected: boolean | undefined = true) =>
+    columnNote(shown, true, isConnected, 0);
+  expect(columnNote(undefined, false, undefined, 0)).toBe('No levels for this column');
+  expect(note(undefined)).toBe(null);
+  // A column without levels has no common seconds, so no shift.
+  const empty = column(5, null, []);
+  expect(note({ ...empty, isRecorded: false })).toBe('Nothing recorded in this period');
+  expect(note(empty)).toBe('No trades in this period');
+  expect(note(column(5, 0, [100]), false)).toBe('Exchange disconnected: recent trades are missing');
+  expect(note(column(5, null, [100]))).toBe('Not aligned: own prices, not in the summary');
+  expect(note(column(5, 0, [100], gap), undefined)).toBe('Gaps in this period: volume is partial');
+  expect(note(column(5, 0, [100], gap, false))).toBe(
     'Short gaps in this period, 5 min or less in total',
   );
-  expect(columnNote(column(5, 0, [100]), true, true)).toBe(null);
+  expect(note(column(5, 0, [100]))).toBe(null);
+});
+
+it('does not say that there were no trades while a part of the period is missing', () => {
+  const note = (change: Partial<LevelColumn>, isConnected = true) =>
+    columnNote({ ...column(5, null, []), ...change }, true, isConnected, 0);
+  const long = { gaps: gap, isIncomplete: true };
+  expect(note(long, false)).toBe('Exchange disconnected: recent trades are missing');
+  expect(note(long)).toBe('Gaps in this period: volume is partial');
+  expect(note({ gaps: gap })).toBe('Short gaps in this period, 5 min or less in total');
+  const dataFromTs = new Date(2025, 11, 27, 14, 5).getTime();
+  expect(note({ dataFromTs, isIncomplete: true })).toBe('Data from 27.12 14:05: volume is partial');
+  // 5 min or less before the data are too little to matter.
+  expect(note({ dataFromTs })).toBe('No trades in this period');
+});
+
+it('says since when there is data when it begins inside the period', () => {
+  const dataFromTs = new Date(2025, 11, 27, 14, 5).getTime();
+  const note = (gaps: LevelColumn['gaps'], isIncomplete: boolean, periodFromTs = dataFromTs - 1) =>
+    columnNote(
+      { ...column(5, 0, [100], gaps, isIncomplete), dataFromTs },
+      true,
+      true,
+      periodFromTs,
+    );
+  expect(note([], true)).toBe('Data from 27.12 14:05: volume is partial');
+  expect(note(gap, true)).toBe('Data from 27.12 14:05, with gaps: volume is partial');
+  // Too little is missing to make the volume partial, or it is missing only in gaps.
+  expect(note([], false)).toBe(null);
+  expect(note(gap, false)).toBe('Short gaps in this period, 5 min or less in total');
+  expect(note(gap, true, dataFromTs)).toBe('Gaps in this period: volume is partial');
+});
+
+it('says that the exchange is disconnected before it says since when there is data', () => {
+  const disconnected = 'Exchange disconnected: recent trades are missing';
+  const note = (change: Partial<LevelColumn>) =>
+    columnNote({ ...column(5, null, []), dataFromTs: 2000, ...change }, true, false, 1000);
+  for (const gaps of [[], gap]) {
+    expect(note({ gaps, isIncomplete: true })).toBe(disconnected);
+    expect(note({ ...column(5, 0, [100], gaps, true), dataFromTs: 2000 })).toBe(disconnected);
+  }
+  // These two say more: there is nothing else in the period.
+  expect(note({ isRecorded: false, isIncomplete: true })).toBe('Nothing recorded in this period');
+  expect(note({})).toBe('No trades in this period');
 });
 
 it('asks for the bounds of the period and the horizon in milliseconds', () => {

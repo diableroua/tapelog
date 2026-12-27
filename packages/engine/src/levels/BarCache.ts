@@ -51,14 +51,18 @@ function indexOf(bars: Bar[], ts: number): number {
 }
 
 /**
- * Only the end of the last segment moved. An earlier segment must keep its lastId too: a hole commit can add
- * trades to its last millisecond, changing its last bar but not its toTs.
+ * Only the end of the last segment moved, or old data was deleted: segments at the beginning are gone and the first
+ * one left starts later. One that starts earlier was joined to those before it. A segment before the last must keep
+ * its lastId too: a hole commit can add trades to its last millisecond, changing its last bar but not its toTs.
  */
 function isExtension(old: Segment[], segments: Segment[]): boolean {
-  if (old.length !== segments.length) return false;
+  const deleted = old.length - segments.length;
+  if (deleted < 0) return false;
   return segments.every((segment, i) => {
-    const before = old[i]!;
-    const isSame = segment.id === before.id && segment.fromTs === before.fromTs;
+    const before = old[deleted + i]!;
+    const isStartKept =
+      segment.fromTs === before.fromTs || (i === 0 && segment.fromTs > before.fromTs);
+    const isSame = segment.id === before.id && isStartKept;
     const isUnchanged = segment.toTs === before.toTs && segment.lastId === before.lastId;
     return isSame && (isUnchanged || i === segments.length - 1);
   });
@@ -70,7 +74,8 @@ function isExtension(old: Segment[], segments: Segment[]): boolean {
  * Bars from the earliest start asked for within RECENT_MS stay, so that a day and a week polled on the same market
  * do not make each other read the week again. Past MAX_KEPT_BARS, the market asked for least recently is forgotten.
  *
- * Stored bars change in two ways. Live trades extend the last segment and update its last second.
+ * Stored bars change in three ways. Live trades extend the last segment and update its last second.
+ * Deleting old data cuts the segments first: bars kept from before their start are not given out.
  * Anything else, such as a filled hole, adds or joins segments in the same transaction as its bars:
  * then the segment list differs and the market is read again.
  */

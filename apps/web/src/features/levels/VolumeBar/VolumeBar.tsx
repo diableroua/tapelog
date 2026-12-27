@@ -5,9 +5,9 @@ import styles from './VolumeBar.module.css';
 /** The longest bar leaves room for its number. */
 const MAX_WIDTH_PCT = 60;
 const PARTIAL_HINT =
-  'Partial sum: some exchanges have gaps of over 5 min in total in this period, so the volume is at least this';
+  'Partial sum: some exchanges lack over 5 min of data in this period, so the volume is at least this';
 
-/** `isPartial`: the volume lacks the trades of some gaps, so it is a lower bound. */
+/** `isPartial`: the volume lacks trades that were not recorded, so it is a lower bound. */
 interface Props {
   buyUsd: number;
   sellUsd: number;

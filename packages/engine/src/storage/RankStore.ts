@@ -50,6 +50,12 @@ export class RankStore {
     return this.#db.get<{ ts: number | null }>(sql, market)?.ts ?? null;
   }
 
+  /** When the first series became known. */
+  firstTs(market: number): number | undefined {
+    const sql = 'SELECT min(knownTs) AS ts FROM rankLog WHERE market = ?';
+    return this.#db.get<{ ts: number | null }>(sql, market)?.ts ?? undefined;
+  }
+
   /** The last series that is ranked already. */
   lastRankedTs(market: number): number | null {
     const sql = 'SELECT max(knownTs) AS ts FROM rankLog WHERE market = ? AND sizeClass IS NOT NULL';

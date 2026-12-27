@@ -1,11 +1,10 @@
 import type { Instrument } from '@tapelog/contracts';
-import { DAY, dayStart, isoTime, type Trade } from '@tapelog/core';
-import type { ArchiveFiles } from '../archive/ArchiveFiles.ts';
-import { HoleCursor, reaches, recentTrades } from '../HoleCursor.ts';
+import { isoTime, type Trade } from '@tapelog/core';
+import { HistoryLimit } from '../HistoryLimit.ts';
 import { openSocket } from '../openSocket.ts';
 import { RecentIds } from '../RecentIds.ts';
+import { tradesOfHole } from '../tradesOfHole.ts';
 import type { Exchange, Hole, StreamHandlers, TradePoint } from '../types.ts';
-import { ArchiveDays, notPublished } from './ArchiveDays.ts';
 import { BybitRest } from './rest.ts';
 import { toTickers } from './tickers.ts';
 import { streamTrades, type RawStreamTrade } from './trades.ts';
@@ -28,13 +27,6 @@ const isSubscribed = (text: string) => {
   return op === 'subscribe' && success === true;
 };
 
-/** The error of a hole whose part in today the latest trades do not reach. */
-const noToday = (latest: Trade[], todayTs: number) =>
-  notPublished(
-    todayTs,
-    `Bybit has trades of today only since ${latest[0] ? isoTime(latest[0].ts) : 'never'}, and no archive of today yet`,
-  );
-
 /**
  * True when the latest trades reach the first live trade, so that no trade between them can be missing. A list
  * that ends in the trade's millisecond without the trade may be cut inside it, so only a later trade counts.
@@ -45,7 +37,7 @@ const reachesLive = (latest: Trade[], { id, ts }: Trade) =>
 /**
  * Linear perpetuals settled in USDT. Trade ids are not ordered, and a subscription sends no past trades, so every
  * connection starts with the latest trades from REST: a reconnection or restart shorter than their reach (about
- * 20 s for BTC) loses nothing. Holes come from REST and from daily archives of closed UTC days.
+ * 20 s for BTC) loses nothing. Holes come from the same list.
  */
 export class BybitExchange implements Exchange {
   readonly name = 'Bybit';
@@ -53,12 +45,6 @@ export class BybitExchange implements Exchange {
   readonly type = 'usdm';
 
   #rest = new BybitRest();
-
-  #archive: ArchiveDays;
-
-  constructor(archives: ArchiveFiles) {
-    this.#archive = new ArchiveDays(archives);
-  }
 
   async listTickers() {
     const [instruments, tickers] = await Promise.all([
@@ -131,35 +117,21 @@ export class BybitExchange implements Exchange {
     };
   }
 
-  /**
-   * Takes the hole from the latest trades when they reach it, otherwise from archives of closed days and then the
-   * latest trades. Today's archive appears only tomorrow, so the part of the hole in today that the latest trades do
-   * not reach cannot be filled yet.
-   */
+  /** Takes the hole from the latest trades. A HistoryLimit when they do not reach back to its start. */
   async *loadHole({ symbol }: Instrument, hole: Hole) {
     const latest = await this.#rest.recentTrades(symbol);
-    const cursor = new HoleCursor(await this.#start(symbol, hole), this.name);
-    const todayTs = dayStart(Date.now());
-    const todayFrom = cursor.position.ts >= todayTs ? cursor.position : { ts: todayTs };
-    const isTodayMissing = hole.before.ts >= todayTs && !reaches(latest, todayFrom);
-    // The service keeps what was loaded before an error, except what it read since it last saved. So the days
-    // before yesterday are worth loading, but a hole that starts later would read yesterday's 91 MB again at every
-    // attempt: it waits for tomorrow's archive. Judged by the last stored trade: the start of the cursor is already
-    // past the days read before, and yesterday would be left out when its archive appears.
-    const storedTs = hole.after?.ts ?? cursor.position.ts;
-    if (isTodayMissing && storedTs >= todayTs - DAY) throw noToday(latest, todayTs);
-    while (!cursor.isDone && !reaches(latest, cursor.position)) {
-      if (cursor.position.ts >= todayTs) throw noToday(latest, todayTs);
-      yield* this.#archive.take(cursor, symbol, hole.before.ts);
+    // REST can lag behind the stream: such a list is no limit of the exchange, the next one may have the trades.
+    if (!latest.length || latest.at(-1)!.ts < hole.before.ts) {
+      throw new Error(
+        'Bybit gave a list of the latest trades that ends before the end of the hole',
+      );
     }
-    if (!cursor.isDone) yield* cursor.take(recentTrades(latest));
-  }
-
-  /** The hole to fill: the history of a ticker starts at its launch, and a day read before is not read again. */
-  async #start(symbol: string, hole: Hole): Promise<Hole> {
-    if (hole.after) return this.#archive.skipReadDay(symbol, hole);
-    const [instrument] = await this.#rest.instruments(symbol);
-    const launchTs = Number(instrument?.launchTime ?? -Infinity);
-    return { ...hole, fromTs: Math.max(hole.fromTs, launchTs) };
+    const trades = tradesOfHole(latest, hole, this.name);
+    if (!trades) {
+      throw new HistoryLimit(`Bybit has trades only since ${isoTime(latest[0]!.ts)}`, {
+        limit: 'only its latest 1000 trades are offered',
+      });
+    }
+    if (trades.length) yield trades;
   }
 }

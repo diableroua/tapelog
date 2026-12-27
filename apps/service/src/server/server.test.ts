@@ -22,11 +22,17 @@ const live: Status = {
   price: 100,
   loadingTs: null,
   error: null,
+  dataFromTs: 1000,
   gaps: [],
 };
 const row = { level: 5000, price: 50_000 } as LevelRow;
 const view: LevelsView = {
-  columns: [{ market: 0, shift: 0, offset: 0, rows: [row], gaps: [], isIncomplete: false }],
+  columns: [
+    {
+      ...{ market: 0, shift: 0, offset: 0, rows: [row] },
+      ...{ dataFromTs: 1000, gaps: [], isRecorded: true, isIncomplete: false },
+    },
+  ],
   summary: [],
 };
 const levels = {

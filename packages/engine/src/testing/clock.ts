@@ -10,9 +10,9 @@ export const CLOCK_START = 10 * DAY;
 export const clock = { passedMs: 0 };
 
 /** Stops the clock: time passes only when a test says so, so results do not depend on how fast the machine is. */
-export function freezeClock() {
+export function freezeClock(startTs = CLOCK_START) {
   clock.passedMs = 0;
-  vi.spyOn(Date, 'now').mockImplementation(() => CLOCK_START + clock.passedMs);
+  vi.spyOn(Date, 'now').mockImplementation(() => startTs + clock.passedMs);
 }
 
 /**

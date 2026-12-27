@@ -99,6 +99,16 @@ it('refuses a database of a newer version', () => {
   expect(() => openStorage(newer)).toThrow('newer version');
 });
 
+it('leaves a segment as it is when the one to join it to is gone', () => {
+  const { segments } = openMemory();
+  const left = segments.add(0, { firstId: 1, lastId: 2, fromTs: 100, toTs: 200 });
+  const right = { firstId: 3, lastId: 4, fromTs: 300, toTs: 400 };
+  const rightId = segments.add(0, right);
+  segments.cutBefore(0, 250); // a cleaning while the hole between them is filled
+  segments.join(left, rightId);
+  expect(segments.list(0)).toEqual([{ id: rightId, ...right }]);
+});
+
 it('extends and joins segments with text ids', () => {
   const { segments, close } = openMemory();
   const left = segments.add(0, { firstId: 'a', lastId: 'b', fromTs: 1, toTs: 2 });

@@ -33,15 +33,9 @@ export class BinanceRest {
     this.#limiter = new RateLimiter(intervalMs);
   }
 
-  /** Up to 1000 trades starting from an id or a time. */
-  async trades(
-    { symbol, contractSize }: Instrument,
-    from: { fromId: number } | { startTime: number },
-  ) {
-    const params = Object.entries({ symbol, limit: LIMIT, ...from }).map(([key, value]) => [
-      key,
-      String(value),
-    ]);
+  /** Up to 1000 trades starting from an id. */
+  async tradesFrom({ symbol, contractSize }: Instrument, fromId: number) {
+    const params = { symbol, limit: String(LIMIT), fromId: String(fromId) };
     const rows = await this.get<RawTrade[]>(`aggTrades?${new URLSearchParams(params)}`);
     return rows.map((row) => parseTrade(row, contractSize));
   }

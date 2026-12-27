@@ -96,6 +96,7 @@ export function LevelsBoard({
           columns={levelMarkets}
           exchanges={columns.map(({ exchange }) => exchange)}
           reference={reference}
+          period={query.period}
           step={query.step}
           rangePct={filters.rangePct}
           followPrice={filters.followPrice}

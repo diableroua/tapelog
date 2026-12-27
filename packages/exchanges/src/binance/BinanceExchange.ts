@@ -52,18 +52,7 @@ export class BinanceExchange implements Exchange {
   }
 
   loadHole(instrument: Instrument, hole: Hole) {
-    const { restDepthMs, firstId } = ENDPOINTS[this.type];
-    return loadHole(
-      hole,
-      {
-        readDay: (day) => this.readDay(instrument, day),
-        tradesFrom: (fromId) => this.#rest.trades(instrument, { fromId }),
-        tradesSince: (startTime) => this.#rest.trades(instrument, { startTime }),
-        restDepthMs,
-        now: Date.now,
-      },
-      { name: this.name, isFirst: (trade) => trade.id === firstId },
-    );
+    return loadHole(hole, (fromId) => this.#rest.tradesFrom(instrument, fromId));
   }
 
   /** Trades of a closed UTC day, undefined when Binance has not published it. Research reads archives with it. */

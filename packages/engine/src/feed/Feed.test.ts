@@ -1,35 +1,35 @@
 import { setImmediate } from 'node:timers/promises';
-import { DAY, type Trade } from '@tapelog/core';
+import { DAY, HOUR, MINUTE, type Trade } from '@tapelog/core';
 import type { Exchange } from '@tapelog/exchanges';
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Storage } from '../storage/index.ts';
-import { CLOCK_START, clock, freezeClock, idle } from '../testing/clock.ts';
+import { clock, freezeClock, idle } from '../testing/clock.ts';
 import { dumpStored, settledSeries as settledSeriesOf } from '../testing/compare.ts';
+import {
+  END,
+  LIVE,
+  NOW,
+  afterBreak,
+  all,
+  at,
+  exchange,
+  isRanked,
+  onePass,
+  recorded,
+  resume as passOn,
+} from '../testing/failingFeed.ts';
 import { market } from '../testing/market.ts';
 import { openMemory } from '../testing/openMemory.ts';
-import { afterShortPause, makeTrades } from '../testing/trades.ts';
+import { afterShortPause } from '../testing/trades.ts';
 import { storeAll } from '../testing/storeAll.ts';
 import { Feed } from './Feed.ts';
 
-/** History starts 8 days before the last day, so day 8 is the first that is only live. */
-const all = makeTrades(8.4);
-const end = all.at(-1)!.ts;
-/** Index of the first trade of a burst, so that no series is cut. */
-const burstAt = (share: number) =>
-  all.findIndex((t, i) => i > all.length * share && t.ts - all[i - 1]!.ts > 500);
+/** Storing a day of trades takes a second or more. */
+vi.setConfig({ testTimeout: 60_000 });
 
-const exchange: Exchange = {
-  name: 'Binance',
-  type: 'usdm',
-  listTickers: async () => [],
-  openStream: () => () => {},
-  async *loadHole(_, { after, before }) {
-    const from = after ? Number(after.id) + 1 - 1000 : 0;
-    const to = Number(before.id) - 1000;
-    for (let i = from; i < to; i += 5000) yield all.slice(i, Math.min(i + 5000, to));
-  },
-};
+const end = all[END - 1]!.ts;
 
+/** Trades after an interruption, saved every now and then as the service does. */
 const send = (feed: Feed, from: number, to: number, trades = all) => {
   for (let i = from; i < to; i++) {
     feed.push(trades[i]!, i > from);
@@ -38,13 +38,13 @@ const send = (feed: Feed, from: number, to: number, trades = all) => {
   feed.flush();
 };
 const resume = (feed: Feed, from: number, to: number) => {
-  for (let i = from; i < to; i++) feed.push(all[i]!, true);
+  passOn(feed, from, to);
   feed.flush();
 };
-/** Flushes like the service does until nothing is loading, then checks that history is complete and ranked. */
-async function ready(storage: Storage, feed: Feed) {
+/** Flushes like the service does until nothing is loading, then checks that no hole is left and all is ranked. */
+async function ready(storage: Storage, feed: Feed, firstTs = all[0]!.ts) {
   await idle(feed);
-  expect(storage.segments.list(0)).toMatchObject([{ fromTs: 0 }]);
+  expect(storage.segments.list(0)).toMatchObject([{ fromTs: firstTs }]);
   expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
 }
 /** Turns of the event loop, without flushing, until the condition holds. */
@@ -65,78 +65,119 @@ async function rankedAfter(storage: Storage, feed: Feed, stepMs: number) {
 const dump = (storage: Storage) => dumpStored(storage, end);
 const settledSeries = (storage: Storage, joins: Trade[]) => settledSeriesOf(storage, joins, end);
 
-let stored: Storage;
-/**
- * All trades stored in one pass: the tests only read it. Built before the tests, as it takes seconds, so that it does
- * not count against the limit of whichever test needs it first; nothing in it reads the clock.
- */
-beforeAll(() => {
-  stored = storeAll(all);
-}, 60_000);
-const onePass = () => stored;
 beforeEach(() => {
-  freezeClock();
+  freezeClock(NOW);
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => vi.restoreAllMocks());
 
-it(
-  'gives the same data as one pass when the stream starts late and breaks',
-  { timeout: 60_000 },
-  async () => {
-    const expected = onePass();
-    const storage = openMemory();
-    const feed = new Feed({ storage, market, exchange });
-    const [a, b, c, d] = [0.962, 0.97, 0.975, 0.98].map(burstAt) as [
-      number,
-      number,
-      number,
-      number,
-    ];
-    send(feed, a, b);
-    expect(storage.series.since(0, 0).every((s) => s.sizeRank === null)).toBe(true);
-    await ready(storage, feed);
-    resume(feed, b, c);
-    expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
-    send(feed, d, all.length); // trades from c to d were missed
-    await ready(storage, feed);
-    feed.flush();
+it('gives the same data as one pass when the stream breaks', async () => {
+  const expected = onePass();
+  const storage = recorded();
+  const feed = new Feed({ storage, market, exchange });
+  const [a, b] = [1.15, 1.17].map(at) as [number, number]; // trades from a to b are missed
+  resume(feed, LIVE, a);
+  send(feed, b, at(1.2));
+  const broken = storage.series.since(0, all[b]!.ts);
+  expect(broken.length).toBeGreaterThan(100);
+  expect(broken.every((s) => s.sizeRank === null)).toBe(true);
+  await ready(storage, feed);
+  resume(feed, at(1.2), END);
+  expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+  await ready(storage, feed);
+  feed.flush();
 
-    expect(dump(storage)).toEqual(dump(expected));
-    // The first series after a join has no price before it and is not recorded, which can shift a percentile a little.
-    const joins = [all[a]!, all[d]!];
-    const [actual, reference] = [settledSeries(storage, joins), settledSeries(expected, joins)];
-    const known = new Set(reference);
-    expect(reference.length).toBeGreaterThan(500);
-    expect(reference.some((s) => s.includes('"pushed"') && !s.includes('"revertedTs":null'))).toBe(
-      true,
-    );
-    expect(actual.filter((s) => !known.has(s)).length).toBeLessThanOrEqual(reference.length * 0.01);
-    expect(Math.abs(actual.length - reference.length)).toBeLessThanOrEqual(3);
-  },
-);
+  expect(dump(storage)).toEqual(dump(expected));
+  // The first series after a join has no price before it and is not recorded, which can shift a percentile a little.
+  const joins = [all[b]!];
+  const [actual, reference] = [settledSeries(storage, joins), settledSeries(expected, joins)];
+  const known = new Set(reference);
+  expect(reference.length).toBeGreaterThan(500);
+  expect(reference.some((s) => s.includes('"pushed"') && !s.includes('"revertedTs":null'))).toBe(
+    true,
+  );
+  expect(actual.filter((s) => !known.has(s)).length).toBeLessThanOrEqual(reference.length * 0.01);
+  expect(Math.abs(actual.length - reference.length)).toBeLessThanOrEqual(3);
+});
+
+it('asks for nothing before the first trade of a new ticker', async () => {
+  const loadHole = vi.fn(exchange.loadHole);
+  const storage = openMemory();
+  const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
+  feed.isConnected = true;
+  const day = at(1);
+  send(feed, 0, 100);
+  await idle(feed);
+  // The series wait for no load: they are ranked from the start.
+  expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+  resume(feed, 100, day);
+  // Traded for less than 24 h: large series are kept, but nothing is ranked or labelled yet.
+  const warm = storage.series.since(0, 0);
+  expect(warm.length).toBeGreaterThan(100);
+  expect(warm.every((row) => row.sizeRank === null && row.label === null)).toBe(true);
+  // The warm-up of 24 h began with the first trade.
+  resume(feed, day, at(1.02));
+  const coveredTs = all[0]!.ts + DAY + 10_000;
+  expect(isRanked(storage, coveredTs, end)).toBe(true);
+  await idle(feed);
+  expect(loadHole).not.toHaveBeenCalled();
+  expect(storage.segments.list(0)).toMatchObject([{ firstId: 1000, fromTs: all[0]!.ts }]);
+  expect(feed.status()).toMatchObject({
+    error: null,
+    loadingTs: null,
+    dataFromTs: all[0]!.ts,
+    gaps: [],
+  });
+});
+
+it('a break of more than 1 h is a gap at once', async () => {
+  const loadHole = vi.fn(exchange.loadHole);
+  const storage = recorded();
+  const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
+  feed.isConnected = true;
+  const c = all.findIndex((t) => t.ts > all[LIVE - 1]!.ts + HOUR);
+  send(feed, c, c + 500);
+  await idle(feed);
+  resume(feed, c + 500, c + 1000);
+  expect(loadHole).not.toHaveBeenCalled();
+  expect(feed.status()).toMatchObject({
+    error: null,
+    loadingTs: null,
+    dataFromTs: all[0]!.ts,
+    gaps: [{ fromTs: all[LIVE - 1]!.ts, toTs: all[c]!.ts }],
+  });
+  // A new warm-up: large series are kept without ranks, and nothing waits.
+  expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
+  const after = storage.series.since(0, all[c]!.ts);
+  expect(after.length).toBeGreaterThan(10);
+  expect(after.length).toBeLessThan(storage.ranks.range(0, all[c]!.ts).length / 2);
+  expect(after.every((row) => row.sizeRank === null && row.label === null)).toBe(true);
+  expect(console.error).not.toHaveBeenCalled();
+});
 
 it(
   'ranks across a short hole it cannot fill like one pass without its trades',
   { timeout: 60_000 },
   async () => {
-    const [a, b, mid] = [0.9, 0.93, 0.96].map(burstAt) as [number, number, number];
+    const [b, mid] = [1.1, 1.15].map(at) as [number, number];
     const c = afterShortPause(all, b);
-    const loadHole: Exchange['loadHole'] = (instrument, hole) => {
-      if (Number(hole.after?.id) === all[b - 1]!.id) throw new Error('no trades');
-      return exchange.loadHole(instrument, hole);
+    const loadHole: Exchange['loadHole'] = () => {
+      throw new Error('no trades');
     };
-    const storage = openMemory();
+    const storage = recorded();
     const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
     feed.isConnected = true;
-    send(feed, a, b);
+    resume(feed, LIVE, b);
     send(feed, c, mid); // ranked in a batch
     await rankedAfter(storage, feed, 600_000); // ranking waits for a few attempts to load the hole
-    expect(storage.segments.list(0).map((segment) => segment.fromTs)).toEqual([-DAY, all[c]!.ts]);
-    resume(feed, mid, all.length); // ranked trade by trade
+    expect(storage.segments.list(0).map((segment) => segment.fromTs)).toEqual([
+      all[0]!.ts,
+      all[c]!.ts,
+    ]);
+    resume(feed, mid, END); // ranked trade by trade
 
-    const expected = storeAll([...all.slice(0, b), ...all.slice(c)]);
-    const joins = [all[a]!, all[c]!];
+    const expected = storeAll([...all.slice(0, b), ...all.slice(c, END)]);
+    const joins = [all[c]!];
     const [actual, reference] = [settledSeries(storage, joins), settledSeries(expected, joins)];
     const known = new Set(reference);
     expect(reference.length).toBeGreaterThan(500);
@@ -152,10 +193,10 @@ it(
 );
 
 it('loses nothing when saving fails for a while', { timeout: 60_000 }, async () => {
-  const storage = openMemory();
+  const storage = recorded();
   const feed = new Feed({ storage, market, exchange });
-  const [a, b, c] = [0.97, 0.98, 0.985].map(burstAt) as [number, number, number];
-  send(feed, a, b);
+  const [b, c] = [1.1, 1.11].map(at) as [number, number];
+  resume(feed, LIVE, b);
   await ready(storage, feed);
   const save = vi.spyOn(storage, 'save').mockImplementation(() => {
     throw new Error('disk is full');
@@ -163,7 +204,7 @@ it('loses nothing when saving fails for a while', { timeout: 60_000 }, async () 
   resume(feed, b, c);
   expect(feed.status().error).toBe('Cannot save data: disk is full');
   save.mockRestore();
-  resume(feed, c, all.length);
+  resume(feed, c, END);
   expect(feed.status().error).toBeNull();
   await ready(storage, feed);
   expect(dump(storage)).toEqual(dump(onePass()));
@@ -173,23 +214,23 @@ it(
   'continues the stored segment after a restart whose first trade is next',
   { timeout: 60_000 },
   async () => {
-    const storage = openMemory();
-    const [a, b] = [0.97, 0.98].map(burstAt) as [number, number];
+    const storage = recorded();
+    const b = at(1.1);
     const before = new Feed({ storage, market, exchange });
-    send(before, a, b);
+    resume(before, LIVE, b);
     await ready(storage, before);
     before.close();
     const loadHole = vi.fn(exchange.loadHole);
     const after = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
     expect(after.after).toEqual({ id: all[b - 1]!.id, ts: all[b - 1]!.ts });
-    resume(after, b, all.length);
+    resume(after, b, END);
     await ready(storage, after);
     expect(loadHole).not.toHaveBeenCalled();
 
     const expected = onePass();
     expect(dump(storage)).toEqual(dump(expected));
-    // Series and their ranks around the restart are as in one pass. Only the start of the stream is a join.
-    expect(settledSeries(storage, [all[a]!])).toEqual(settledSeries(expected, [all[a]!]));
+    // Series and their ranks around the restart are as in one pass.
+    expect(settledSeries(storage, [])).toEqual(settledSeries(expected, []));
   },
 );
 
@@ -197,59 +238,27 @@ it('reports a failed load and tries again later', { timeout: 60_000 }, async () 
   const loadHole = vi.fn(exchange.loadHole).mockImplementationOnce(() => {
     throw new Error('no connection');
   });
-  const storage = openMemory();
+  const storage = recorded();
   const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
-  send(feed, burstAt(0.99), all.length);
+  send(feed, afterBreak(LIVE, 40 * MINUTE), at(1.09));
   await idle(feed);
-  expect(feed.status().error).toBe('Cannot load history: no connection');
+  expect(feed.status().error).toBe('Cannot fill a gap: no connection');
   expect(loadHole).toHaveBeenCalledTimes(1);
   clock.passedMs += 31_000;
   await ready(storage, feed);
   expect(feed.status()).toMatchObject({ error: null, loadingTs: null });
 });
 
-it(
-  'does not ask again for history older than the first trade of a ticker',
-  { timeout: 60_000 },
-  async () => {
-    const loadHole = vi.fn(exchange.loadHole);
-    const storage = openMemory();
-    const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
-    const listed = all.slice(burstAt(0.9)).map((trade, i) => ({ ...trade, id: 1000 + i }));
-    loadHole.mockImplementation(async function* (_, { before }) {
-      yield listed.slice(0, Number(before.id) - 1000);
-    });
-    const start = Math.floor(listed.length / 2);
-    for (const trade of listed.slice(start)) feed.push(trade, trade.id !== 1000 + start);
-    feed.flush();
-    await ready(storage, feed);
-    expect(loadHole).toHaveBeenCalledTimes(1);
-    expect(storage.segments.list(0)).toMatchObject([{ firstId: 1000, fromTs: 0 }]);
-    expect(storage.bars.range(0, 0, end)[0]!.ts).toBeGreaterThan(0.85 * end);
-    // Traded for less than 24 h: large series are kept, but nothing is ranked or labelled yet.
-    const series = storage.series.since(0, 0);
-    expect(series.length).toBeGreaterThan(100);
-    expect(series.every((row) => row.sizeRank === null && row.label === null)).toBe(true);
-  },
-);
-
-it('accepts that nothing was traded before the live stream', async () => {
-  const loadHole = vi.fn(async function* () {
-    // no trades
-  });
-  const storage = openMemory();
-  const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
-  feed.isConnected = true;
-  send(feed, burstAt(0.99), all.length);
-  await ready(storage, feed);
-  expect(loadHole).toHaveBeenCalledTimes(1);
-  expect(feed.status()).toMatchObject({ error: null, gaps: [] });
-});
-
 it('saves nothing after it is closed', async () => {
-  const storage = openMemory();
-  const feed = new Feed({ storage, market, exchange });
-  send(feed, burstAt(0.99), all.length);
+  const storage = recorded();
+  const loadHole: Exchange['loadHole'] = async function* (instrument, hole) {
+    for await (const trades of exchange.loadHole(instrument, hole)) {
+      clock.passedMs += 2000; // every batch is due for saving
+      yield trades;
+    }
+  };
+  const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
+  send(feed, afterBreak(LIVE, 50 * MINUTE), at(1.09));
   expect(feed.status().loadingTs).not.toBeNull();
   feed.close();
   const dumped = dump(storage);
@@ -259,17 +268,21 @@ it('saves nothing after it is closed', async () => {
 });
 
 it(
-  'lets timers and live trades in while history is loaded, ranked and settled',
+  'lets timers and live trades in while a hole is loaded, ranked and settled',
   { timeout: 60_000 },
   async () => {
     const storage = openMemory();
     const feed = new Feed({ storage, market, exchange });
-    // Ranking pauses after every 10 000 series: a fifth of the trades without ranks takes several pauses.
-    const from = burstAt(0.8);
-    send(feed, from, all.length - 100);
+    // A new ticker whose series have no ranks yet. Ranking pauses after every 10 000 of them, and settling after
+    // every hour.
+    const [b, stop] = [0.7, 0.75].map(at) as [number, number];
+    freezeClock(0.8 * DAY);
+    const from = afterBreak(b, 50 * MINUTE);
+    passOn(feed, 0, b);
+    send(feed, from, stop);
     /** What the feed was doing each time a timer ran. */
     const seen = new Set<string>();
-    let next = all.length - 100;
+    let next = stop;
     await new Promise<void>((resolve) => {
       const timer = setInterval(() => {
         const { loadingTs } = feed.status();
@@ -280,7 +293,7 @@ it(
         }
         if (loadingTs < all[from]!.ts) seen.add('loading');
         else seen.add(storage.ranks.firstUnrankedTs(0) === null ? 'settling' : 'ranking');
-        if (next < all.length) feed.push(all[next++]!, true);
+        if (next < stop + 100) feed.push(all[next++]!, true);
       }, 0);
     });
     expect([...seen]).toEqual(['loading', 'ranking', 'settling']);
@@ -296,7 +309,8 @@ it('loads nothing before the first trade', () => {
     lastTs: null,
     price: null,
     loadingTs: null,
-    gaps: [{ fromTs: 0, toTs: CLOCK_START }],
+    dataFromTs: null,
+    gaps: [],
   });
 });
 
@@ -304,9 +318,9 @@ it(
   'keeps all volume when saving fails just before ranking starts',
   { timeout: 60_000 },
   async () => {
-    const storage = openMemory();
+    const storage = recorded();
     const feed = new Feed({ storage, market, exchange });
-    const [a, b] = [0.97, 0.98].map(burstAt) as [number, number];
+    const [a, b] = [1.06, 1.1].map(at) as [number, number];
     const { segments, save } = storage;
     const join = segments.join.bind(segments);
     const failing = vi.spyOn(storage, 'save');
@@ -320,57 +334,50 @@ it(
     for (let i = b; i < b + 10; i++) feed.push(all[i]!, true); // not saved yet when loading ends
     await until(() => feed.status().error === 'Cannot save data: disk is full');
     failing.mockImplementation(save);
-    resume(feed, b + 10, all.length);
+    resume(feed, b + 10, END);
     await ready(storage, feed);
     expect(dump(storage)).toEqual(dump(onePass()));
   },
 );
 
-it(
-  'fills the holes it can and ranks again 24 h after one it cannot fill',
-  { timeout: 60_000 },
-  async () => {
-    const storage = openMemory();
-    const asked: number[] = [];
-    const loadHole: Exchange['loadHole'] = (instrument, hole) => {
-      asked.push(Number(hole.before.id) - 1000);
-      if (!hole.after) throw new Error('no archive');
-      return exchange.loadHole(instrument, hole);
-    };
-    const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
-    feed.isConnected = true;
-    const [a, b, c, d] = [0.8, 0.85, 0.86, 0.87].map(burstAt) as [number, number, number, number];
-    send(feed, a, b);
-    send(feed, c, d);
-    await idle(feed);
-    expect(storage.segments.list(0)).toHaveLength(1);
-    expect(asked).toEqual([a, c]);
-    expect(feed.status().error).toBe('Cannot load history: no archive');
-    expect(storage.series.since(0, 0).every((row) => row.sizeRank === null)).toBe(true);
+it('fills the holes it can and ranks again 24 h after one it does not try', async () => {
+  const storage = openMemory();
+  const asked: number[] = [];
+  const loadHole: Exchange['loadHole'] = (instrument, hole) => {
+    asked.push(Number(hole.before.id) - 1000);
+    return exchange.loadHole(instrument, hole);
+  };
+  const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
+  feed.isConnected = true;
+  const [a, b, c, d] = [0.01, 0.08, 0.1, 0.11].map(at) as [number, number, number, number];
+  const last = at(1.15);
+  freezeClock(0.12 * DAY);
+  send(feed, 0, a);
+  send(feed, b, c); // after 1.7 h
+  send(feed, d, d + 200);
+  await idle(feed);
+  expect(asked).toEqual([d]);
+  expect(feed.status().error).toBeNull();
+  expect(storage.segments.list(0)).toMatchObject([{ fromTs: all[0]!.ts }, { fromTs: all[b]!.ts }]);
 
-    resume(feed, d, burstAt(0.96)); // more than 24 h after a
-    await rankedAfter(storage, feed, 1800_000);
-    // The hole is permanent now: it stays visible, and nobody asks for it again.
-    expect(feed.status().error).toBeNull();
-    expect(feed.status().gaps).toEqual([{ fromTs: 0, toTs: all[a]!.ts }]);
-    expect(storage.segments.list(0)).toMatchObject([{ fromTs: all[a]!.ts }]);
-    const count = asked.length;
-    clock.passedMs += 9 * 3600_000;
-    resume(feed, burstAt(0.96), all.length);
-    await idle(feed);
-    expect(asked).toHaveLength(count);
-    const coveredTs = all[a]!.ts + DAY;
-    const series = storage.series.since(0, 0);
-    const isRanked = (row: (typeof series)[number]) => row.sizeRank !== null;
-    expect(series.filter((row) => row.knownTs < coveredTs).some(isRanked)).toBe(false);
-    expect(series.filter((row) => row.knownTs > coveredTs + 10_000).every(isRanked)).toBe(true);
-    expect(series.some((row) => row.label)).toBe(true);
-  },
-);
+  clock.passedMs += DAY;
+  resume(feed, d + 200, last);
+  await idle(feed);
+  // The hole stays visible, and nobody asks for it.
+  expect(feed.status().error).toBeNull();
+  expect(feed.status().gaps).toEqual([{ fromTs: all[a - 1]!.ts, toTs: all[b]!.ts }]);
+  expect(asked).toEqual([d]);
+  const coveredTs = all[b]!.ts + DAY;
+  const series = storage.series.since(0, 0);
+  const hasRank = (row: (typeof series)[number]) => row.sizeRank !== null;
+  expect(series.filter((row) => row.knownTs < coveredTs).some(hasRank)).toBe(false);
+  expect(series.filter((row) => row.knownTs > coveredTs + 10_000).every(hasRank)).toBe(true);
+  expect(series.some((row) => row.label)).toBe(true);
+});
 
 /** Pairs of trades with pauses longer than the time in which a series is settled. */
 const quiet: Trade[] = [];
-for (let ts = 8 * DAY, i = 0; i < 400; i++) {
+for (let ts = 0, i = 0; i < 400; i++) {
   ts += 340_000 + (i % 7) * 20_000;
   for (const [delay, move] of [
     [0, 0],
@@ -386,20 +393,14 @@ for (let ts = 8 * DAY, i = 0; i < 400; i++) {
     });
   }
 }
-const ofQuiet: Exchange = {
-  ...exchange,
-  async *loadHole(_, { after, before }) {
-    yield quiet.slice(after ? Number(after.id) - 999 : 0, Number(before.id) - 1000);
-  },
-};
 const aftermathOf = (storage: Storage) =>
   storage.series.since(0, 0).map((row) => [row.knownTs, row.side, row.ret10]);
 
 it('learns what happened after series of a quiet ticker', async () => {
   const storage = openMemory();
-  const feed = new Feed({ storage, market, exchange: ofQuiet });
+  const feed = new Feed({ storage, market, exchange });
   send(feed, 0, 10, quiet);
-  await ready(storage, feed);
+  await ready(storage, feed, quiet[0]!.ts);
   for (const trade of quiet.slice(10)) {
     feed.push(trade, true);
     feed.flush();
@@ -413,23 +414,23 @@ it('learns what happened after series of a quiet ticker', async () => {
 it('settles series again when trades after them are loaded late', { timeout: 60_000 }, async () => {
   let isAvailable = true;
   let refused = 0;
-  const storage = openMemory();
+  const storage = recorded();
   const loadHole: Exchange['loadHole'] = (instrument, hole) => {
     if (!isAvailable && ++refused) throw new Error('no connection');
     return exchange.loadHole(instrument, hole);
   };
   const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
-  const [a, b] = [0.96, 0.97].map(burstAt) as [number, number];
+  const b = at(1.06);
   const c = all.findIndex((trade) => trade.ts > all[b]!.ts + 120_000);
-  send(feed, a, b);
+  resume(feed, LIVE, b);
   await ready(storage, feed);
   isAvailable = false;
-  send(feed, c, all.length);
+  send(feed, c, at(1.07));
   // A short hole is not shown as an error, but it is logged when the attempt ends.
   await idle(feed);
   expect(console.error).toHaveBeenCalledWith(
     'Binance usdm BTCUSDT',
-    'Cannot load history',
+    'Cannot fill a gap',
     expect.anything(),
   );
   expect(refused).toBe(1);
@@ -447,7 +448,7 @@ it('settles series again when trades after them are loaded late', { timeout: 60_
 });
 
 it('joins prices of a second that was loaded in two parts', async () => {
-  const start = 8 * DAY + 5000;
+  const start = NOW - HOUR;
   const trades = [101, 102, 99, 103, 102].map((price, i) => ({
     id: 1000 + i,
     ts: start + i * 100,
@@ -457,14 +458,15 @@ it('joins prices of a second that was loaded in two parts', async () => {
   }));
   const storage = openMemory();
   const loadHole: Exchange['loadHole'] = async function* (_, { after, before }) {
-    yield trades.slice(after ? Number(after.id) - 999 : 0, Number(before.id) - 1000);
+    yield trades.slice(Number(after.id) - 999, Number(before.id) - 1000);
   };
   const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
+  feed.push(trades[0]!, false);
   feed.push(trades[2]!, false);
   feed.flush();
   feed.push(trades[4]!, false);
   feed.flush();
-  await ready(storage, feed);
+  await ready(storage, feed, start);
   expect(storage.bars.range(0, 0, start + 1000)).toEqual([
     { ts: start, open: 101, high: 103, low: 99, close: 102 },
   ]);
@@ -474,7 +476,7 @@ it('joins prices of a second that was loaded in two parts', async () => {
 });
 
 it('saves the second shared with live trades once, even when loading is slow', async () => {
-  const start = 8 * DAY + 5000;
+  const start = NOW - HOUR;
   const trades = [101, 102, 99, 103].map((price, i) => ({
     id: 1000 + i,
     ts: start + i * 100,
@@ -482,27 +484,28 @@ it('saves the second shared with live trades once, even when loading is slow', a
     qty: 1,
     side: 1 as const,
   }));
-  let now = CLOCK_START;
+  let now = NOW;
   vi.spyOn(Date, 'now').mockImplementation(() => {
     now += 2000; // every batch is due for saving
     return now;
   });
   const storage = openMemory();
   const loadHole: Exchange['loadHole'] = async function* () {
-    for (const trade of trades.slice(0, 3)) yield [trade];
+    for (const trade of trades.slice(1, 3)) yield [trade];
   };
   const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
+  feed.push(trades[0]!, false);
   feed.push(trades[3]!, false);
   feed.flush();
-  await ready(storage, feed);
+  await ready(storage, feed, start);
   expect(storage.bars.range(0, 0, start + 1000)).toEqual([
     { ts: start, open: 101, high: 103, low: 99, close: 103 },
   ]);
 });
 
 it('shows the part of a hole loaded so far in its status, before the hole is done', async () => {
-  const start = 8 * DAY;
-  const trades = Array.from({ length: 4 }, (_, i) => ({
+  const start = NOW - HOUR;
+  const trades = Array.from({ length: 5 }, (_, i) => ({
     id: 1000 + i,
     ts: start + i * 60_000,
     price: 100,
@@ -517,7 +520,7 @@ it('shows the part of a hole loaded so far in its status, before the hole is don
     exchange: {
       ...exchange,
       async *loadHole() {
-        for (const trade of trades.slice(0, 3)) {
+        for (const trade of trades.slice(1, 4)) {
           yield [trade];
           clock.passedMs += 2000; // the next batch is due for saving
           seen.push(feed.status().gaps.at(-1)!.fromTs);
@@ -526,12 +529,13 @@ it('shows the part of a hole loaded so far in its status, before the hole is don
     },
   });
   feed.isConnected = true;
-  feed.push(trades[3]!, false);
+  feed.push(trades[0]!, false);
+  feed.push(trades[4]!, false);
   feed.flush();
-  await ready(storage, feed);
+  await ready(storage, feed, start);
   // The first batch is kept back; from the second on each is saved, and the gap starts after it.
-  expect(seen).toEqual([0, trades[1]!.ts, trades[2]!.ts]);
-  expect(feed.status().gaps).toEqual([]);
+  expect(seen).toEqual([start, trades[2]!.ts, trades[3]!.ts]);
+  expect(feed.status()).toMatchObject({ dataFromTs: start, gaps: [] });
 });
 
 it('gives the same ranks when the first attempts to load fail', { timeout: 60_000 }, async () => {
@@ -540,11 +544,11 @@ it('gives the same ranks when the first attempts to load fail', { timeout: 60_00
     if (++attempts <= 2) throw new Error('no connection');
     return exchange.loadHole(instrument, hole);
   };
-  const storage = openMemory();
+  const storage = recorded();
   const feed = new Feed({ storage, market, exchange: { ...exchange, loadHole } });
   feed.isConnected = true; // failures without a connection are not counted
-  const a = burstAt(0.95);
-  send(feed, a, all.length);
+  const a = afterBreak(LIVE, 40 * MINUTE);
+  send(feed, a, END);
   const tryAfter = async (sec: number) => {
     clock.passedMs = sec * 1000;
     await idle(feed);
@@ -552,7 +556,9 @@ it('gives the same ranks when the first attempts to load fail', { timeout: 60_00
   };
   await idle(feed);
   expect(attempts).toBe(1);
-  expect(storage.series.since(0, 0).every((row) => row.sizeRank === null)).toBe(true);
+  const after = storage.series.since(0, all[a]!.ts);
+  expect(after.length).toBeGreaterThan(100);
+  expect(after.every((row) => row.sizeRank === null)).toBe(true);
   expect(await tryAfter(31)).toBe(2);
   expect(await tryAfter(62)).toBe(2); // the delay has doubled
   expect(await tryAfter(92)).toBe(3);

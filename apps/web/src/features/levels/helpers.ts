@@ -1,6 +1,6 @@
 import { levelOf } from '@tapelog/core';
 import type { LevelColumn, LevelsView, Market, VisitRow } from '../../api';
-import { PERIODS, bounds, signedPrice, usd, type Period } from '../../lib';
+import { PERIODS, bounds, signedPrice, time, usd, type Period } from '../../lib';
 import type { GridRow, LevelChoice, LevelQuery } from './types';
 
 /** How often the levels of a period are asked for. Longer periods take longer to count and change less. */
@@ -120,9 +120,9 @@ export const sameNumbers = (previous: number[], next: number[]) =>
     : next;
 
 /**
- * Which aligned columns the summary is complete for. An incomplete column, with gaps of more than 5 min in total
- * in the period, lacks volume: it adds what it has, but cannot confirm, so it is left out of the count. Gaps of
- * 5 min or less in total do not count. `shown` gives the market of each column of the screen.
+ * Which aligned columns the summary is complete for. An incomplete column, without data for more than 5 min in
+ * total in the period, lacks volume: it adds what it has, but cannot confirm, so it is left out of the count. 5 min
+ * or less in total do not count. `shown` gives the market of each column of the screen.
  */
 export function coverageOf(columns: LevelColumn[], shown: (number | null)[], exchanges: string[]) {
   const confirming: [number, string][] = [];
@@ -149,14 +149,21 @@ export function columnNote(
   column: LevelColumn | undefined,
   hasLevels: boolean,
   isConnected: boolean | undefined,
+  periodFromTs: number,
 ) {
   if (!hasLevels) return 'No levels for this column';
   if (!column) return null; // still loading: the grid says so
+  if (!column.isRecorded) return 'Nothing recorded in this period';
+  const { rows, dataFromTs, gaps, isIncomplete } = column;
+  // With a part missing, nobody knows whether there were trades: the notes below say what is missing.
+  if (!rows.length && !gaps.length && !isIncomplete) return 'No trades in this period';
   if (isConnected === false) return 'Exchange disconnected: recent trades are missing';
-  if (!column.rows.length) return 'No trades in this period';
-  if (column.shift === null) return 'Not aligned: own prices, not in the summary';
-  if (column.isIncomplete) return 'Gaps in this period: volume is partial';
-  if (column.gaps.length) return 'Short gaps in this period, 5 min or less in total';
+  if (isIncomplete && dataFromTs !== null && dataFromTs > periodFromTs)
+    return `Data from ${time(dataFromTs, false)}${gaps.length ? ', with gaps' : ''}: volume is partial`;
+  // Without levels there are no common seconds, so an unknown shift says nothing about the prices.
+  if (rows.length && column.shift === null) return 'Not aligned: own prices, not in the summary';
+  if (isIncomplete) return 'Gaps in this period: volume is partial';
+  if (gaps.length) return 'Short gaps in this period, 5 min or less in total';
   return null;
 }
 

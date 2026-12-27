@@ -54,5 +54,5 @@ export async function* unzipRows<T>(
 ): AsyncGenerator<T[]> {
   const packed = await packedSingle(zip);
   if (packed.size === 0) return;
-  for await (const lines of wholeLines(unpack(packed, 'deflate-raw'))) yield [...parse(lines)];
+  for await (const lines of wholeLines(unpack(packed))) yield [...parse(lines)];
 }

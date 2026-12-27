@@ -19,12 +19,9 @@ function partsOf(file: Blob) {
   });
 }
 
-/** The unpacked bytes of a file, inflated while it is read, so a busy day is never held in memory at once. */
-export async function* unpack(
-  packed: Blob,
-  format: 'gzip' | 'deflate-raw',
-): AsyncGenerator<Uint8Array<ArrayBuffer>> {
-  const reader = partsOf(packed).pipeThrough(new DecompressionStream(format)).getReader();
+/** The unpacked bytes of a zip's packed data, inflated while it is read, so a busy day is never held in memory at once. */
+export async function* unpack(packed: Blob): AsyncGenerator<Uint8Array<ArrayBuffer>> {
+  const reader = partsOf(packed).pipeThrough(new DecompressionStream('deflate-raw')).getReader();
   try {
     for (;;) {
       const { done, value } = await reader.read();

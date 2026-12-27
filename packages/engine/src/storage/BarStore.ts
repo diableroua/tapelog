@@ -65,6 +65,23 @@ export class BarStore {
     return Array.from(rows, ([ts, open, high, low, close]) => ({ ts, open, high, low, close }));
   }
 
+  /** The earlier of the first bar and the first minute of cells. */
+  firstTs(market: number): number | undefined {
+    const row = this.#db.get<{ ts: number | null }>(
+      `SELECT min(ts) AS ts FROM (SELECT min(ts) AS ts FROM bars WHERE market = ?
+        UNION ALL SELECT min(minute) FROM cells WHERE market = ?)`,
+      ...[market, market],
+    );
+    return row?.ts ?? undefined;
+  }
+
+  /** Deletes bars and minutes of cells that start from fromTs, included, to toTs, not included. */
+  deleteRange(market: number, fromTs: number, toTs: number) {
+    const range = [market, fromTs, toTs];
+    this.#db.run('DELETE FROM bars WHERE market = ? AND ts >= ? AND ts < ?', ...range);
+    this.#db.run('DELETE FROM cells WHERE market = ? AND minute >= ? AND minute < ?', ...range);
+  }
+
   /** The first bar starting at or after ts. */
   next(market: number, ts: number): Bar | undefined {
     return this.#db.get(

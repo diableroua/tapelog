@@ -46,8 +46,8 @@ export async function startService({ port, origins }: Options) {
       new BinanceExchange('spot', archiveFolder('data/binance/spot')),
       new BinanceExchange('usdm', archiveFolder('data/binance')),
       new BinanceExchange('coinm', archiveFolder('data/binance/coinm')),
-      new OkxExchange(archiveFolder('data/okx')),
-      new BybitExchange(archiveFolder('data/bybit')),
+      new OkxExchange(),
+      new BybitExchange(),
       new HyperliquidExchange(),
     ],
   });

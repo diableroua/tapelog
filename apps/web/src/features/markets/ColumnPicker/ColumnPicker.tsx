@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Market } from '../../../api';
 import { SearchSelect, tip } from '../../../components';
-import { defaultTicker, findTickers, recordedOf, type Coin } from '../helpers';
+import { defaultTicker, findTickers, recordedOf, stopTexts, type Coin } from '../helpers';
 import { tickersQuery } from '../queries';
 import { useAddMarket, useStopMarket } from '../useMarkets';
 import styles from './ColumnPicker.module.css';
@@ -39,8 +39,7 @@ export function ColumnPicker({ exchange, coin, markets, market, onChoose }: Prop
     else adding.mutate({ venue, symbol });
   };
   const stop = (stopped: Market) => {
-    const message = `Stop recording ${stopped.symbol} on ${exchange}? Stored data stays.`;
-    if (!window.confirm(message)) return;
+    if (!window.confirm(stopTexts(stopped.symbol, exchange).question)) return;
     forgetFailure();
     stopping.mutate(stopped);
   };
@@ -74,7 +73,7 @@ export function ColumnPicker({ exchange, coin, markets, market, onChoose }: Prop
           type="button"
           disabled={isBusy}
           aria-label={`Stop recording ${market.symbol}`}
-          {...tip(`Stop recording ${market.symbol}. Stored data stays`)}
+          {...tip(stopTexts(market.symbol, exchange).hint)}
           onClick={() => stop(market)}
         >
           ×

@@ -128,3 +128,15 @@ What the owner of the project decided, oldest first. A later entry wins over an 
 - What: design, plan, tests first, independent review, merge. It also chooses the models, so the project keeps no scoring of its own. Plugins that bring a second process for the same work are switched off in this project.
 - Why: the next stage deletes stored data and carries a much larger load, where mistakes are expensive.
 - Replaces: choosing a model by a score, from 2026-12-25
+
+## 2026-12-27 The administrator can switch coins off
+
+- What: a coin that passes the turnover limit can be switched off by the administrator and on again at any time. Switching it off deletes its data, after a confirmation. The data of any coin, recorded or not, can also be cleared alone. A coin that leaves by its turnover keeps its data for the 7 days.
+- Why: the heaviest coins take much of the server, and are not needed while smaller ones are traded. They must stay available for later.
+- Replaces: every coin above the limit is recorded
+
+## 2026-12-27 Breaks longer than the exchange's own lists stay gaps
+
+- What: daily archives no longer complete a break, also on Bybit, where they did so the next day. A break of more than 1 h is not filled on any exchange.
+- Why: the server records around the clock, so breaks are short, and history is no longer loaded.
+- Replaces: holes are completed from archives, as far as each exchange publishes them

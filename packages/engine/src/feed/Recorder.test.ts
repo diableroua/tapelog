@@ -1,7 +1,9 @@
+import { setImmediate } from 'node:timers/promises';
 import type { MarketType, Ticker } from '@tapelog/contracts';
 import type { Exchange, StreamHandlers, TradePoint } from '@tapelog/exchanges';
 import { DAY, HOUR, MINUTE, SECOND } from '@tapelog/core';
 import { afterEach, expect, it, vi } from 'vitest';
+import type { Storage } from '../storage/index.ts';
 import { CLOCK_START, clock, freezeClock } from '../testing/clock.ts';
 import { openMemory } from '../testing/openMemory.ts';
 import { Recorder } from './Recorder.ts';
@@ -123,7 +125,8 @@ const idle = (market: number) => ({
   lastTs: null,
   price: null,
   loadingTs: null,
-  gaps: [{ fromTs: 0, toTs: CLOCK_START }],
+  dataFromTs: null,
+  gaps: [],
 });
 
 it('skips a stored ticker whose exchange is not connected', async () => {
@@ -202,14 +205,13 @@ it('counts the time without a connection since the last trade as missing, but no
   const stream = streams.get('Binance:usdm:ETHUSDT')!;
   const gaps = () => recorder.status().find((item) => item.market === 1)!.gaps;
   const now = () => Date.now();
-  const before = { fromTs: 0, toTs: 5 * DAY }; // nothing recorded before
   // A restart after downtime: the downtime is missing until the first trade comes.
   clock.passedMs += SECOND;
   stream.onState(true);
   const restart = { fromTs: 6 * DAY, toTs: now() };
-  expect(gaps()).toEqual([before, restart]);
+  expect(gaps()).toEqual([restart]);
   clock.passedMs += HOUR; // quiet, but connected
-  expect(gaps()).toEqual([before, restart]);
+  expect(gaps()).toEqual([restart]);
   expect(recorder.offline(1)).toEqual([restart]);
 
   stream.onTrade({ id: 3, ts: now(), price: 60, qty: 1, side: 1 }, false);
@@ -220,7 +222,7 @@ it('counts the time without a connection since the last trade as missing, but no
   stream.onTrade({ id: 4, ts: now(), price: 60, qty: 1, side: 1 }, true);
   recorder.flush();
   const lastTs = now();
-  expect(gaps()).toEqual([before, { fromTs: 6 * DAY, toTs: lastTs - SECOND }]);
+  expect(gaps()).toEqual([{ fromTs: 6 * DAY, toTs: lastTs - SECOND }]);
 
   // A reconnection of 2 s on a quiet market is a short gap.
   clock.passedMs += MINUTE;
@@ -265,4 +267,135 @@ it('keeps the gap of a reconnection shorter than a flush', () => {
       .gaps.at(-1),
   ).toEqual(span);
   recorder.close();
+});
+
+/** Lets a cleaning and the loading of the feeds finish. */
+async function finishWork() {
+  for (let i = 0; i < 50; i++) await setImmediate();
+}
+
+/** What a cleaning at the start of the clock keeps begins here: 7 days and 1 hour before it. */
+const KEPT_FROM = 2 * DAY + 23 * HOUR;
+
+/** A segment of ETHUSDT from 20 h before the kept time to 1 h after it, with a bar in each hour. */
+function storeOld(storage: Storage) {
+  const fromTs = KEPT_FROM - 20 * HOUR;
+  const toTs = KEPT_FROM + HOUR;
+  const bars = Array.from({ length: 22 }, (_, i) => ({
+    ts: fromTs + i * HOUR,
+    ...{ open: 60, high: 60, low: 60, close: 60 },
+  }));
+  const trades = { firstId: 1, lastId: 22, fromTs, toTs };
+  storage.save(1, { trades, bars, cells: [], series: [], ranks: [] }, undefined);
+}
+
+it('a ticker silent for 8 days continues its segment', async () => {
+  freezeClock();
+  const storage = openMemory();
+  const old = { firstId: 1, lastId: 2, fromTs: 8 * DAY, toTs: 9 * DAY };
+  storage.segments.add(1, old);
+  const { streams, recorder } = setup(['Binance:usdm'], storage);
+  const stream = streams.get('Binance:usdm:ETHUSDT')!;
+  const status = () => recorder.status().find((item) => item.market === 1)!;
+  stream.onState(true);
+  stream.onTrade({ id: 5, ts: CLOCK_START, price: 60, qty: 1, side: 1 }, false);
+  recorder.flush();
+  await finishWork();
+  // A gap of a day is never filled: only the cleaning makes the feed read its segments again.
+  expect(status()).toMatchObject({
+    dataFromTs: old.fromTs,
+    gaps: [{ fromTs: old.toTs, toTs: CLOCK_START }],
+  });
+  const { id } = storage.segments.list(1).at(-1)!;
+
+  clock.passedMs += 8 * DAY;
+  recorder.flush();
+  await finishWork();
+  expect(status()).toMatchObject({ dataFromTs: CLOCK_START, gaps: [] });
+  const ts = Date.now();
+  stream.onTrade({ id: 6, ts, price: 60, qty: 1, side: 1 }, true);
+  recorder.flush();
+  expect(storage.segments.list(1)).toEqual([
+    { id, firstId: 5, lastId: 6, fromTs: CLOCK_START, toTs: ts },
+  ]);
+  const volumes = storage.bars.volumes(1, 0, ts + HOUR, 1);
+  expect(volumes.map(({ trades }) => trades)).toEqual([1]);
+  expect(status()).toMatchObject({ dataFromTs: CLOCK_START, gaps: [] });
+  recorder.close();
+});
+
+it('a ticker silent for 8 days goes on after its last trade when it is recorded again', async () => {
+  // Design, Deleting: the stream continues after the last trade of the last segment, so that nothing passes twice.
+  freezeClock();
+  const storage = openMemory();
+  const key = 'Binance:usdm:ETHUSDT';
+  const before = setup(['Binance:usdm'], storage);
+  before.streams.get(key)!.onTrade({ id: 5, ts: CLOCK_START, price: 60, qty: 1, side: 1 }, false);
+  before.recorder.flush();
+  await finishWork();
+  clock.passedMs += 8 * DAY;
+  before.recorder.flush();
+  await finishWork();
+  expect(storage.bars.firstTs(1)).toBeUndefined(); // cleaned
+  before.recorder.close();
+
+  const { afters, streams, recorder } = setup(['Binance:usdm'], storage);
+  expect(afters.get(key)).toEqual({ id: 5, ts: CLOCK_START });
+  const ts = Date.now();
+  streams.get(key)!.onTrade({ id: 6, ts, price: 60, qty: 1, side: 1 }, true);
+  recorder.flush();
+  await finishWork();
+  expect(storage.segments.list(1)).toMatchObject([{ firstId: 5, lastId: 6, toTs: ts }]);
+  const volumes = storage.bars.volumes(1, 0, ts + HOUR, 1);
+  expect(volumes.map(({ trades }) => trades)).toEqual([1]);
+  recorder.close();
+});
+
+it('cleans a ticker whose exchange is not connected, and shows its new start', async () => {
+  freezeClock();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const storage = openMemory();
+  storeOld(storage);
+  const { recorder } = setup(['Binance:spot'], storage);
+  recorder.flush();
+  await finishWork();
+  expect(storage.bars.firstTs(1)).toBe(KEPT_FROM);
+  expect(recorder.status().find((item) => item.market === 1)).toMatchObject({
+    dataFromTs: KEPT_FROM,
+    gaps: [{ fromTs: KEPT_FROM + HOUR, toTs: CLOCK_START }],
+  });
+  recorder.close();
+});
+
+it('cleans a ticker that is stopped and added again meanwhile', async () => {
+  freezeClock();
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const storage = openMemory();
+  storeOld(storage);
+  const { exchanges, recorder } = setup(['Binance:usdm'], storage);
+  vi.mocked(exchanges[0]!.listTickers).mockResolvedValue([{ ...ticker, symbol: 'ETHUSDT' }]);
+  await recorder.tickers(venue('Binance', 'usdm'));
+  recorder.flush();
+  recorder.stop(1);
+  await recorder.add(venue('Binance', 'usdm'), 'ETHUSDT');
+  expect(storage.bars.firstTs(1)).toBeLessThan(KEPT_FROM); // still being cleaned
+  await finishWork();
+  expect(storage.bars.firstTs(1)).toBe(KEPT_FROM);
+  expect(recorder.status().find((item) => item.market === 1)!.dataFromTs).toBe(KEPT_FROM);
+  expect(log).not.toHaveBeenCalled();
+  recorder.close();
+});
+
+it('does not touch the storage after it is closed in the middle of a cleaning', async () => {
+  freezeClock();
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const storage = openMemory();
+  storeOld(storage);
+  const { recorder } = setup(['Binance:usdm'], storage);
+  recorder.flush();
+  recorder.close();
+  expect(storage.bars.firstTs(1)).toBeLessThan(KEPT_FROM);
+  storage.close();
+  await finishWork();
+  expect(log).not.toHaveBeenCalled();
 });

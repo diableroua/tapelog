@@ -38,15 +38,19 @@ export interface LevelColumn {
   /** Median of the market's price minus the reference price, null without common seconds. */
   offset: number | null;
   rows: LevelRow[];
+  /** Where the stored data of the market begins, null when nothing is stored. The time before it was not recorded. */
+  dataFromTs: number | null;
   /**
-   * Parts of the period up to now without stored data, in time order. After the market's last stored trade only the
+   * Parts of the period up to now without stored data, in time order, all after `dataFromTs`. After the market's last stored trade only the
    * time without a connection is included: while connected it may just be quiet. Its rows, and so the summary, lack
    * the volume of these parts.
    */
   gaps: Interval[];
+  /** False when the time before `dataFromTs` and the gaps cover the whole period up to now, without a trade in it. */
+  isRecorded: boolean;
   /**
-   * The gaps add up to more than 5 min: the volume is a partial sum, and the market does not confirm. Shorter
-   * gaps are still listed in `gaps`.
+   * The time before `dataFromTs` and the gaps add up to more than 5 min in the period: the volume is a partial sum,
+   * and the market does not confirm. Shorter gaps are still listed in `gaps`.
    */
   isIncomplete: boolean;
 }

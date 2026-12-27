@@ -38,7 +38,7 @@ export class MarketRanker {
   }
 }
 
-/** When trades of the segment begin. Its own start can be earlier: a new ticker was not traded yet. */
+/** When trades of the segment begin. Its own start can be earlier: a cleaning cuts it at a time without a trade. */
 function coveredFrom({ bars }: Pick<Storage, 'bars'>, market: number, { fromTs }: Segment): number {
   const first = bars.next(market, fromTs - (fromTs % SECOND));
   return Math.max(fromTs, first?.ts ?? fromTs);
@@ -55,16 +55,6 @@ export function warmupFrom(
   while (isShortHole(segments, first)) first--;
   return coveredFrom(storage, market, segments[first]!);
 }
-
-/** Whether the last segment and those joined to it by short holes have 24 h of trades, enough to rank after them. */
-export const hasFullWindow = (
-  storage: Pick<Storage, 'bars'>,
-  market: number,
-  segments: Segment[],
-): boolean =>
-  segments.length > 0 &&
-  segments.at(-1)!.toTs - warmupFrom(storage, market, segments, segments.length - 1) >=
-    RANK_WINDOW_MS;
 
 /**
  * A ranker that continues after the stored rank entries before `ts`, as after a restart. Its warm-up is that of the

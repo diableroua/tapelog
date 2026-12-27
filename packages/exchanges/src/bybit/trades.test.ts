@@ -1,5 +1,4 @@
 import { expect, it } from 'vitest';
-import { parseArchive } from './archive.ts';
 import { readFixture } from './fixtures/readFixture.ts';
 import { restTrades, streamTrades, type RawRestTrade, type RawStreamTrade } from './trades.ts';
 
@@ -14,18 +13,14 @@ const stream = readFixture<string[]>('stream-BTCUSDT.json').map(
 
 const ID = '60e306ee-98f3-5f47-84a8-d36d6709ccf8';
 
-it('gives the same trade from the stream, REST and the archive', async () => {
+it('gives the same trade from the stream and REST', () => {
   const fromStream = stream
     .flatMap(({ data }) => streamTrades(data))
     .find((trade) => trade.id === ID);
   const fromRest = restTrades(rest).find((trade) => trade.id === ID);
-  // The archive of that day is not published yet, so the row is written in its format: seconds with 4 decimals.
-  const row = `1797843446.4304,BTCUSDT,Buy,0.004,45429.00,PlusTick,${ID},1.81716e+10,0.004,181.716,0\n`;
-  const [fromArchive] = (await Array.fromAsync(parseArchive([row]))).flat();
   const expected = { id: ID, ts: 1797843446430, price: 45429, qty: 0.004, side: 1 };
   expect(fromStream).toEqual(expected);
   expect(fromRest).toEqual(expected);
-  expect(fromArchive).toEqual(expected);
 });
 
 it('reverses REST into the order of the stream, within a millisecond too', () => {
@@ -43,7 +38,7 @@ it('reverses REST into the order of the stream, within a millisecond too', () =>
   });
 });
 
-it('keeps block trades as ordinary ones, as the archive does', () => {
+it('keeps block trades as ordinary ones', () => {
   const live = stream[0]!.data.map((trade) => ({ ...trade, BT: true }));
   const listed = rest.slice(0, 3).map((trade) => ({ ...trade, isBlockTrade: true }));
   expect(streamTrades(live).map((trade) => trade.id)).toEqual(live.map((trade) => trade.i));

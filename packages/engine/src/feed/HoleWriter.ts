@@ -1,9 +1,9 @@
 import type { Market } from '@tapelog/contracts';
 import { SECOND, type Trade } from '@tapelog/core';
-import type { Join, Segment, Storage } from '../storage/index.ts';
+import type { Join, Storage } from '../storage/index.ts';
 import type { StoredHole } from './findHole.ts';
 import { Ingest } from './Ingest.ts';
-import { MarketRanker, rankerAt } from './MarketRanker.ts';
+import { rankerAt, type MarketRanker } from './MarketRanker.ts';
 import { SETTLE_LOOKBACK_MS, settle } from './settle.ts';
 
 const COMMIT_MS = 1000;
@@ -13,12 +13,10 @@ interface Options {
   storage: Storage;
   market: Market;
   hole: StoredHole;
-  fromTs: number;
   isRanking: boolean;
 }
 
-function rankerAfter(storage: Storage, market: number, left: Segment | undefined): MarketRanker {
-  if (!left) return new MarketRanker();
+function rankerAfter(storage: Storage, market: number, { left }: StoredHole): MarketRanker {
   const segments = storage.segments.list(market);
   return rankerAt(
     storage,
@@ -48,19 +46,19 @@ export class HoleWriter {
   /** Whether some trades of the hole are stored: the next attempt starts after them. */
   hasSaved = false;
 
-  constructor({ storage, market, hole: { left, right }, fromTs, isRanking }: Options) {
+  constructor({ storage, market, hole, isRanking }: Options) {
+    const { left, right } = hole;
     this.#storage = storage;
     this.#market = market.id;
-    const ranker = isRanking ? rankerAfter(storage, market.id, left) : undefined;
-    this.#ingest = new Ingest({ storage, market, ranker, segmentId: left?.id });
+    const ranker = isRanking ? rankerAfter(storage, market.id, hole) : undefined;
+    this.#ingest = new Ingest({ storage, market, ranker, segmentId: left.id });
     const joinTs = secondOf(right.fromTs);
-    this.#join = { ts: joinTs, hasOpen: !left || secondOf(left.toTs) < joinTs };
-    this.#settledTs = fromTs;
-    this.#reachedTs = fromTs;
+    this.#join = { ts: joinTs, hasOpen: secondOf(left.toTs) < joinTs };
+    this.#settledTs = left.toTs;
+    this.#reachedTs = left.toTs;
     // What happened after the last series before the hole was judged without the trades of the hole.
     // The last of them became known a little after its last trade.
-    if (left)
-      storage.series.unsettle(market.id, left.toTs - SETTLE_LOOKBACK_MS, left.toTs + SECOND);
+    storage.series.unsettle(market.id, left.toTs - SETTLE_LOOKBACK_MS, left.toTs + SECOND);
   }
 
   /** Returns the time reached. */
@@ -81,10 +79,9 @@ export class HoleWriter {
     if (this.#reachedTs < this.#join.ts) this.#commit(false);
   }
 
-  /** Saves the rest. Returns the id of the segment, undefined when there was nothing to save. */
-  finish(): number | undefined {
+  /** Saves the rest. */
+  finish() {
     this.#commit(true);
-    return this.#ingest.segmentId;
   }
 
   #commit(isFinal: boolean) {
