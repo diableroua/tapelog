@@ -5,13 +5,14 @@ A trade-tape terminal: market orders, their size and price effect, and the histo
 - What we build, metric definitions, current stage: `docs/spec.md`. Read before any task.
 - Exchange API behaviour: `docs/exchanges.md`. Read before working with exchange data.
 - Tested ideas and their results: `docs/hypotheses.md`.
+- Decisions, their reasons and what they replaced: `docs/decisions.md`. Add an entry when the user decides something that changes the spec.
 
 ## Structure
 
 - `packages/core/` (guide): calculations of the terminal, pure TypeScript, also used by research
 - `packages/contracts/`: markets, API types and the request guard shared by the service and the interface
 - `packages/exchanges/` (guide): the `Exchange` interface and one folder per exchange that implements it
-- `packages/engine/` (guide): loading, storage and level queries, shared by the service and later the browser
+- `packages/engine/` (guide): loading, storage and level queries
 - `apps/service/` (guide): runs the engine in Node: database file, workers, local API
 - `apps/research/` (guide): tests of hypotheses on history
 - `apps/web/` (guide): interface, only displays service data
@@ -43,21 +44,13 @@ Each module marked above has its own `CLAUDE.md`: where to look for a task, what
 - When a guide and the code disagree, the code is right: fix the guide.
 - Update a guide in the same commit when a boundary, a rule or a location changes, not after every edit. Do not retell the code: keep a guide under 40 lines. `guides.test.ts` checks that the paths in guides exist.
 
-## Choosing a model
+## Process
 
-Score a task before handing it to an agent, 0 to 2 for each question:
-
-- **Clarity:** is the solution known (0) or to be found (2)?
-- **Checks:** will a test catch a mistake (0) or only a careful reader (2)?
-- **Damage:** is a mistake easy to undo (0), or does it harm data, security or calculations (2)?
-
-| Score | Agent |
-|---|---|
-| 0-1 | `small-task` (Sonnet, high effort) |
-| 2-3 | `developer` or `test-engineer` (Opus, medium effort) |
-| 4-6, or 2 for any question | the same agents at high effort |
-
-Planning, reviews and security always stay on Opus. When Sonnet fails once, Opus takes the task over. Do not split a chain of dependent steps to give parts to a cheaper model.
+- Developed by the process of stage-link; it names the stages, nothing here repeats them.
+- Designs and plans go into folders of `docs/` named designs and plans, made with the first one.
+- Build in a worktree. Set-up: `pnpm install`. Tests before the first change: `pnpm test`.
+- Agents of this project: `developer` for tasks, `small-task` for small ones with a known solution, `test-engineer` for tests, `reviewer` for reviews.
+- Outside the process: tests of hypotheses, by the `check-hypothesis` skill and the `researcher` agent.
 
 ## Style
 

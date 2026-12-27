@@ -1,6 +1,6 @@
 ---
 name: small-task
-description: Does one small Tapelog task whose solution is known and whose mistakes a test or check catches, scored 0-1 by "Choosing a model" in CLAUDE.md. Use for texts, renames, a fix described exactly, or a test of behaviour already described. Not for calculations, time, stored data, security, exchange connectors or anything that needs a decision.
+description: Does one small Tapelog task whose solution is known and whose mistakes a test or check catches. Use for texts, renames, a fix described exactly, or a test of behaviour already described. Not for calculations, time, stored data, security, exchange connectors or anything that needs a decision.
 model: sonnet
 effort: high
 ---

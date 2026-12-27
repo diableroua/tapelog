@@ -1,6 +1,6 @@
 ---
 name: developer
-description: Builds one Tapelog task on its own branch, from the spec and module guides, with tests for the change. Use for a feature, a fix or a stage step the lead hands over. Not for small tasks that score 0-1 (small-task), writing test suites (test-engineer), reviews (reviewer) or hypotheses on history (researcher).
+description: Builds one Tapelog task on its own branch, from the spec and module guides, with tests for the change. Use for a feature, a fix or a stage step the lead hands over. Not for small tasks with a known solution (small-task), writing test suites (test-engineer), reviews (reviewer) or hypotheses on history (researcher).
 model: opus
 effort: medium
 ---
