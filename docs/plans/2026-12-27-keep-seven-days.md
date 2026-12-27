@@ -8,6 +8,8 @@
 
 **Tech Stack:** TypeScript, Node 26, `node:sqlite`, React, Vitest, Playwright. No new dependencies.
 
+**Approved** on 2026-12-27, to be built by superpowers:subagent-driven-development, one task after another.
+
 **Spec:** `docs/designs/2026-12-27-keep-seven-days.md`, and `docs/spec.md`, "Recording on the server".
 
 ## Global Constraints

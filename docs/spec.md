@@ -120,7 +120,10 @@ The target of stage 5. It replaces the engine in the browser, see `docs/decision
   - A coin with another unit elsewhere (`1000PEPE` on Binance, `PEPE` on OKX) is the same coin for this choice. How its prices share one table is settled in the design of step 2; until then the screen shows it as a separate coin.
   - A coin leaves, on all exchanges, after three days in a row below $50M on Binance USD-M.
   - Only the administrator adds a coin below the limit, in the settings of the server, with a fixed number of places. Users choose among the recorded coins.
-  - The administrator can switch off any coin that is recorded by its turnover, for example the heaviest ones to spare the server, and switch it on again at any time. While it is off it is recorded on no exchange, whatever it turns over. Its stored data stays until it is 7 days old; the time it was off is a gap.
+  - The administrator can switch off any coin that is recorded, for example the heaviest ones to spare the server, and switch it on again at any time. While it is off it is recorded on no exchange, whatever it turns over. Switching it off deletes its stored data.
+  - The administrator can clear the stored data of a coin, recorded or not. A recorded one goes on from an empty start, without losing the trades that come during the clearing.
+  - Both ask for a confirmation that names the coin, its exchanges, since when there is data and about how much, and says that it cannot be restored. Afterwards the coin has a new warm-up of 24 h.
+  - A coin that leaves by its turnover is not cleared: its data stays until it is 7 days old, as it may come back.
   - The limits are settings of the server.
 - **What is kept:** the last 7 days, in the form of today (see Stored under Architecture). Older rows are deleted by the server itself.
 - **No loading of history:** a ticker starts empty and fills from the moment its recording starts. The time before is shown as not recorded, never as zero or as "no trades".
@@ -142,7 +145,7 @@ The target of stage 5. It replaces the engine in the browser, see `docs/decision
 **Steps,** each merged on its own:
 
 1. Keep 7 days: delete older rows, stop loading history, fill only short breaks, show the time before the recording as not recorded. This also ends "No trades in this period" for a period without any data.
-2. Choose the coins by turnover; connections that carry many tickers.
+2. Choose the coins by turnover; switching coins off and clearing their data, and where the administrator does it before there is a sign-in; connections that carry many tickers.
 3. The screen without analytics, spot and COIN-M. The trade count and the last visit are shown with several exchanges too. Browser tests prove that the pause of the tape, the scroll to the price and the tooltips are connected to their events.
 4. A measured run with all chosen tickers: processor, memory, disk, delay at peaks. It decides the final limits and the size of the server.
 
