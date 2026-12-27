@@ -86,6 +86,12 @@ export class SeriesStore {
     );
   }
 
+  /** When the first series became known. */
+  firstTs(market: number): number | undefined {
+    const sql = 'SELECT min(knownTs) AS ts FROM series WHERE market = ?';
+    return this.#db.get<{ ts: number | null }>(sql, market)?.ts ?? undefined;
+  }
+
   firstUnsettledTs(market: number): number | null {
     const sql = 'SELECT min(knownTs) AS ts FROM series WHERE market = ? AND settled = 0';
     return this.#db.get<{ ts: number | null }>(sql, market)?.ts ?? null;
@@ -123,6 +129,14 @@ export class SeriesStore {
     this.#db.run(
       `UPDATE series SET sizeRank = ?, efficiency = ?, label = ?, settled = 0 ${BY_KEY}`,
       ...[sizeRank, efficiency, label, market, knownTs, side],
+    );
+  }
+
+  /** Deletes series known from fromTs, included, to toTs, not included. */
+  deleteRange(market: number, fromTs: number, toTs: number) {
+    this.#db.run(
+      'DELETE FROM series WHERE market = ? AND knownTs >= ? AND knownTs < ?',
+      ...[market, fromTs, toTs],
     );
   }
 

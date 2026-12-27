@@ -1,8 +1,8 @@
-import { DAY, type Trade } from '@tapelog/core';
+import { DAY, MINUTE, type Trade } from '@tapelog/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import { HoleWriter } from '../feed/HoleWriter.ts';
 import { Ingest } from '../feed/Ingest.ts';
-import type { Storage } from '../storage/index.ts';
+import { cleanBefore, type Storage } from '../storage/index.ts';
 import { market } from '../testing/market.ts';
 import { openMemory } from '../testing/openMemory.ts';
 import { BarCache } from './BarCache.ts';
@@ -138,6 +138,56 @@ it('reads everything again when a hole commit adds trades to the last second of 
   const parts = barsOf(cache, 0, 60_000);
   expect(parts).toEqual(fresh(storage, 0, 60_000));
   expect(parts[0]!.at(-1)).toMatchObject({ ts: 2000, close: 50_040 });
+});
+
+/** Three segments with holes between them, each of two trades, from 0, 2 and 4 min. */
+function threeSegments() {
+  const storage = openMemory();
+  for (const minute of [0, 2, 4]) {
+    const ingest = new Ingest({ storage, market });
+    const fromTs = minute * MINUTE;
+    for (const trade of trades(minute * 10 + 1, [fromTs, fromTs + 90_000])) ingest.push(trade);
+    ingest.commit(true);
+  }
+  return storage;
+}
+
+it.each([
+  ['moved the first start', MINUTE, [[90_000], [120_000, 210_000], [240_000, 330_000]]],
+  [
+    'removed the first segment',
+    2 * MINUTE,
+    [
+      [120_000, 210_000],
+      [240_000, 330_000],
+    ],
+  ],
+  ['removed one and moved the next start', 3 * MINUTE, [[210_000], [240_000, 330_000]]],
+  ['left a part of the last segment', 5 * MINUTE, [[330_000]]],
+])('does not read again after old data was deleted: it %s', (_, cutTs, expected) => {
+  const storage = threeSegments();
+  const cache = new BarCache(storage);
+  barsOf(cache, 0, DAY);
+  const range = vi.spyOn(storage.bars, 'range');
+  for (const step of cleanBefore(storage, 0, cutTs, () => {})) expect(step).toBeUndefined();
+  const parts = barsOf(cache, 0, DAY);
+  expect(range.mock.calls).toEqual([[0, 330_000, Number.MAX_SAFE_INTEGER]]); // the last second
+  expect(parts.map((part) => part.map((bar) => bar.ts))).toEqual(expected);
+  expect(parts).toEqual(fresh(storage, 0, DAY));
+});
+
+it('reads again when the first two segments are joined', () => {
+  const storage = threeSegments();
+  const cache = new BarCache(storage);
+  barsOf(cache, 0, DAY);
+  const [left, right] = storage.segments.list(0);
+  storage.bars.add(0, [{ ts: 100_000, open: 1, high: 1, low: 1, close: 1 }], []);
+  storage.segments.join(left!.id, right!.id);
+  const parts = barsOf(cache, 0, DAY);
+  expect(parts.map((part) => part.map((bar) => bar.ts))).toEqual([
+    [0, 90_000, 100_000, 120_000, 210_000],
+    [240_000, 330_000],
+  ]);
 });
 
 it('reads a longer period again and drops seconds before a later start', () => {

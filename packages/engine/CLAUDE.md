@@ -10,6 +10,7 @@ Takes trades, stores results in SQLite and reads them back for the screen. Path 
 - Trades into rows: `feed/Ingest.ts`. Percentiles and labels: `feed/MarketRanker.ts`, `feed/rankPending.ts`
 - Retention and reversal: `feed/settle.ts`
 - Tables: `storage/migrations.ts` and one class per table group next to it. What SQLite has to offer: `storage/Connection.ts`
+- Deleting old rows: `storage/cleanBefore.ts`
 - Level table: `levels/levelRows.ts`, `levels/levelDetail.ts`; several markets and their summary: `levels/levelsView.ts`; bars kept between queries, within a budget: `levels/BarCache.ts`
 - Gaps: `storage/gapsOf.ts`, for levels and the status; after the last stored trade only spans without a connection count (`Feed.offline`)
 - Marks with their results: `marks/listMarks.ts`
@@ -18,7 +19,7 @@ Takes trades, stores results in SQLite and reads them back for the screen. Path 
 
 - No Node API outside tests and `testing/`: `tsconfig.browser.json` and ESLint check it. What differs between Node and a browser is given from outside: an open `Connection` here, `ArchiveFiles` in `packages/exchanges/`.
 - `levels/` and `marks/` only read. SQL stays in `storage/`. Other folders are imported through their `index.ts`; tests may reach inside.
-- Change the schema only by adding an entry to `storage/migrations.ts`. Bars change only with the segment list, in one transaction, or in the last second of the last segment: `levels/BarCache.ts` relies on it.
+- Change the schema only by adding an entry to `storage/migrations.ts`. Bars change only with the segment list, in one transaction, or in the last second of the last segment, or are deleted after the segments were cut to a later start (`storage/cleanBefore.ts`): `levels/BarCache.ts` relies on it.
 
 ## Not visible from the code
 
