@@ -168,7 +168,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Summary shown as "≥" when partial, incomplete exchanges named | `features/levels/helpers.test.ts:289,295` | proven (W16) |
 | A column says "Nothing recorded", "No trades" or since when it has data; "No trades" never while a part is missing; a lost connection comes before the start of the data, "Not aligned" only with levels | `features/levels/helpers.test.ts:157,175,188,205` | proven (G5, G6, G9–G11) |
 | The status tells the start of the data from a gap, and only a gap is a warning | `features/status/helpers.test.ts:31` | proven (G7) |
-| Before a recording is stopped the page says that its data is deleted as it gets older than 7 days | `features/markets/helpers.test.ts:143` | proven (G8) |
+| Before a recording is stopped the page says that its data is deleted as it gets older than 7 days, and that marks stay | `features/markets/helpers.test.ts:143` | proven (G8) |
 | Columns on the reference scale; not aligned at own prices | `features/levels/helpers.test.ts:67,94` | proven |
 | Market search: recorded first, at most 50 | `features/markets/helpers.test.ts:104` | proven (W9) |
 | Stores notify only on a new value | `hooks/createStore.test.ts:4` | proven (W10) |

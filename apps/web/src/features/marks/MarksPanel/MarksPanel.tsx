@@ -8,7 +8,7 @@ import { useMarkKeys } from '../useMarkKeys';
 import { useMarks } from '../useMarks';
 
 /** Records what the user expects and shows what happened. */
-export function MarksPanel({ market: { id, tickSize } }: { market: Market }) {
+export function MarksPanel({ market: { id, symbol, tickSize } }: { market: Market }) {
   const { view, error, add, remove } = useMarks(id);
   useMarkKeys(add);
   return (
@@ -41,7 +41,7 @@ export function MarksPanel({ market: { id, tickSize } }: { market: Market }) {
           </tr>
         </thead>
         <tbody>
-          {view && <MarksSummary own={view.own} all={view.all} />}
+          {view && <MarksSummary symbol={symbol} own={view.own} all={view.all} />}
           {view?.marks.map((mark) => (
             <MarkRow key={mark.id} mark={mark} tickSize={tickSize} onRemove={remove} />
           ))}
