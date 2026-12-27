@@ -13,12 +13,12 @@ Takes trades, stores results in SQLite and reads them back for the screen. Path 
 - Deleting old rows: `feed/Cleaner.ts` decides when and how much is kept, `storage/cleanBefore.ts` deletes. Rank entries of a ticker with live ranking go earlier (`#prune` in `feed/Feed.ts`)
 - Level table: `levels/levelRows.ts`, `levels/levelDetail.ts`; several markets and their summary: `levels/levelsView.ts`; bars kept between queries, within a budget: `levels/BarCache.ts`
 - Gaps: `storage/gapsOf.ts`, for levels and the status; after the last stored trade only spans without a connection count (`Feed.offline`), and the time before the first segment is no gap (`unrecordedIn`)
-- Marks with their results: `marks/listMarks.ts`
+- Marks with their results: `marks/listMarks.ts`, with statistics for the screen: `marks/marksView.ts`. Keeping the results for good, before a cleaning deletes the prices, those with an unknown move only then: `marks/keepResults.ts`
 
 ## Rules
 
 - No Node API outside tests and `testing/`: `tsconfig.browser.json` and ESLint check it. What differs between Node and a browser is given from outside: an open `Connection` here, `ArchiveFiles` in `packages/exchanges/`.
-- `levels/` and `marks/` only read. SQL stays in `storage/`. Other folders are imported through their `index.ts`; tests may reach inside.
+- `levels/` only reads. `marks/` reads, and writes only the results of marks. SQL stays in `storage/`. Other folders are imported through their `index.ts`; tests may reach inside.
 - Change the schema only by adding an entry to `storage/migrations.ts`. Bars change only with the segment list, in one transaction, or in the last second of the last segment, or are deleted after the segments were cut to a later start (`storage/cleanBefore.ts`): `levels/BarCache.ts` relies on it.
 
 ## Not visible from the code

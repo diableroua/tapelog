@@ -140,3 +140,9 @@ What the owner of the project decided, oldest first. A later entry wins over an 
 - What: daily archives no longer complete a break, also on Bybit, where they did so the next day. A break of more than 1 h is not filled on any exchange.
 - Why: the server records around the clock, so breaks are short, and history is no longer loaded.
 - Replaces: holes are completed from archives, as far as each exchange publishes them
+
+## 2026-12-27 Marks stay as a trainer
+
+- What: marks stay on the screen in stage 5, and their results are kept for good, also after the prices are deleted.
+- Why: the user practises reading the tape, and only many marks tell skill from luck.
+- Replaces: marks leave the screen until stage 7, from The frame first, analytics later

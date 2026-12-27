@@ -127,6 +127,6 @@ export function exchangesOf(
 
 /** What is asked before a recording is stopped, and the hint of its button. */
 export const stopTexts = (symbol: string, exchange: string) => ({
-  question: `Stop recording ${symbol} on ${exchange}? Stored data is deleted as it gets older than 7 days.`,
-  hint: `Stop recording ${symbol}. Stored data is deleted as it gets older than 7 days`,
+  question: `Stop recording ${symbol} on ${exchange}? Stored data is deleted as it gets older than 7 days, marks stay.`,
+  hint: `Stop recording ${symbol}. Stored data is deleted as it gets older than 7 days, marks stay`,
 });

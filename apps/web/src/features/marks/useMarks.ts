@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { request, type Mark } from '../../api';
+import { request, type Mark, type MarksView } from '../../api';
 import { polling } from '../../hooks';
 
 const REFRESH_MS = 10_000;
@@ -12,26 +12,27 @@ interface Change {
   params: Record<string, number>;
 }
 
-/** Marks of one market. Every change returns the new list, which replaces the polled one. */
+/** Marks of one market with their statistics. Every change returns the new view, which replaces the polled one. */
 export function useMarks(market: number) {
   const client = useQueryClient();
   const { data, failureReason } = useQuery({
     queryKey: keyOf(market),
-    queryFn: ({ signal }) => request<Mark[]>('marks', { market }, 'GET', signal),
-    ...polling<Mark[]>(() => REFRESH_MS),
+    queryFn: ({ signal }) => request<MarksView>('marks', { market }, 'GET', signal),
+    ...polling<MarksView>(() => REFRESH_MS),
   });
   const changing = useMutation({
     mutationFn: (change: Change) =>
-      request<Mark[]>('marks', { market: change.market, ...change.params }, change.method),
-    onSuccess: async (marks, change) => {
-      // A list asked for before the change would put back the old marks.
+      request<MarksView>('marks', { market: change.market, ...change.params }, change.method),
+    onSuccess: async (view, change) => {
+      // A view asked for before the change would put back the old marks.
       await client.cancelQueries({ queryKey: keyOf(change.market) });
-      client.setQueryData(keyOf(change.market), marks);
+      client.setQueryData(keyOf(change.market), view);
     },
   });
   const failure = changing.variables?.market === market ? changing.error : null;
   return {
-    marks: data ?? [],
+    /** Undefined until the first answer. */
+    view: data,
     error: failure ? String(failure) : failureReason?.message,
     add: (direction: Mark['direction']) =>
       changing.mutate({ market, method: 'POST', params: { direction } }),

@@ -1,11 +1,11 @@
 # Core
 
-Pure calculations used by the engine and the research. The interface takes only `levelOf` from here. Definitions and parameters: `docs/spec.md`.
+Pure calculations used by the engine and the research. The interface takes only `levelOf` and the fees of marks (`MARK_FEES_BPS`) from here. Definitions and parameters: `docs/spec.md`.
 
 ## Where to look
 
 - Grouping trades into series, effect in bps: `series/`
-- Metric parameters and the short-hole rule (`areShortHoles`): `params.ts`
+- Metric parameters, the fees of marks and the short-hole rule (`areShortHoles`): `params.ts`
 - Percentiles, size classes, pushed and absorbed labels: `ranking/`
 - 1-second bars, volume by level, retention and reversal from bars: `bars/`
 - Level bucket, visits, held/broken, level history, level step for a ticker, aligning markets and confirmation: `levels/`

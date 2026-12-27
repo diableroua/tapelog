@@ -7,5 +7,5 @@ export {
   levelsView,
   type LevelQuery,
 } from './levels/index.ts';
-export { listMarks } from './marks/index.ts';
+export { marksView } from './marks/index.ts';
 export { openStorage, type Storage } from './storage/index.ts';

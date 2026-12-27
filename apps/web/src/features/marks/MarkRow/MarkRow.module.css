@@ -1,0 +1,4 @@
+/* Keeps a button reached with the keys clear of the sticky head. */
+.delete {
+  scroll-margin-top: 28px;
+}

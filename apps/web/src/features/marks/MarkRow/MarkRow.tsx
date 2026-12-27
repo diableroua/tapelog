@@ -2,9 +2,9 @@ import type { Mark } from '../../../api';
 import { tip } from '../../../components';
 import { bps, exactPrice, time, tone } from '../../../lib';
 import { HORIZONS } from '../constants';
+import styles from './MarkRow.module.css';
 
-const UNKNOWN_HINT =
-  'Not known yet, no trade within 10 s of the needed time, or too old: prices are kept for 7 days';
+const UNKNOWN_HINT = 'Not known yet, or no trade within 10 s of the needed time';
 
 interface Props {
   mark: Mark;
@@ -30,6 +30,7 @@ export function MarkRow({ mark, tickSize, onRemove }: Props) {
       <td>
         <button
           type="button"
+          className={styles.delete}
           aria-label="Delete mark"
           {...tip('Delete mark')}
           onClick={() => onRemove(mark.id)}

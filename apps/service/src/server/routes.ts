@@ -1,4 +1,4 @@
-import { listMarks, type Recorder, type Storage } from '@tapelog/engine';
+import { marksView, type Recorder, type Storage } from '@tapelog/engine';
 import { parseLayout, type LayoutFile } from '../layout/index.ts';
 import type { LevelReader } from '../levels/index.ts';
 import { BadRequest } from './BadRequest.ts';
@@ -70,7 +70,7 @@ export const createRoutes = ({ storage, levels, recorder, layout }: Services): R
       return storage.series.newest(marketOf(params).id, from, to, minUsd, MAX_SERIES);
     },
 
-    'GET /api/marks': (params) => listMarks(storage, marketOf(params).id),
+    'GET /api/marks': (params) => marksView(storage, marketOf(params).id),
 
     'POST /api/marks': (params) => {
       const { id: market } = marketOf(params);
@@ -85,13 +85,13 @@ export const createRoutes = ({ storage, levels, recorder, layout }: Services): R
         price: live.price,
         direction,
       });
-      return listMarks(storage, market);
+      return marksView(storage, market);
     },
 
     'DELETE /api/marks': (params) => {
       const { id: market } = marketOf(params);
       storage.marks.delete(readNumber(params, 'id'));
-      return listMarks(storage, market);
+      return marksView(storage, market);
     },
 
     'GET /api/layout': () => layout.read(),

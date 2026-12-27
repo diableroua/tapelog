@@ -79,6 +79,17 @@ it('finds the coin behind every dollar quote of a version 3 database', () => {
   expect(bases).toEqual(['BTC', 'ETH', 'BTC', 'ETH', 'SOL', 'ETH', '1000PEPE', 'USDC']);
 });
 
+it('keeps the marks of a version 4 database, their results not kept yet', () => {
+  const db = new DatabaseSync(':memory:');
+  for (const migration of MIGRATIONS.slice(0, 4)) db.exec(migration);
+  db.exec(`INSERT INTO marks (id, market, ts, price, direction) VALUES (7, 1, 500, 100.5, -1);
+    PRAGMA user_version = 4`);
+  expect(openStorage(db).marks.list(1)).toEqual([
+    { id: 7, market: 1, ts: 500, price: 100.5, direction: -1, moves: null },
+  ]);
+  expect(userVersion(db)).toBe(5);
+});
+
 it('updates the coin of a ticker added again', () => {
   const { markets, close } = openMemory();
   const ticker = {

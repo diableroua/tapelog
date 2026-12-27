@@ -1,14 +1,15 @@
 import type { Market } from '../../../api';
 import { Panel } from '../../../components';
 import { HORIZONS } from '../constants';
+import { hasNothing } from '../helpers';
 import { MarkRow } from '../MarkRow';
 import { MarksSummary } from '../MarksSummary';
 import { useMarkKeys } from '../useMarkKeys';
 import { useMarks } from '../useMarks';
 
 /** Records what the user expects and shows what happened. */
-export function MarksPanel({ market: { id, tickSize } }: { market: Market }) {
-  const { marks, error, add, remove } = useMarks(id);
+export function MarksPanel({ market: { id, symbol, tickSize } }: { market: Market }) {
+  const { view, error, add, remove } = useMarks(id);
   useMarkKeys(add);
   return (
     <Panel
@@ -22,7 +23,9 @@ export function MarksPanel({ market: { id, tickSize } }: { market: Market }) {
           </button>
         </>
       }
-      empty={!marks.length && 'Press U or D when you expect a move. The result appears here.'}
+      empty={
+        view && hasNothing(view) && 'Press U or D when you expect a move. The result appears here.'
+      }
       error={error}
     >
       <table>
@@ -36,10 +39,10 @@ export function MarksPanel({ market: { id, tickSize } }: { market: Market }) {
             ))}
             <th />
           </tr>
-          <MarksSummary marks={marks} />
         </thead>
         <tbody>
-          {marks.map((mark) => (
+          {view && <MarksSummary symbol={symbol} own={view.own} all={view.all} />}
+          {view?.marks.map((mark) => (
             <MarkRow key={mark.id} mark={mark} tickSize={tickSize} onRemove={remove} />
           ))}
         </tbody>
