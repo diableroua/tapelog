@@ -107,8 +107,8 @@ What the owner of the project decided, oldest first. A later entry wins over an 
 
 ## 2026-12-27 Coins are chosen by turnover
 
-- What: a coin is recorded when it turns over at least $10M in 24 h on Binance, and then on every other exchange where it reaches $1M. This is checked every hour. A coin leaves after three days below $5M, a ticker on another exchange below $500K. Only the administrator adds others. The limits are settings.
-- Why: it limits storage and the stream of trades. Coins with a small turnover are considered poor for trading.
+- What: Binance USD-M leads. A coin is recorded when it turns over at least $100M there in 24 h, and then on every other exchange that has it, whatever its turnover there. This is checked every hour. A coin leaves after three days below $50M. Only the administrator adds others. The limits are settings.
+- Why: it limits storage and the stream of trades, so that a small server can carry it. Coins with a small turnover are considered poor for trading.
 - Replaces: a ticker is recorded when a user chooses it
 
 ## 2026-12-27 The frame first, analytics later

@@ -114,30 +114,28 @@ The target of stage 5. It replaces the engine in the browser, see `docs/decision
 
 - **Market:** only futures quoted in dollars or dollar stablecoins (USD-M and the same perpetuals of the other exchanges). Spot and COIN-M leave the terminal, and with them the choice of the market type.
 - **Who records:** our server, around the clock. The browser only shows. Trades of a ticker are received and calculated once, however many people look at it.
-- **Which coins:** chosen by turnover over the last 24 h, checked every hour.
-  - A coin comes in when its turnover on Binance USD-M reaches $10M. All its Binance USD-M tickers quoted in dollars count together.
-  - On OKX, Bybit and Hyperliquid a ticker of that coin is recorded from $1M. It leaves after three days in a row below $500K, or together with its coin.
-  - A coin leaves after three days in a row below $5M on Binance USD-M.
-  - Only the administrator adds a ticker below the limits, in the settings of the server, with a fixed number of places. Users choose among the recorded coins.
+- **Which coins:** Binance leads. They are chosen by their turnover on Binance USD-M over the last 24 h, checked every hour.
+  - A coin comes in when it reaches $100M there. All its Binance USD-M tickers quoted in dollars count together.
+  - On OKX, Bybit and Hyperliquid every ticker of a chosen coin is recorded, whatever its turnover. A coin that Binance USD-M does not have is not recorded.
+  - A coin leaves, on all exchanges, after three days in a row below $50M on Binance USD-M.
+  - Only the administrator adds a coin below the limit, in the settings of the server, with a fixed number of places. Users choose among the recorded coins.
   - The limits are settings of the server.
 - **What is kept:** the last 7 days, in the form of today (see Stored under Architecture). Older rows are deleted by the server itself.
 - **No loading of history:** a ticker starts empty and fills from the moment its recording starts. The time before is shown as not recorded, never as zero or as "no trades".
 - **Short breaks** (a reconnection, a restart) of up to 1 h are still filled from REST where the exchange allows it. What cannot be filled stays a visible gap. Daily archives are used only by the research.
-- **The screen** offers the recorded coins, with their turnover, so that a user can keep to the most traded ones.
+- **The screen** offers the recorded coins, with their turnover.
   - **Tape:** time, side, size, number of trades, effect.
   - **Levels:** price, buys, sells, delta, trade count, last visit, and the summary across exchanges.
   - Efficiency, retention, labels, held and broken, and marks leave the screen until stage 7. Their code stays. The size percentile stays too, as it decides which series are kept.
 
-**Expected size.** Estimated on 2026-12-27, a quiet Sunday, from five recorded tickers and the turnover that the exchanges report. The upper figure assumes twice the activity.
+**Expected size,** on 2026-12-27, a quiet Sunday:
 
-| Binance USD-M from | Coins | Tickers | A week on disk | Trades per second, mean |
-|---|---|---|---|---|
-| $10M | 115 | 366 | 11–16 GB | 1,800–3,500 |
-| $20M | 69 | 248 | 9–13 GB | 1,600–3,100 |
-| $50M | 40 | 152 | 7–9 GB | 1,400–2,800 |
-| $100M | 21 | 86 | 5–7 GB | 1,100–2,200 |
+- 21 coins, 88 tickers: 32 on Binance, 22 on OKX, 20 on Bybit, 14 on Hyperliquid. Another 19 coins stood between $50M and $100M.
+- About 5 to 7 GB for a week, estimated from five recorded tickers and the turnover that the exchanges report. The upper figure assumes twice the activity.
+- One minute of their live streams: 400 trades per second, 1,700 in the busiest second, 80 KB/s. Receiving and parsing took a twentieth of one core of a desktop computer; calculating and storing are not in it.
+- Hours of strong moves are not measured. The service has been proven on nine tickers.
 
-One minute of the live streams of these 366 tickers, on the same quiet morning: 830 trades per second, 2,200 in the busiest second, 160 KB/s. Receiving and parsing took a tenth of one core of a desktop computer; calculating and storing are not in it. Hours of strong moves are not measured. The service has been proven on nine tickers.
+**Goal for the server:** the smallest plan that carries this, if possible 2 GB of memory or less.
 
 **Steps,** each merged on its own:
 
