@@ -117,7 +117,7 @@ The target of stage 5. It replaces the engine in the browser, see `docs/decision
 - **Which coins:** Binance leads. They are chosen by their turnover on Binance USD-M over the last 24 h, checked every hour.
   - A coin comes in when it reaches $100M there. All its Binance USD-M tickers quoted in dollars count together.
   - On OKX, Bybit and Hyperliquid every ticker of a chosen coin is recorded, whatever its turnover. A coin that Binance USD-M does not have is not recorded.
-  - A coin with another unit elsewhere (`1000PEPE` on Binance, `PEPE` on OKX) is the same coin for this choice. How its prices share one table is settled in the design of step 2; until then it stays a column of its own.
+  - A coin with another unit elsewhere (`1000PEPE` on Binance, `PEPE` on OKX) is the same coin for this choice. How its prices share one table is settled in the design of step 2; until then the screen shows it as a separate coin.
   - A coin leaves, on all exchanges, after three days in a row below $50M on Binance USD-M.
   - Only the administrator adds a coin below the limit, in the settings of the server, with a fixed number of places. Users choose among the recorded coins.
   - The limits are settings of the server.
@@ -136,7 +136,7 @@ The target of stage 5. It replaces the engine in the browser, see `docs/decision
 - One minute of their live streams, with 6 more tickers of OKX that the terminal does not offer: 400 trades per second, 1,700 in the busiest second, 80 KB/s. Receiving and parsing took a twentieth of one core of a desktop computer; calculating and storing are not in it.
 - Hours of strong moves are not measured. The service has been proven on nine tickers.
 
-**Goal for the server:** ideally 1 GB of memory and 25 GB of disk, shared with what already runs there; at most 2 GB and 50 GB. If the measured run needs more, the limits are raised before the server is.
+**Goal for the server:** ideally 1 GB of memory and 25 GB of disk, shared with what already runs there; at most 2 GB and 50 GB. If the measured run needs more, the turnover limits for coins are raised before a larger server is taken.
 
 **Steps,** each merged on its own:
 
