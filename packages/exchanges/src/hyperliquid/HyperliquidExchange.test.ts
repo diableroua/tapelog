@@ -509,9 +509,12 @@ describe('loadHole', () => {
 
   it('says that there is no history when the latest trades do not reach the hole', async () => {
     const older = { id: 1, ts: latest.at(-1)!.time - 1000 };
-    await expect(load({ ...between(0, 0), after: older })).rejects.toThrow(
-      /^Hyperliquid keeps no trade history$/,
+    const batches = new HyperliquidExchange().loadHole(
+      { symbol: 'BTC', contractSize: null },
+      { ...between(0, 0), after: older },
     );
+    // The first step fails already, so nothing was given before the limit.
+    await expect(batches.next()).rejects.toThrow(/^Hyperliquid keeps no trade history$/);
   });
 
   it('gives a limit only for trades it no longer has, and a plain error for a wrong answer', async () => {

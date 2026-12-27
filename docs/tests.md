@@ -65,7 +65,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | `loadHole` gives every trade, from REST alone, or throws on a missing id | `sequential/loadHole.test.ts:40,46,55`, `binance/loadHole.test.ts:16`, `okx/OkxExchange.test.ts:160` | proven (E3, E5, SQ1–SQ4) |
 | Same trade from stream and REST, on Binance from the archive too (size in coins, ms, aggressor) | `binance/rest.test.ts:5,14`, `binance/archive/archive.test.ts`, `okx/trades.test.ts:17`, `bybit/trades.test.ts:16` | proven (E10, E11, E12) |
 | A recorded minute of trades sums to the exchange's own 1-minute candle | `binance/minute.test.ts:33,44`, `okx/minute.test.ts:47`, `bybit/minute.test.ts:18`, `hyperliquid/minute.test.ts:25` | proven (E22–E25) |
-| A limit of the exchange is told from a failure by its type (`HistoryLimit`): Bybit trades beyond the latest 1000, Hyperliquid trades beyond the last 10, but not a list that is empty, ends before the hole does, or reaches back past its start without the trade there | `bybit/loadHole.test.ts:56,74,85,103,110`, `hyperliquid/HyperliquidExchange.test.ts:493-563` | proven (BY10–BY13, HL1–HL6, TH4) |
+| A limit of the exchange is told from a failure by its type (`HistoryLimit`): Bybit trades beyond the latest 1000, Hyperliquid trades beyond the last 10, but not a list that is empty, ends before the hole does, or reaches back past its start without the trade there | `bybit/loadHole.test.ts:56,74,85,103,110`, `hyperliquid/HyperliquidExchange.test.ts:493-566` | proven (BY10–BY14, HL1–HL7, TH4) |
 | Hyperliquid `B`/`A` aggressor side | `hyperliquid/HyperliquidExchange.test.ts:147` | proven (E13) |
 | `kPEPE` is `1000PEPE` | `hyperliquid/tickers.test.ts:5` | proven (E15) |
 | Unordered ids: snapshot past the last trade continues as next | `RecentIds.test.ts:119-181`, `bybit/...:183`, `hyperliquid/...:169` | proven (E6) |
@@ -394,6 +394,7 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | BY11 | `BybitExchange`: a list that ends before the hole does is a limit | KILLED: "takes a list of the latest trades that ends before the hole does…" |
 | BY12 | `BybitExchange`: a hole that the latest trades do not reach is a plain error | KILLED: "throws a `HistoryLimit` for one they do not reach…" |
 | BY13 | `BybitExchange`: the latest trades given before the limit | KILLED: same |
+| BY14 | `BybitExchange`: a list that ends 1 ms before the hole does is accepted | survived until the list of the test ended 1 ms before, then KILLED: "takes a list of the latest trades that ends before the hole does…" |
 | SQ1 | `loadHole`: ends quietly when REST gives nothing more | KILLED: "throws when the last trades of the hole are missing…" |
 | SQ2 | `loadHole`: starts one id too late | KILLED: "asks REST for every trade of a hole across midnight" and four others |
 | SQ3 | `BinanceExchange.loadHole`: asks for an archive as well | KILLED: "fills a hole of 1 h across midnight from REST, without a request for an archive" |
@@ -410,6 +411,7 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | HL4 | `HyperliquidExchange`: an empty list is a limit | KILLED: same |
 | HL5 | `HyperliquidExchange`: a list that ends with the trade after the hole is wrong | KILLED: five loadHole tests |
 | HL6 | `HyperliquidExchange`: a list of fewer than 10 trades is wrong | KILLED: "gives the limit for a quiet coin whose only trade is the one after the hole" |
+| HL7 | `HyperliquidExchange`: the latest trades given before the limit | survived until the test looked at the first step of the load, then KILLED: "says that there is no history when the latest trades do not reach the hole" |
 | UZ1 | `unzipRows`: chunks not cut at a line end | KILLED: "gives the rows of a large file in batches that never cut a row" |
 | UZ2 | `unzipRows`: several files accepted | KILLED: "refuses a zip with more than one file" |
 | UZ3 | `unzipRows`: the end of the data not checked | KILLED: "fails on a kept archive damaged so that its data starts past its end…" |

@@ -84,7 +84,7 @@ it('throws a `HistoryLimit` for one they do not reach, and yields nothing before
 
 it.each([
   ['is empty', []],
-  ['ends before the hole does', [END_TS - 2000]],
+  ['ends before the hole does', [END_TS - 1]],
 ])(
   'takes a list of the latest trades that %s for a wrong answer, not a limit',
   async (_, times) => {
