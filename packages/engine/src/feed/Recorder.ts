@@ -2,6 +2,7 @@ import type { Interval, Market, SeriesRow, Status, Ticker, Venue } from '@tapelo
 import { MINUTE, baseStepFor } from '@tapelog/core';
 import type { Exchange, StreamHandlers } from '@tapelog/exchanges';
 import type { Segment, Storage } from '../storage/index.ts';
+import { Cleaner } from './Cleaner.ts';
 import { Feed, statusGaps } from './Feed.ts';
 
 const TICKERS_FOR_MS = 10 * MINUTE;
@@ -30,14 +31,17 @@ export class Recorder {
 
   #recordings = new Map<number, Recording>();
 
-  /** Stored markets whose exchange is not connected, with the reason and their segments, which do not change. */
+  /** Stored markets whose exchange is not connected, with the reason and their segments, which only a cleaning changes. */
   #unconnected = new Map<number, { error: string; segments: Segment[] }>();
+
+  #cleaner: Cleaner;
 
   #tickers = new Map<string, { list: Promise<Ticker[]>; until: number }>();
 
   constructor({ storage, exchanges }: Options) {
     this.#storage = storage;
     this.#exchanges = new Map(exchanges.map((exchange) => [keyOf(venueOf(exchange)), exchange]));
+    this.#cleaner = new Cleaner({ storage, onCut: (market) => this.#noteCut(market) });
     for (const market of this.markets()) this.#start(market);
   }
 
@@ -83,7 +87,7 @@ export class Recorder {
     return market;
   }
 
-  /** Stored data stays: when the ticker is added again, only the time in between is loaded. */
+  /** Stored data stays until it is too old to be kept: when the ticker is added again, only the time in between is loaded. */
   stop(id: number) {
     this.#storage.markets.stop(id);
     this.#close(id);
@@ -111,13 +115,23 @@ export class Recorder {
     return [...recorded, ...unconnected];
   }
 
-  /** Saves live data and returns new and changed series. */
+  /** Saves live data and returns new and changed series. Old data is deleted meanwhile, when that is due. */
   flush(): SeriesRow[] {
-    return [...this.#recordings.values()].flatMap(({ feed }) => feed.flush());
+    const rows = [...this.#recordings.values()].flatMap(({ feed }) => feed.flush());
+    void this.#cleaner.run();
+    return rows;
   }
 
+  /** The storage may be closed after this. */
   close() {
+    this.#cleaner.close();
     for (const id of [...this.#recordings.keys()]) this.#close(id);
+  }
+
+  #noteCut(id: number) {
+    this.#recordings.get(id)?.feed.noteCut();
+    const unconnected = this.#unconnected.get(id);
+    if (unconnected) unconnected.segments = this.#storage.segments.list(id);
   }
 
   #start(market: Market) {

@@ -22,6 +22,19 @@ export class MarketStore {
     return rows.map((row) => ({ ...row, steps: stepsFrom(row.baseStep) }));
   }
 
+  /** Every ticker with data, recorded or not. */
+  ids(): number[] {
+    return this.#db.all<{ id: number }>('SELECT id FROM markets ORDER BY id').map(({ id }) => id);
+  }
+
+  /** For the log, recorded or not: several markets can have the same symbol. */
+  nameOf(id: number): string | undefined {
+    return this.#db.get<{ name: string }>(
+      "SELECT exchange || ' ' || type || ' ' || symbol AS name FROM markets WHERE id = ?",
+      id,
+    )?.name;
+  }
+
   /** A ticker added again keeps its id and base step: stored levels are counted in it. Returns the id. */
   add({ exchange, type, symbol, base, contractSize, tickSize, baseStep }: NewMarket): number {
     return this.#db.get<{ id: number }>(
@@ -33,7 +46,7 @@ export class MarketStore {
     )!.id;
   }
 
-  /** Its data stays. */
+  /** Its data stays until it is too old to be kept, see Cleaner. */
   stop(id: number) {
     this.#db.run('UPDATE markets SET recorded = 0 WHERE id = ?', id);
   }

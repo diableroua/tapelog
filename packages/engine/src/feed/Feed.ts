@@ -333,6 +333,11 @@ export class Feed {
     };
   }
 
+  /** Old data was deleted: the stored segments begin later. */
+  noteCut() {
+    this.#readSegments();
+  }
+
   /** Spans without a connection since the last stored trade, up to now. */
   offline(): Interval[] {
     const now =

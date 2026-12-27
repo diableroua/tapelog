@@ -82,11 +82,15 @@ export class SegmentStore {
     return isChanged;
   }
 
-  /** Joins two segments with nothing missing between them. The right one stays: live trades may be extending it. */
+  /**
+   * Joins two segments with nothing missing between them. The right one stays: live trades may be extending it.
+   * It is left as it is when a cleaning deleted the left one meanwhile.
+   */
   join(leftId: number, rightId: number) {
     this.#db.transaction(() => {
       this.#db.run(
-        'UPDATE segments SET (firstId, fromTs) = (SELECT firstId, fromTs FROM segments WHERE id = ?) WHERE id = ?',
+        `UPDATE segments SET firstId = earlier.firstId, fromTs = earlier.fromTs FROM segments AS earlier
+          WHERE earlier.id = ? AND segments.id = ?`,
         ...[leftId, rightId],
       );
       this.#db.run('DELETE FROM segments WHERE id = ?', leftId);

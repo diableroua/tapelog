@@ -1,0 +1,174 @@
+import { setImmediate } from 'node:timers/promises';
+import { DAY, HOUR, MINUTE, type Trade } from '@tapelog/core';
+import type { Exchange } from '@tapelog/exchanges';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Storage } from '../storage/index.ts';
+import { CLOCK_START, clock, freezeClock } from '../testing/clock.ts';
+import { market } from '../testing/market.ts';
+import { openMemory } from '../testing/openMemory.ts';
+import { Cleaner } from './Cleaner.ts';
+import { Feed } from './Feed.ts';
+import { Ingest } from './Ingest.ts';
+
+/** 7 days and 1 hour before the frozen clock, by hand: 10 days less that. */
+const CUT = 2 * DAY + 23 * HOUR;
+
+beforeEach(() => {
+  freezeClock();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+afterEach(() => vi.restoreAllMocks());
+
+const tradeAt = (ts: number): Trade => ({ id: ts, ts, price: 50_000, qty: 1, side: 1 });
+
+/** One segment with a trade at each of the times. */
+function store(storage: Storage, id: number, times: number[]) {
+  const ingest = new Ingest({ storage, market: { ...market, id } });
+  for (const ts of times) ingest.push(tradeAt(ts));
+  ingest.commit(true);
+}
+/** A trade in each of the `count` hours before the cut, so as many portions, and one kept. */
+const hoursBefore = (count: number) => [
+  ...Array.from({ length: count }, (_, i) => CUT - (count - i) * HOUR),
+  CUT + HOUR,
+];
+const countTrades = (storage: Storage, id: number, fromTs = 0) =>
+  storage.bars.volumes(id, fromTs, 12 * DAY, 1).reduce((sum, row) => sum + row.trades, 0);
+
+function setup() {
+  const storage = openMemory();
+  const cuts: number[] = [];
+  const cleaner = new Cleaner({ storage, onCut: (id) => cuts.push(id) });
+  return { storage, cuts, cleaner };
+}
+
+it('deletes what is older than 7 days and 1 hour, for recorded and stopped tickers', async () => {
+  const { storage, cuts, cleaner } = setup();
+  for (const id of [0, 1]) store(storage, id, [CUT - DAY, CUT - 1, CUT, CUT + DAY]);
+  storage.markets.stop(1);
+  await cleaner.run();
+  for (const id of [0, 1]) {
+    expect(storage.bars.range(id, 0, 12 * DAY).map(({ ts }) => ts)).toEqual([CUT, CUT + DAY]);
+    expect(countTrades(storage, id)).toBe(2);
+    expect(storage.series.between(id, 0, CUT)).toEqual([]);
+    expect(storage.segments.list(id)).toMatchObject([{ fromTs: CUT, toTs: CUT + DAY }]);
+  }
+  expect(cuts).toEqual([0, 1]);
+});
+
+it('cleans at the start and then once an hour', async () => {
+  const { storage, cuts, cleaner } = setup();
+  store(storage, 0, [CUT - HOUR, CUT + DAY]);
+  await cleaner.run();
+  expect(cuts).toHaveLength(1);
+  clock.passedMs += 59 * MINUTE;
+  await cleaner.run();
+  expect(cuts).toHaveLength(1);
+  clock.passedMs += MINUTE;
+  await cleaner.run();
+  expect(cuts).toHaveLength(2);
+  expect(storage.segments.list(0)[0]!.fromTs).toBe(CUT + HOUR);
+});
+
+it('does not start a second cleaning while one goes on, however long it takes', async () => {
+  const { storage, cuts, cleaner } = setup();
+  store(storage, 0, hoursBefore(3));
+  const cleaning = cleaner.run();
+  clock.passedMs += 2 * HOUR;
+  await cleaner.run();
+  expect(cuts).toHaveLength(1);
+  await cleaning;
+  await cleaner.run();
+  expect(cuts).toHaveLength(2);
+});
+
+it('lets live trades in between two portions', async () => {
+  const { storage } = setup();
+  store(storage, 0, hoursBefore(20));
+  const exchange: Exchange = {
+    name: 'Binance',
+    type: 'usdm',
+    listTickers: async () => [],
+    openStream: () => () => {},
+    async *loadHole() {
+      // no trades
+    },
+  };
+  const feed = new Feed({ storage, market, exchange });
+  feed.isConnected = true;
+  const cleaner = new Cleaner({ storage, onCut: () => feed.noteCut() });
+
+  let isDone = false;
+  const cleaning = cleaner.run().then(() => {
+    isDone = true;
+  });
+  let pushed = 0;
+  let savedBetween = 0;
+  while (!isDone) {
+    clock.passedMs += 100;
+    feed.push(tradeAt(CLOCK_START + clock.passedMs), true);
+    feed.flush();
+    pushed += 1;
+    if (storage.bars.firstTs(0)! < CUT) savedBetween += 1;
+    await setImmediate();
+  }
+  await cleaning;
+  expect(savedBetween).toBeGreaterThan(1);
+  expect(countTrades(storage, 0, CUT)).toBe(pushed + 1); // and the kept one stored before
+  expect(countTrades(storage, 0)).toBe(pushed + 1);
+  feed.close();
+});
+
+it('goes on with the next ticker when one fails, and tries again an hour later', async () => {
+  const { storage, cleaner } = setup();
+  for (const id of [0, 1]) store(storage, id, hoursBefore(2));
+  storage.markets.stop(0); // the name of a stopped one is known too
+  const error = new Error('disk is full');
+  const deleteRange = storage.bars.deleteRange.bind(storage.bars);
+  const failing = vi.spyOn(storage.bars, 'deleteRange').mockImplementation((id, ...range) => {
+    if (id === 0) throw error;
+    deleteRange(id, ...range);
+  });
+  await cleaner.run();
+  expect(vi.mocked(console.error).mock.calls).toEqual([
+    ['Binance usdm BTCUSDT', 'Cannot delete old data', error],
+  ]);
+  expect([0, 1].map((id) => countTrades(storage, id))).toEqual([3, 1]);
+
+  failing.mockRestore();
+  clock.passedMs += 59 * MINUTE;
+  await cleaner.run();
+  expect(countTrades(storage, 0)).toBe(3);
+  clock.passedMs += MINUTE;
+  await cleaner.run();
+  expect(countTrades(storage, 0)).toBe(1);
+  expect(console.error).toHaveBeenCalledTimes(1);
+});
+
+it('logs a failure to read the tickers instead of stopping the service', async () => {
+  const { storage, cleaner } = setup();
+  const error = new Error('disk error');
+  vi.spyOn(storage.markets, 'ids').mockImplementationOnce(() => {
+    throw error;
+  });
+  await cleaner.run();
+  expect(vi.mocked(console.error).mock.calls).toEqual([['Cannot delete old data', error]]);
+});
+
+it('stops after close', async () => {
+  const { storage, cuts, cleaner } = setup();
+  for (const id of [0, 1]) store(storage, id, hoursBefore(5));
+  const cleaning = cleaner.run();
+  await setImmediate();
+  cleaner.close();
+  const left = countTrades(storage, 0);
+  expect(left).toBeGreaterThan(1); // closed in the middle
+  await cleaning;
+  expect(countTrades(storage, 0)).toBe(left);
+  expect(cuts).toEqual([0]);
+
+  clock.passedMs += HOUR;
+  await cleaner.run();
+  expect(cuts).toEqual([0]);
+  expect(console.error).not.toHaveBeenCalled();
+});
