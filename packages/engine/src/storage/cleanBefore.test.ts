@@ -190,3 +190,16 @@ it('deletes the rank entries of a stopped ticker that has no other rows left, st
     storage.close();
   }
 });
+
+// Rank entries keep their own shorter time (docs/designs/2026-12-27-keep-seven-days.md, Deleting).
+it('deletes series beside which no bar or rank entry is left, but not one known at the time itself', () => {
+  const storage = openMemory();
+  const base = { market: 0, side: 1, startTs: 0, priceBefore: 1, lastPrice: 1 } as const;
+  const ranks = { sizeRank: null, efficiency: null, label: null };
+  const later = { ret10: null, ret60: null, ret300: null, revertedTs: null };
+  const row = { ...base, usd: 1, trades: 1, effectBps: 0, ...ranks, ...later };
+  storage.series.add([0, 5 * HOUR, CUT - 1, CUT, CUT + 1].map((knownTs) => ({ ...row, knownTs })));
+
+  clean(storage, CUT);
+  expect(storage.series.between(0, 0, END).map(({ knownTs }) => knownTs)).toEqual([CUT, CUT + 1]);
+});

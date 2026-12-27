@@ -106,7 +106,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | A run is cut once | `feed/Feed.textIds.test.ts:201`, `packages/exchanges/src/RecentIds.test.ts:226` | proven |
 | A cut needs both trades inside the live segment, never at its first trade | `feed/Feed.textIds.test.ts:380,401` | proven (S8) |
 | A cleaning that deletes the segment before a hole during its load ends the load quietly, nothing more of it is written | `feed/Feed.recovery.test.ts:274` (before the first batch, between two, at the end; the exchange goes on, ends or fails) | proven (GO1–GO4) |
-| A cleaning changes nothing from the kept time on (bars, volumes, series, rank entries) and leaves nothing before it; the time is rounded down to a minute | `storage/cleanBefore.test.ts:58,162` | proven (CL1–CL5) |
+| A cleaning changes nothing from the kept time on (bars, volumes, series, rank entries) and leaves nothing before it, also series beside which no bar or rank entry is left; the time is rounded down to a minute | `storage/cleanBefore.test.ts:58,162,195` | proven (CL1–CL5, CL29, CL30) |
 | A cleaning stopped after any portion and started again ends as an uninterrupted one | `storage/cleanBefore.test.ts:77` (every portion of 36) | proven (CL6) |
 | Segments before the kept time go, the one across it is cut, the last one is only shortened and then extended; other markets stay | `storage/cleanBefore.test.ts:104-151` | proven (CL7–CL11) |
 | The rank entries of a stopped ticker go too, an hour in a portion, even when it has no other rows left; those from the time on and of other markets stay | `storage/cleanBefore.test.ts:173` (stopped after every portion of 4) | proven (CL25–CL28) |
@@ -540,6 +540,8 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | CL26 | `cleanBefore`: rank entries not counted in the first row left | KILLED: "deletes the rank entries of a stopped ticker…" |
 | CL27 | `cleanBefore`: rank entries deleted to 1 ms more, to 1 ms less, or all in the first portion | KILLED: "deletes the rank entries of a stopped ticker…" (1 ms less never ends) |
 | CL28 | `RankStore`: `deleteBefore` or `firstTs` of every market | KILLED: "leaves the other markets alone", "deletes the rank entries of a stopped ticker…" (`firstTs` never ends) |
+| CL29 | `cleanBefore`: series not counted in the first row left | survived until a test with series alone, then KILLED: "deletes series beside which no bar or rank entry is left…" |
+| CL30 | `SeriesStore.deleteRange`: a series known at the end itself deleted | survived until a test with a series at that time, then KILLED: the same |
 | FH1 | `findHole`: a hole before the first segment | KILLED: "gives the same data as one pass when the stream breaks" |
 | FH2 | `findHole`: exactly 1 h not tried, 1 h and 1 ms tried | KILLED: "finds a hole of exactly 1 h, but none of 1 ms more" |
 | FH3 | `findHole`: holes of up to 2 h tried | KILLED: "a break of more than 1 h is a gap at once" |
