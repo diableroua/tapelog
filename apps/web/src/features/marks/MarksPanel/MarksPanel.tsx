@@ -39,9 +39,9 @@ export function MarksPanel({ market: { id, tickSize } }: { market: Market }) {
             ))}
             <th />
           </tr>
-          {view && <MarksSummary own={view.own} all={view.all} />}
         </thead>
         <tbody>
+          {view && <MarksSummary own={view.own} all={view.all} />}
           {view?.marks.map((mark) => (
             <MarkRow key={mark.id} mark={mark} tickSize={tickSize} onRemove={remove} />
           ))}

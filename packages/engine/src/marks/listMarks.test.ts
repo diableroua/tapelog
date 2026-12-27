@@ -45,3 +45,16 @@ it.each([
   const expected = move === null ? null : (expect.closeTo(move, 6) as number);
   expect(listMarks(storage, 0)[0]!.moves).toEqual([expected, null, null]);
 });
+
+it('enters and exits at the first price of a second, not at its last, highest or lowest', () => {
+  const prices = [
+    ...[1000, 900, 1250, 1200].map((price, i) => [2000 + i * 100, price]),
+    ...[1100, 1300, 1050, 1210].map((price, i) => [302_000 + i * 100, price]),
+  ];
+  const storage = storeAll(
+    prices.map(([ts, price], id) => ({ id, ts: ts!, price: price!, qty: 1, side: 1 })),
+  );
+  storage.marks.add({ market: 0, ts: 500, price: 1000, direction: 1 });
+  // By hand: from 1000 to 1100 is 10%.
+  expect(listMarks(storage, 0)[0]!.moves).toEqual([expect.closeTo(1000, 6), null, null]);
+});

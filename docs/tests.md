@@ -126,7 +126,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | `close()` saves the rest, nothing after | `feed/Feed.test.ts:213,252` | proven (S9, FD1) |
 | A restarted stream starts after the last stored trade | `feed/Recorder.test.ts:164,327` | proven (S26, CL24) |
 | Bar cache equals a fresh read | `levels/BarCache.test.ts:41-254` | proven (sampled) |
-| Marks enter 1 s later, exit after the horizon; a price at most 10 s after the needed time counts, for the entry and the exit, else the move is unknown | `marks/listMarks.test.ts:5,34` | proven (S22, MK21, MK29–MK31) |
+| Marks enter 1 s later, exit after the horizon, each at the first price of its second; a price at most 10 s after the needed time counts, for the entry and the exit, else the move is unknown | `marks/listMarks.test.ts:5,34,49` | proven (S22, MK21, MK29–MK31, MK41, MK42) |
 | Results of marks are kept from exactly 27 h after the mark, unknown ones as unknown, and never calculated again, also when their prices are deleted or come later; all that are due or none; until then calculated at every look, so a hole filled before counts | `marks/keepResults.test.ts:27-86`, `marks/listMarks.test.ts:20` | proven (MK15–MK22, MK37, MK38) |
 | A cleaning keeps the results before it deletes the prices, by the clock at which it began; when that fails for a ticker, its prices stay, it is logged with its name, the next ticker is cleaned and it is tried again an hour later, not sooner; nothing after close | `feed/Cleaner.test.ts:184,193,220,242` | proven (MK23–MK26, MK32–MK36, MK39, MK40) |
 | The marks of a version 4 database stay, their results not kept yet | `storage/Storage.test.ts:82` | proven (MK27) |
@@ -285,7 +285,7 @@ All closed except the parts named in "Open items".
 - **`LEAD_MS` in `settle.ts`** (11 s of bars before the first series): S32 (1 s) survives every service test.
 - **`RANK_KEEP_MS` margins:** removing the 24 h window or the retry time fails `Feed.lateFill.test.ts` (S31, S31c); removing the extra hour, the length of the longest hole or both does not (S31b, S31d, S31e). The extra hour is a margin. That the series of a hole of 1 h filled almost 24 h after its end have their whole 24 h is not proven: it needs a test that fills such a hole.
 - **`useReaction` wiring** (first known price, no levels asked before the first status, no redraw on a price tick) needs the DOM: looked at in headless Chrome only.
-- **Marks window wiring** (`MarksPanel`, `MarksSummary`, `useMarks`: which statistics stand in which row, the hint of an empty window, the view replaced after a change) needs the DOM: looked at in headless Chromium only. `own` and `all` swapped in `MarksSummary` would pass the types and every test.
+- **Marks window wiring** (`MarksPanel`, `MarksSummary`, `useMarks`: which statistics stand in which row, the hint of an empty window, the view replaced after a change, a button reached with the keys kept clear of the sticky titles) needs the DOM: looked at in headless Chromium only. `own` and `all` swapped in `MarksSummary` would pass the types and every test.
 - **Feed reference tests** compare with one pass of the same core code: right for "batch equals trade by trade", blind to a wrong rule shared by both (FD3 survives them; the rules have their own tests now).
 
 ## Equivalent mutants
@@ -754,3 +754,5 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | MK38 | `listMarks`: unknown until kept | KILLED: "calculates a result at every look until it is kept…" |
 | MK39 | `Recorder`: the cleaning is not started | KILLED: "cleans a ticker whose exchange is not connected, and shows its new start" |
 | MK40 | `Cleaner`: the marks are deleted with the prices | KILLED: "keeps the results of marks before it deletes their prices" |
+| MK41 | `movesOf`: exit at the last price of the second | KILLED: "enters and exits at the first price of a second, not at its last, highest or lowest" |
+| MK42 | `movesOf`: entry at the last price of the second | KILLED: "enters and exits at the first price of a second, not at its last, highest or lowest" |
