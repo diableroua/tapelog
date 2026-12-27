@@ -16,7 +16,7 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 | packages/exchanges | 29 | 0 | 0 | 0 |
 | packages/engine | 30 | 0 | 0 | 1 |
 | apps/service | 16 | 0 | 0 | 0 |
-| apps/web | 38 | 0 | 0 | 1 |
+| apps/web | 39 | 0 | 0 | 1 |
 | apps/research | 7 | 0 | 0 | 0 |
 | Root rules | 3 | 0 | 0 | 0 |
 | browser-test | 13 | 0 | 0 | 0 |

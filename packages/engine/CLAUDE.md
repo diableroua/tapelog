@@ -1,6 +1,6 @@
 # Engine
 
-Takes trades, stores results in SQLite and reads them back for the screen. Path of a trade: exchange → `Recorder` → `Feed` → `Ingest` → `Storage.save` → `settle` fills in what happened later. Runs in the service today and will run in a Web Worker (see The browser engine in `docs/spec.md`), so it uses only what both have.
+Takes trades, stores results in SQLite and reads them back for the screen. Path of a trade: exchange → `Recorder` → `Feed` → `Ingest` → `Storage.save` → `settle` fills in what happened later. Runs in the service. It was kept free of Node for an engine in the browser, which was dropped on 2026-12-27 (`docs/decisions.md`); the rule below still holds.
 
 ## Where to look
 

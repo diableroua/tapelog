@@ -1,6 +1,6 @@
 # Tapelog specification
 
-**Stages 1 to 4 are done, stage 5 is in progress**, see Stages. Until a step of stage 5 is done, the sections before Stages describe the terminal as it works today, on the local service. The results of stage 1 are in `docs/hypotheses.md`.
+**Stages 1 to 4 are done, stage 5 is in progress**, see Stages. Until a step of stage 5 is done, the sections before Recording on the server describe the terminal as it works today, on the local service. The results of stage 1 are in `docs/hypotheses.md`.
 
 ## Goal
 
@@ -10,6 +10,8 @@ Labels describe the past. A label is called a signal only after it passes a test
 Labels, signals and alerts are optional tools that the user turns on separately. New ones are added only on request, after their results are tracked; alerts are deferred.
 
 **Out of scope:** charts, indicators, order book and limit orders. Accounts and a server database come with stage 6.
+
+**Order of work:** first the frame: receiving, storing and showing trades as a tape and a level table (stage 5). Analytics (stage 7) and trading (stage 8) are separate stages after it.
 
 ## Terms
 
@@ -24,7 +26,7 @@ The numbers are starting values. Tune them only on the training period.
 | Efficiency | Percentile of the effect (0–100) among series of the same size class over the past 24 h. Classes: size percentiles 0–90, 90–99, 99–100 |
 | Retention | Move from the price before the series to the price 10 s, 1 min and 5 min after the series became known |
 
-The first 24 h of trades of a ticker are warm-up and get no percentiles or labels. The same applies to the 24 h after a hole longer than 5 min that cannot be filled. A **short hole** does not restart the warm-up: ranking goes on across it, and it stays visible as missing data. A hole is short when it and the other holes in the 24 h that end where it ends add up to at most 5 min, each counted from the last trade before it to the first trade after it. Series that look large among those known so far are still shown.
+The first 24 h of trades of a ticker are warm-up and get no percentiles or labels. The same applies to the 24 h after a hole longer than 5 min that cannot be filled. A **short hole** does not restart the warm-up: ranking goes on across it, and it stays visible as missing data. The limit of 5 min is a parameter in the code. A hole is short when it and the other holes in the 24 h that end where it ends add up to at most 5 min, each counted from the last trade before it to the first trade after it. Series that look large among those known so far are still shown.
 
 ### Labels
 
@@ -60,7 +62,7 @@ One coin of one market type. A column per exchange that offers the type. The scr
 
 - **Market:** type (spot, USD-M, COIN-M), then a coin listed or recorded on any exchange of that type. Each column shows the coin's ticker on its exchange; where an exchange records several (BTCUSDT and BTCUSDC), the user picks one. Columns can be hidden. Only tickers quoted in dollars or dollar stablecoins are offered. A coin is its priced unit, so `1000PEPE` and `PEPE` are different coins.
 - **Recording:** a column whose exchange does not record the coin offers its most traded ticker; choosing it starts its recording, which goes on in the background until the user stops it. Stored data stays, and a ticker added again loads only what was missed. When nothing is recorded yet, no coin is chosen and the levels window says how to start.
-- **Filters:** period (1h, 4h, 24h, 7d, custom), price step, range around the current price, minimum size, reaction size and horizon, labels. The steps offered are those all shown columns share (else those of the first); a column without the chosen step shows no levels. The step is remembered for the first ticker shown, the minimum size for each ticker. Reaction sizes are 10, 20, 40 and 80 bps; only those of at least one step at the current price of the first shown ticker that has one are offered, or "1 step" when the step is larger than all of them or no price has been known yet. While the remembered size is not offered, the closest larger one is used and shown; the remembered one returns with a finer step. A size that became too small as the price fell is offered again when it exceeds the step by 1%. The current price only limits the choice: at an earlier, lower price one step can still exceed the size shown, and then one step counts.
+- **Filters:** period (1h, 4h, 24h, 7d, custom), price step, range around the current price, minimum size (any number, in thousands of dollars; an empty field says that the top 10% are shown; a number being typed is never changed by new data), reaction size and horizon, labels. The steps offered are those all shown columns share (else those of the first); a column without the chosen step shows no levels. The step is remembered for the first ticker shown, the minimum size for each ticker. Reaction sizes are 10, 20, 40 and 80 bps; only those of at least one step at the current price of the first shown ticker that has one are offered, or "1 step" when the step is larger than all of them or no price has been known yet. While the remembered size is not offered, the closest larger one is used and shown; the remembered one returns with a finer step. A size that became too small as the price fell is offered again when it exceeds the step by 1%. The current price only limits the choice: at an earlier, lower price one step can still exceed the size shown, and then one step counts.
 - **Labels** are off by default. Until the user turns them on, the tape and level rows show none.
 - The tape stands still while the pointer is over it and shows how many new rows are waiting.
 - **Tape row:** time, side, size, effect, efficiency, retention, label. Retention fills in as it becomes known.
@@ -89,13 +91,14 @@ packages/engine uses packages/core for every calculation, and nothing that only 
 - Only the service connects to exchanges. It and the interface listen only on `127.0.0.1` and check `Host` and `Origin`.
 - **Running:** `pnpm start` starts the service, builds the interface and starts it as a second process; it refuses before it builds when the port or the database is in use, as a build replaces the files a running terminal serves. The browser sees one address, `http://127.0.0.1:8377` (`TAPELOG_PORT`), the interface, which passes `/api/` on to the service on a free port. The service is the parent: a stop saves its data and ends both, and when the interface ends by itself, for example as its port is taken, the service stops too.
 - **Server rendering:** the page arrives with the windows in their saved places, the tickers and the venues. Trades, levels and prices are asked for by the browser only. When the service does not answer, the page opens and says that it is connecting.
-- Storage sits behind an interface so that a server can be added later. It works on an open SQLite connection, which the service gives it.
+- Storage works on an open SQLite connection, which the service gives it.
 - **Stored:** 1-second OHLC bars, a "minute × base step" summary, large series with labels, gap intervals. Raw trades are not stored in the database; daily archives can be downloaded again.
 - **Loading:** the live stream starts at once. Behind it, the last 8 days load from daily archives and REST, as far as each exchange allows (see Exchanges below). Until that ends, live series have no efficiency or label.
 - **Quiet and new tickers:** history starts loading after the first live trade. A ticker listed less than 8 days ago starts from its first trade. If the exchange has no data for a part of the history, the terminal shows an error and does not treat that part as empty.
 - **Holes that cannot be filled** do not stop the others from loading. The terminal shows the error and tries again less and less often, at least every 30 min. Every hole still to be filled is tried at each attempt. Failures are counted for each hole on its own: only when nothing of the hole was stored and the connection lasted through the attempt (a failure to store is shown but not counted); reconnections and new holes do not reset the counts of other holes. Attempts follow the hole with the fewest failures that ranking still waits for: 30 s after its first failure, doubling up to 30 min. Errors outside the holes, such as in ranking, and failures to store a hole slow attempts down the same way. When loading a hole has failed for an hour, at least 5 times, and 24 h after it are stored, it becomes permanent: it stays visible as missing data, and ranking starts without it.
 - **Expected limits** of an exchange (see Exchanges below) are not failures: the log gives each one line per market, saying what happens to the gap, and repeats it only when the situation has changed. The status shows them like other errors. Bybit and Hyperliquid have such limits; on Binance and OKX history that is missing is a failure.
 - **Short holes** (see Terms) hold ranking back only until loading that hole has failed 3 times: a new hole is tried at once and then 30 and 90 s later, even when attempts had slowed down for older holes, so about 1.5 min. These times are when its attempts are due: holes are filled one at a time in time order, so a short hole behind a long hole that is loading stays a gap until that load reaches it. Then ranking goes on across the hole, which is still tried again until 24 h after it are stored, and then becomes permanent. A short hole that is tried again is not shown as an error, only as a gap. Filled late, its own series are ranked against the 24 h before them; the series after it keep the ranks they got when they became known, and later series are ranked with its trades, as after a restart. A long hole cut into data whose series are ranked already (see Gaps) is late at once: live series after it wait for ranks while its first 3 attempts fail, unless the terminal restarts meanwhile (then the cut gets one more attempt before ranking goes on), then they are ranked with a new warm-up from the cut, so they get no ranks or labels for 24 h. It is still tried until 24 h after it are stored; filled within the first 3 attempts, the series after it are ranked as if it had never been missing, filled later, series ranked meanwhile keep their missing ranks and only later ones are ranked across it. A late hole that is tried again is not shown as an error, only as a gap.
+- **Faults:** when live trades cannot be saved, the service goes on, shows the error, and the unsaved time becomes a hole that is loaded again. A malformed request gets an error and does not stop the service. A lost and a restored connection are logged, and log lines carry the time. A normal stop closes the database.
 - **One writer:** a database is locked by the process that records into it; a second one refuses to start.
 - **Gaps:** the connector tells which trades may be missing and loads them. Binance and OKX number trades one by one, so a jump in ids shows a gap; Bybit and Hyperliquid ids are not ordered, so only a reconnection or a list of latest trades shows one. After a disconnect or restart the missing trades load the same way. When a list of latest trades shows later that the stream skipped some, or a trade comes late on the same connection, the stored data is cut there and they load as a hole; the live series that spanned the cut stays stored without them. Volume at the joins is exact; one series at a join can be cut or lost.
 - **Exchanges:** what each one allows decides which holes can be filled.
@@ -105,36 +108,47 @@ packages/engine uses packages/core for every calculation, and nothing that only 
   - **Hyperliquid:** no history, only what the terminal records. A subscription sends the last 30 trades and REST the last 10, so only a reconnection or restart of a few seconds (BTC) is bridged; a longer hole stays missing, and a long one restarts the warm-up. A new ticker gets no ranks or labels for its first 24 h. All recorded tickers share one WebSocket connection.
 - Updates reach the interface through server-sent events. Level queries run in worker threads, the markets of a view in parallel; each worker keeps the bars of its markets between queries.
 
-## The browser engine
+## Recording on the server
 
-The target of stage 5. Measured in a trial in Chrome: a day of BTC on Binance loads and is calculated in about 20 s, 7 days in about 2 min and 150 MB of storage.
+The target of stage 5. It replaces the engine in the browser, see `docs/decisions.md`.
 
-- **Where things run:** a Web Worker connects to the exchanges, calculates with `packages/core` and stores the results in SQLite (WASM) in the private file system of the browser. The page only asks the worker and draws. Our server sends the site and never sees market data.
-- **What is loaded:** the chosen coin on the columns shown. Nothing starts by itself for a new user. Loading goes back as far as the chosen period and 2 more days, which ranks and labels need: 3 days for a period of 24 h, 9 for 7 days. A longer period loads only what is missing.
-- **Order:** the live stream first, then history from the newest part to the oldest, in portions of about an hour. Each stored portion appears on the screen at once. Volumes, visits and reactions are shown for the part loaded so far, and the part not loaded yet is shown as a gap that is loading. Efficiency, percentiles and labels come last, when the days before them are there.
-- **Portions** are cut only at a pause of over 50 ms, so that no series is split. A portion and the time it covers are stored in one transaction. The rows do not depend on the order of the portions.
-- **Progress:** a spinner beside the ticker while its history loads, with the part done and the time reached on hover. An error or a limit of the exchange takes its place.
-- **Closing** the tab or the browser during a load asks for confirmation, as far as the browser allows: it shows its own words, only after a click on the page, and not on every phone. After a close the load goes on from the last stored portion.
-- **A closed tab collects nothing.** When the coin is opened again, only the time since then is loaded, where the exchange has it.
-  - **Binance, OKX:** all of it, from archives and REST.
-  - **Hyperliquid:** only live, since it has no history: the time without a tab stays a gap.
-  - **Bybit:** only live, from the moment the coin is opened, as its archive refuses browsers. Earlier time is a gap.
-- **Kept data** stays on the device until the user deletes it or the browser does; the status window shows its size and deletes the data of a coin. When space runs out, loading stops and says so, and nothing is deleted silently. The browser is asked not to clear the storage, and may refuse.
-- **Several tabs:** one tab holds the database (Web Lock) and records; the others ask it, and one of them takes over when it closes.
-- **Clock:** the end of a period and the edge between stored and live trades follow the time of the exchange, not the clock of the device, which may be wrong.
-- **Request limits** count for the address of the user. The browser cannot read the headers that report them, so each connector paces itself.
-- **Settings** (layout, filters, marks) stay in the browser until stage 6.
+- **Market:** only futures quoted in dollars or dollar stablecoins (USD-M and the same perpetuals of the other exchanges). Spot and COIN-M leave the terminal, and with them the choice of the market type.
+- **Who records:** our server, around the clock. The browser only shows. Trades of a ticker are received and calculated once, however many people look at it.
+- **Which coins:** chosen by turnover over the last 24 h, checked every hour.
+  - A coin comes in when its turnover on Binance USD-M reaches $10M. All its Binance USD-M tickers quoted in dollars count together.
+  - On OKX, Bybit and Hyperliquid a ticker of that coin is recorded from $1M. It leaves after three days in a row below $500K, or together with its coin.
+  - A coin leaves after three days in a row below $5M on Binance USD-M.
+  - Only the administrator adds a ticker below the limits, in the settings of the server, with a fixed number of places. Users choose among the recorded coins.
+  - The limits are settings of the server.
+- **What is kept:** the last 7 days, in the form of today (see Stored under Architecture). Older rows are deleted by the server itself.
+- **No loading of history:** a ticker starts empty and fills from the moment its recording starts. The time before is shown as not recorded, never as zero or as "no trades".
+- **Short breaks** (a reconnection, a restart) of up to 1 h are still filled from REST where the exchange allows it. What cannot be filled stays a visible gap. Daily archives are used only by the research.
+- **The screen** offers the recorded coins, with their turnover, so that a user can keep to the most traded ones.
+  - **Tape:** time, side, size, number of trades, effect.
+  - **Levels:** price, buys, sells, delta, trade count, last visit, and the summary across exchanges.
+  - Efficiency, retention, labels, held and broken, and marks leave the screen until stage 7. Their code stays. The size percentile stays too, as it decides which series are kept.
 
-**Steps,** each merged on its own while the terminal keeps working on the service:
+**Expected size.** Estimated on 2026-12-27, a quiet Sunday, from five recorded tickers and the turnover that the exchanges report. The upper figure assumes twice the activity.
 
-1. Put the parts of loading, storage and archives that need Node behind interfaces, with no change of behaviour.
-2. Browser versions of them, with the comparison with Node as an automated test.
-3. The worker for Binance with the lock and the queries of the screen, behind a switch for development.
-4. Portions from the newest, progress, closing and the size of kept data.
-5. OKX, Hyperliquid and Bybit; Firefox and Safari.
-6. The browser engine becomes the only one, and the service is removed.
+| Binance USD-M from | Coins | Tickers | A week on disk | Trades per second, mean |
+|---|---|---|---|---|
+| $10M | 115 | 366 | 11–16 GB | 1,800–3,500 |
+| $20M | 69 | 248 | 9–13 GB | 1,600–3,100 |
+| $50M | 40 | 152 | 7–9 GB | 1,400–2,800 |
+| $100M | 21 | 86 | 5–7 GB | 1,100–2,200 |
+
+One minute of the live streams of these 366 tickers, on the same quiet morning: 830 trades per second, 2,200 in the busiest second, 160 KB/s. Receiving and parsing took a tenth of one core of a desktop computer; calculating and storing are not in it. Hours of strong moves are not measured. The service has been proven on nine tickers.
+
+**Steps,** each merged on its own:
+
+1. Keep 7 days: delete older rows, stop loading history, fill only short breaks, show the time before the recording as not recorded. This also ends "No trades in this period" for a period without any data.
+2. Choose the coins by turnover; connections that carry many tickers.
+3. The screen without analytics, spot and COIN-M. The trade count and the last visit are shown with several exchanges too. Browser tests prove that the pause of the tape, the scroll to the price and the tooltips are connected to their events.
+4. A measured run with all chosen tickers: processor, memory, disk, delay at peaks. It decides the final limits and the size of the server.
 
 ## Testing on history
+
+Rules for tests of labels. The test of levels (`check-levels`) differs: no slippage, no median, and the baseline is the same trade on all visits.
 
 - Entry: the first trade at least 1 s after the label is known.
 - Costs: 5 bps fee per side plus configurable slippage.
@@ -153,15 +167,17 @@ The target of stage 5. Measured in a trial in Chrome: a day of BTC on Binance lo
    Done when: a 1 h run, then a 24 h run, recording one coin on all four exchanges: every gap is explained, minute volumes match the exchange's 1-minute candles, memory use does not keep growing, and the same stream gives identical results in a batch and trade by trade.
 4. **Convenience (done).** Tiled windows, see Screen.
    Done when: on a terminal recording two exchanges, dragging to an edge (left, top, bottom) and to the middle, a drop preview, resizing and cancelling it, closing, reopening, reset and reloading keep the layout as expected, and no other window is mounted again (its element and scroll stay); a hidden tape comes back in its place after other changes; reopened levels go above the tapes; tape titles mark gaps and loading; hovering redraws neither filters nor detail nor marks; a failed save is shown and leaves the file alone; the layout file survives a restart, and a broken one gives the default. Checked in headless Chrome driven over its debugging protocol, with the service on its own database.
-5. **In the browser (in progress).** Each user's browser downloads, calculates and keeps the data of the coin they open, see The browser engine. The local service goes away last.
-   Done when: for the same trades the browser stores the same rows as Node, compared by an automated test; Binance, OKX, Hyperliquid and Bybit work without the service in Chrome, Edge and Firefox, and Safari works or says what it lacks; closing the tab at any moment of a load loses no stored portion and doubles no volume; the browser test of the main scenario passes unchanged in what it expects of the screen.
-6. **Site (not started).** Sign-in with Google and GitHub, users and their settings on a server (NestJS, PostgreSQL), then Docker, a measured load, the choice of a server and automatic deployment. Needs its own specification.
-7. **Trading (not started).** Needs its own specification before any code.
+5. **Recording on the server (in progress).** See Recording on the server. Of the engine in the browser, planned here before, only its first step was built: loading, storage and archives behind interfaces, in `packages/engine`.
+   Done when: a 24 h run with all chosen tickers has no unexplained gaps, and minute volumes match the exchange's 1-minute candles; memory and disk stop growing once 7 days are kept; a coin that crosses a limit comes in and leaves by the rules; the time before a recording is never shown as zero; the delay of the tape at peaks is measured and written down.
+6. **Site (not started).** Sign-in with Google and GitHub, users and their settings on a server (NestJS, PostgreSQL), then Docker, the choice of a server by the measurements of stage 5, and automatic deployment. All of the sign-in lives in NestJS; Next.js only serves the interface. Other services that share the server must keep working. Needs its own specification.
+7. **Analytics (not started).** What to calculate from the recorded trades, beginning with what left the screen in stage 5. Needs its own specification.
+8. **Trading (not started).** Needs its own specification before any code.
 
 ### Groundwork for trading
 
-For now, only keep price step and contract size for each ticker. Requirements for stage 7:
+For now, only keep price step and contract size for each ticker. Requirements for stage 8:
 
+- the smallest order size of each ticker is kept too;
 - execution in a separate module; the exchange is the source of truth for orders and positions;
 - stop and take-profit orders live on the exchange;
 - keys in the OS secure storage, without withdrawal permission;

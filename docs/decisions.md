@@ -1,0 +1,130 @@
+# Decisions
+
+What the owner of the project decided, oldest first. A later entry wins over an earlier one. Entries up to 2026-12-26 were written down on 2026-12-27 from the history of the work.
+
+## 2026-12-20 Market orders only, no charts
+
+- What: the terminal shows executed market orders, as a tape and as a table of price levels. No order book, limit orders, charts or indicators.
+- Why: a limit order can be withdrawn at any moment, an execution is a fact. Without the order book there is much less to store. The terminal should be as light and fast as possible.
+- Replaces: the first plan, which recorded the order book
+
+## 2026-12-20 Facts, not signals
+
+- What: the terminal gives true information and later becomes a tool for testing algorithms and strategies. It is not built on signals.
+- Why: what everybody sees, such as charts, large prints and indicators, gives no advantage.
+- Replaces: the first plan, which was built around signals and alerts
+
+## 2026-12-20 English in the repository
+
+- What: code, comments, documents and skills are in English.
+- Why: not recorded
+- Replaces: nothing
+
+## 2026-12-20 Small modules
+
+- What: independent parts in folders of their own, one component per `.tsx` file, with its styles, constants and helpers beside it.
+- Why: large mixed files are hard to maintain.
+- Replaces: nothing
+
+## 2026-12-20 Guides for modules
+
+- What: each main module has a short `CLAUDE.md` that is read before its code and kept up to date.
+- Why: agents spend fewer tokens and open code only when they need it.
+- Replaces: nothing
+
+## 2026-12-21 Labels and signals are optional
+
+- What: every label and signal is a tool that is set up and turned on separately. Alerts are put off, new tools come only on request.
+- Why: it is not clear yet which of them will work.
+- Replaces: nothing
+
+## 2026-12-22 Short holes do not stop the labels
+
+- What: a hole of up to 5 min that cannot be filled stays visible, but labels go on. A longer one stops them for 24 h.
+- Why: not recorded
+- Replaces: any hole that could not be filled restarted the 24 h
+
+## 2026-12-22 Tiled windows
+
+- What: windows share the screen without overlapping. There is one layout, saved by itself, and a reset. All levels are one window, each tape is its own.
+- Why: not recorded
+- Replaces: a fixed screen
+
+## 2026-12-22 Tests that prove something
+
+- What: behaviour is covered by deterministic tests that each prove a rule. A separate agent writes them.
+- Why: tests written only for coverage are worth nothing.
+- Replaces: nothing
+
+## 2026-12-25 React, Next.js and GitHub Actions
+
+- What: the interface uses React, Next.js with server rendering and React Query. GitHub Actions run the checks and later the deployment.
+- Why: the owner wants a full-stack set of tools in this project.
+- Replaces: Preact and as few dependencies as possible
+
+## 2026-12-25 Airbnb style
+
+- What: the code follows the Airbnb style, with 2 spaces.
+- Why: better formatting
+- Replaces: indents of 4, from 2026-12-20
+
+## 2026-12-25 No licence
+
+- What: the repository is public to read, but nobody may reuse the project.
+- Why: the owner does not want it reused.
+- Replaces: nothing
+
+## 2026-12-25 Sign-in for everybody
+
+- What: anybody can sign in, with Google and other common ways. Users and settings live in NestJS with PostgreSQL.
+- Why: every user can set the terminal up for themselves.
+- Replaces: a terminal for one person
+
+## 2026-12-25 Market data in the browser
+
+- What: each user's browser downloads, calculates and keeps the data of the chosen coin. The server only coordinates. Bybit is shown from the moment a coin is opened.
+- Why: many users at once could overload one server, and it should not collect large amounts of data.
+- Replaces: the local service as the place of recording
+- Replaced on 2026-12-27, see The server records
+
+## 2026-12-25 The server is chosen last
+
+- What: which server is needed, and how large, is decided when the development is finished.
+- Why: only then is it known what it has to carry.
+- Replaces: trying an existing server at once
+
+## 2026-12-26 Comparison with the wishes
+
+- What: at the end of a stage the result, the spec and the wishes are compared. For each difference the owner decides whether the project or the document changes, and decisions are kept here.
+- Why: documents and result should agree, and differences were often deliberate.
+- Replaces: nothing
+
+## 2026-12-27 The server records
+
+- What: the server collects trades itself and keeps them for a week. History is no longer downloaded in bulk, and the engine in the browser is dropped.
+- Why: not every exchange gives its history, and old data only shows a reaction to a distant past, while the terminal is about what happens now. A browser collects only while its page is open.
+- Replaces: Market data in the browser, 2026-12-25, and the loading of the last 8 days
+
+## 2026-12-27 Coins are chosen by turnover
+
+- What: a coin is recorded when it turns over at least $10M in 24 h on Binance, and then on every other exchange where it reaches $1M. This is checked every hour. A coin leaves after three days below $5M, a ticker on another exchange below $500K. Only the administrator adds others. The limits are settings.
+- Why: it limits storage and the stream of trades. Coins with a small turnover are considered poor for trading.
+- Replaces: a ticker is recorded when a user chooses it
+
+## 2026-12-27 The frame first, analytics later
+
+- What: the work is now only about receiving, storing and showing data. Analytics is a stage of its own, as trading is. The analytics that exist leave the screen until then.
+- Why: the focus is on the data first.
+- Replaces: efficiency, labels, reactions and marks as part of the main screen
+
+## 2026-12-27 Only USD-M futures
+
+- What: spot and COIN-M leave the terminal.
+- Why: the trading will rather be scalping, and USD-M is the most active and liquid market.
+- Replaces: the choice between spot, USD-M and COIN-M, from 2026-12-20
+
+## 2026-12-27 Development by the process of Superpowers
+
+- What: design, plan, tests first, independent review, merge. It also chooses the models, so the project keeps no scoring of its own.
+- Why: the next stage deletes stored data and carries a much larger load, where mistakes are expensive.
+- Replaces: choosing a model by a score, from 2026-12-25
