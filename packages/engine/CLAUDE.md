@@ -12,7 +12,7 @@ Takes trades, stores results in SQLite and reads them back for the screen. Path 
 - Tables: `storage/migrations.ts` and one class per table group next to it. What SQLite has to offer: `storage/Connection.ts`
 - Deleting old rows: `feed/Cleaner.ts` decides when and how much is kept, `storage/cleanBefore.ts` deletes
 - Level table: `levels/levelRows.ts`, `levels/levelDetail.ts`; several markets and their summary: `levels/levelsView.ts`; bars kept between queries, within a budget: `levels/BarCache.ts`
-- Gaps: `storage/gapsOf.ts`, for levels and the status; after the last stored trade only spans without a connection count (`Feed.offline`)
+- Gaps: `storage/gapsOf.ts`, for levels and the status; after the last stored trade only spans without a connection count (`Feed.offline`), and the time before the first segment is no gap (`unrecordedIn`)
 - Marks with their results: `marks/listMarks.ts`
 
 ## Rules

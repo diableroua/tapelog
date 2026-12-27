@@ -8,6 +8,7 @@ import {
   marketOf,
   recordedOf,
   unionOfBases,
+  stopTexts,
 } from './helpers';
 
 const ticker = (symbol: string, base: string, volumeUsd: number) =>
@@ -137,4 +138,11 @@ it('lists the recorded tickers of a coin on an exchange', () => {
   const coin = { type: 'usdm', base: 'BTC' } as const;
   expect(recordedOf(markets, 'Binance', coin).map(({ id }) => id)).toEqual([0, 1]);
   expect(recordedOf(markets, 'OKX', coin)).toEqual([]);
+});
+
+it('says how long the data of a stopped ticker stays', () => {
+  expect(stopTexts('BTCUSDT', 'Binance')).toEqual({
+    question: 'Stop recording BTCUSDT on Binance? Stored data stays for 7 days.',
+    hint: 'Stop recording BTCUSDT. Stored data stays for 7 days',
+  });
 });

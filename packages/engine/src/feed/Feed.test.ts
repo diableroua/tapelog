@@ -125,7 +125,8 @@ it('asks for nothing before the first trade of a new ticker', async () => {
   expect(feed.status()).toMatchObject({
     error: null,
     loadingTs: null,
-    gaps: [{ fromTs: 0, toTs: all[0]!.ts }],
+    dataFromTs: all[0]!.ts,
+    gaps: [],
   });
 });
 
@@ -142,10 +143,8 @@ it('a break of more than 1 h is a gap at once', async () => {
   expect(feed.status()).toMatchObject({
     error: null,
     loadingTs: null,
-    gaps: [
-      { fromTs: 0, toTs: all[0]!.ts },
-      { fromTs: all[LIVE - 1]!.ts, toTs: all[c]!.ts },
-    ],
+    dataFromTs: all[0]!.ts,
+    gaps: [{ fromTs: all[LIVE - 1]!.ts, toTs: all[c]!.ts }],
   });
   // A new warm-up: large series are kept without ranks, and nothing waits.
   expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
@@ -310,7 +309,8 @@ it('loads nothing before the first trade', () => {
     lastTs: null,
     price: null,
     loadingTs: null,
-    gaps: [{ fromTs: 0, toTs: NOW }],
+    dataFromTs: null,
+    gaps: [],
   });
 });
 
@@ -365,10 +365,7 @@ it('fills the holes it can and ranks again 24 h after one it does not try', asyn
   await idle(feed);
   // The hole stays visible, and nobody asks for it.
   expect(feed.status().error).toBeNull();
-  expect(feed.status().gaps).toEqual([
-    { fromTs: 0, toTs: all[0]!.ts },
-    { fromTs: all[a - 1]!.ts, toTs: all[b]!.ts },
-  ]);
+  expect(feed.status().gaps).toEqual([{ fromTs: all[a - 1]!.ts, toTs: all[b]!.ts }]);
   expect(asked).toEqual([d]);
   const coveredTs = all[b]!.ts + DAY;
   const series = storage.series.since(0, 0);
@@ -538,7 +535,7 @@ it('shows the part of a hole loaded so far in its status, before the hole is don
   await ready(storage, feed, start);
   // The first batch is kept back; from the second on each is saved, and the gap starts after it.
   expect(seen).toEqual([start, trades[2]!.ts, trades[3]!.ts]);
-  expect(feed.status().gaps).toEqual([{ fromTs: 0, toTs: start }]);
+  expect(feed.status()).toMatchObject({ dataFromTs: start, gaps: [] });
 });
 
 it('gives the same ranks when the first attempts to load fail', { timeout: 60_000 }, async () => {

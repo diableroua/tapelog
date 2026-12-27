@@ -124,3 +124,9 @@ export function exchangesOf(
   const stored = markets.filter((market) => market.type === type).map((market) => market.exchange);
   return [...new Set([...names, ...stored])];
 }
+
+/** What is asked before a recording is stopped, and the hint of its button. */
+export const stopTexts = (symbol: string, exchange: string) => ({
+  question: `Stop recording ${symbol} on ${exchange}? Stored data stays for 7 days.`,
+  hint: `Stop recording ${symbol}. Stored data stays for 7 days`,
+});

@@ -31,13 +31,16 @@ interface Options {
   exchange: Exchange;
 }
 
-/**
- * All gaps up to now, see Status.gaps: time before the first stored trade is missing too. One entry per hole that
- * was never filled, so the list grows slowly over months; the interface needs all of it for custom periods.
- */
-export function statusGaps(segments: Segment[], offline: Interval[]) {
+/** Where the stored data begins and all gaps in it up to now: the interface needs all of them for custom periods. */
+export function storedTime(
+  segments: Segment[],
+  offline: Interval[],
+): Pick<Status, 'dataFromTs' | 'gaps'> {
   const now = Date.now();
-  return gapsOf(segments, 0, now, offline, now);
+  return {
+    dataFromTs: segments[0]?.fromTs ?? null,
+    gaps: gapsOf(segments, 0, now, offline, now),
+  };
 }
 
 const LOAD_FAILED = 'Cannot fill a gap';
@@ -307,7 +310,7 @@ export class Feed {
         this.#loader.loadingTs ??
         (this.#isRanking || this.#isSettling ? (this.#last?.ts ?? null) : null),
       error: this.#saveError ?? this.#loadError ?? this.#rankError ?? this.#cutError,
-      gaps: statusGaps(this.#segments, this.offline()),
+      ...storedTime(this.#segments, this.offline()),
     };
   }
 

@@ -53,10 +53,7 @@ it('a hole that meets a limit of the exchange is permanent at once', async () =>
   await idle(feed); // the clock stands still: no attempt after the first is due
   expect(asked()).toEqual([c]);
   expect(feed.status().error).toBeNull();
-  expect(feed.status().gaps).toEqual([
-    { fromTs: 0, toTs: all[0]!.ts },
-    { fromTs: all[LIVE - 1]!.ts, toTs: all[c]!.ts },
-  ]);
+  expect(feed.status().gaps).toEqual([{ fromTs: all[LIVE - 1]!.ts, toTs: all[c]!.ts }]);
   // Ranking went on, with a new warm-up as the hole is longer than 5 min.
   expect(storage.ranks.firstUnrankedTs(0)).toBeNull();
   expect(storage.ranks.lastRankedTs(0)).toBeGreaterThan(all[c]!.ts);

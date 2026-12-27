@@ -4,4 +4,4 @@ export type { RankEntry } from './RankStore.ts';
 export type { Segment } from './SegmentStore.ts';
 export type { RankFields, SettledRow } from './SeriesStore.ts';
 export { cleanBefore } from './cleanBefore.ts';
-export { gapsOf } from './gapsOf.ts';
+export { gapsOf, unrecordedIn } from './gapsOf.ts';

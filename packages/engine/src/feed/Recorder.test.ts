@@ -125,7 +125,8 @@ const idle = (market: number) => ({
   lastTs: null,
   price: null,
   loadingTs: null,
-  gaps: [{ fromTs: 0, toTs: CLOCK_START }],
+  dataFromTs: null,
+  gaps: [],
 });
 
 it('skips a stored ticker whose exchange is not connected', async () => {
@@ -204,14 +205,13 @@ it('counts the time without a connection since the last trade as missing, but no
   const stream = streams.get('Binance:usdm:ETHUSDT')!;
   const gaps = () => recorder.status().find((item) => item.market === 1)!.gaps;
   const now = () => Date.now();
-  const before = { fromTs: 0, toTs: 5 * DAY }; // nothing recorded before
   // A restart after downtime: the downtime is missing until the first trade comes.
   clock.passedMs += SECOND;
   stream.onState(true);
   const restart = { fromTs: 6 * DAY, toTs: now() };
-  expect(gaps()).toEqual([before, restart]);
+  expect(gaps()).toEqual([restart]);
   clock.passedMs += HOUR; // quiet, but connected
-  expect(gaps()).toEqual([before, restart]);
+  expect(gaps()).toEqual([restart]);
   expect(recorder.offline(1)).toEqual([restart]);
 
   stream.onTrade({ id: 3, ts: now(), price: 60, qty: 1, side: 1 }, false);
@@ -222,7 +222,7 @@ it('counts the time without a connection since the last trade as missing, but no
   stream.onTrade({ id: 4, ts: now(), price: 60, qty: 1, side: 1 }, true);
   recorder.flush();
   const lastTs = now();
-  expect(gaps()).toEqual([before, { fromTs: 6 * DAY, toTs: lastTs - SECOND }]);
+  expect(gaps()).toEqual([{ fromTs: 6 * DAY, toTs: lastTs - SECOND }]);
 
   // A reconnection of 2 s on a quiet market is a short gap.
   clock.passedMs += MINUTE;
@@ -296,19 +296,22 @@ it('a ticker silent for 8 days continues its segment', async () => {
   storage.segments.add(1, old);
   const { streams, recorder } = setup(['Binance:usdm'], storage);
   const stream = streams.get('Binance:usdm:ETHUSDT')!;
-  const gaps = () => recorder.status().find((item) => item.market === 1)!.gaps;
+  const status = () => recorder.status().find((item) => item.market === 1)!;
   stream.onState(true);
   stream.onTrade({ id: 5, ts: CLOCK_START, price: 60, qty: 1, side: 1 }, false);
   recorder.flush();
   await finishWork();
   // A gap of a day is never filled: only the cleaning makes the feed read its segments again.
-  expect(gaps()).toContainEqual({ fromTs: old.toTs, toTs: CLOCK_START });
+  expect(status()).toMatchObject({
+    dataFromTs: old.fromTs,
+    gaps: [{ fromTs: old.toTs, toTs: CLOCK_START }],
+  });
   const { id } = storage.segments.list(1).at(-1)!;
 
   clock.passedMs += 8 * DAY;
   recorder.flush();
   await finishWork();
-  expect(gaps()).toEqual([{ fromTs: 0, toTs: CLOCK_START }]); // only the time before the data
+  expect(status()).toMatchObject({ dataFromTs: CLOCK_START, gaps: [] });
   const ts = Date.now();
   stream.onTrade({ id: 6, ts, price: 60, qty: 1, side: 1 }, true);
   recorder.flush();
@@ -317,7 +320,7 @@ it('a ticker silent for 8 days continues its segment', async () => {
   ]);
   const volumes = storage.bars.volumes(1, 0, ts + HOUR, 1);
   expect(volumes.map(({ trades }) => trades)).toEqual([1]);
-  expect(gaps()).toEqual([{ fromTs: 0, toTs: CLOCK_START }]);
+  expect(status()).toMatchObject({ dataFromTs: CLOCK_START, gaps: [] });
   recorder.close();
 });
 
@@ -330,10 +333,10 @@ it('cleans a ticker whose exchange is not connected, and shows its new start', a
   recorder.flush();
   await finishWork();
   expect(storage.bars.firstTs(1)).toBe(KEPT_FROM);
-  expect(recorder.status().find((item) => item.market === 1)!.gaps).toEqual([
-    { fromTs: 0, toTs: KEPT_FROM },
-    { fromTs: KEPT_FROM + HOUR, toTs: CLOCK_START },
-  ]);
+  expect(recorder.status().find((item) => item.market === 1)).toMatchObject({
+    dataFromTs: KEPT_FROM,
+    gaps: [{ fromTs: KEPT_FROM + HOUR, toTs: CLOCK_START }],
+  });
   recorder.close();
 });
 
@@ -351,10 +354,7 @@ it('cleans a ticker that is stopped and added again meanwhile', async () => {
   expect(storage.bars.firstTs(1)).toBeLessThan(KEPT_FROM); // still being cleaned
   await finishWork();
   expect(storage.bars.firstTs(1)).toBe(KEPT_FROM);
-  expect(recorder.status().find((item) => item.market === 1)!.gaps[0]).toEqual({
-    fromTs: 0,
-    toTs: KEPT_FROM,
-  });
+  expect(recorder.status().find((item) => item.market === 1)!.dataFromTs).toBe(KEPT_FROM);
   expect(log).not.toHaveBeenCalled();
   recorder.close();
 });

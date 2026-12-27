@@ -10,13 +10,12 @@ export interface Status {
   connected: boolean;
   lastTs: number | null;
   price: number | null;
-  /** Time reached by the history loader, null when nothing is loading. */
+  /** Time reached in filling a gap or ranking the series after it, null when nothing is going on. */
   loadingTs: number | null;
   error: string | null;
-  /**
-   * Every part without stored data up to now, in time order, by the rule of `LevelColumn.gaps`; the first starts at
-   * 0, before anything was recorded.
-   */
+  /** Where the stored data begins, null when nothing is stored. The time before it was not recorded. */
+  dataFromTs: number | null;
+  /** Every part without stored data after `dataFromTs` up to now, in time order, by the rule of `LevelColumn.gaps`. */
   gaps: Interval[];
 }
 

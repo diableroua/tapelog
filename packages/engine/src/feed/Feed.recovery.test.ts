@@ -110,8 +110,7 @@ it('does not pass a hole after one error, and settles series meanwhile', async (
   expect(storage.ranks.lastRankedTs(0)).toBeLessThan(all[LIVE]!.ts);
   passHours(0.1);
   await idle(feed);
-  const before = { fromTs: 0, toTs: all[0]!.ts }; // before the first trade
-  expect(feed.status()).toMatchObject({ error: null, gaps: [before] });
+  expect(feed.status()).toMatchObject({ error: null, gaps: [] });
   expect(storage.segments.list(0)).toMatchObject([{ fromTs: all[0]!.ts }]);
   expect(countTrades(storage)).toBe(end);
   expectAlmostAll(storage, LIVE, end);

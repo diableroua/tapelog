@@ -44,8 +44,8 @@ const BUY_200K = timedRow(2 * MINUTE, 'Buy 200K 100100.0 +10.00 · ·');
 /** Nothing was traded in the 10 s before 5 min had passed, so the price then is unknown: a dot. */
 const SELL_300K = timedRow(3 * MINUTE, 'Sell 300K 100000.0 +9.99 +20.0 ·');
 
-/** The status of the time before the first trade, from the start of the period. */
-const BEFORE = `Missing in this period: (?:\\d\\d\\.\\d\\d )?\\d\\d:\\d\\d – ${clock(0, 5)}`;
+/** Where the data begins, with the first trade. */
+const DATA_FROM = `Data from ${clock(0, 5)}`;
 
 const LEVEL_100000 = '100000 ≥480K 0/0 480K −240K 3 1/1';
 
@@ -101,7 +101,13 @@ test('shows the recorded ticker with its tape and levels', async ({ page }) => {
   // Entered from above at minute 3; at minute 34 350 higher: held.
   await expect(levelRow(page, '99900 ≥10K 0/0 10K −10K 1 1/0')).toBeVisible();
   await expect(windowOf(page, 'Levels').getByRole('row')).toHaveCount(5); // with the heads
-  await expect(status).toContainText(new RegExp(`${BEFORE}$`)); // and no gap after it
+  // The time before the first trade was not recorded. That is no gap and no warning.
+  await expect(status).toContainText(new RegExp(`${DATA_FROM}$`));
+  await expect(status.getByText(/^Data from/)).not.toHaveClass(/warn/);
+  await expect(windowOf(page, TAPE).getByRole('img', { name: 'Warning' })).toHaveCount(0);
+  const levels = windowOf(page, 'Levels');
+  await expect(levels).toContainText(new RegExp(`${DATA_FROM}: volume is partial`));
+  await expect(levels).not.toContainText('No trades in this period');
 });
 
 test('lists the visits and series of a level that is clicked, and marks it in the tape', async ({
@@ -243,7 +249,9 @@ test.describe('after trades were lost', () => {
   test.use({ history: { parts: [MORNING, LATER] } });
 
   test('shows the gap as a gap', async ({ page }) => {
-    const gap = new RegExp(`${BEFORE}, ${clock(3 * MINUTE, 5)} – ${clock(33 * MINUTE, 5)}`);
+    const gap = new RegExp(
+      `Missing in this period: ${clock(3 * MINUTE, 5)} – ${clock(33 * MINUTE, 5)}`,
+    );
     await expect(windowOf(page, 'Status')).toContainText(gap);
     await windowOf(page, TAPE).getByRole('img', { name: 'Warning' }).hover();
     await expect(page.getByRole('tooltip')).toContainText(gap);
@@ -252,11 +260,25 @@ test.describe('after trades were lost', () => {
     // neither enters the level at minute 33, as where it came from is unknown, nor decides the visit of minute 3.
     const levels = windowOf(page, 'Levels');
     await expect(levels).toContainText('incomplete: Binance');
-    await expect(levels).toContainText('Gaps in this period: volume is partial');
+    await expect(levels).toContainText(new RegExp(`${DATA_FROM}, with gaps: volume is partial`));
     await expect(levelRow(page, '100000 ≥480K 0/0 480K −240K 2 –')).toBeVisible();
 
     // The exchange no longer has the trades, so nothing waits for them: the series after the gap are ranked at once,
     // against those before it too, and the 10 000 dollars at minute 34 are too small for the tape.
     await expectTape(page, [SELL_300K, BUY_200K]);
+  });
+});
+
+test.describe('in a period that is recorded whole', () => {
+  // Two hours of recording, the last trades inside its second hour.
+  const RECENT = [trade(100 * MINUTE, 1, 0.1, 100_250), trade(101 * MINUTE, -1, 1, 100_000)];
+  test.use({ history: { parts: [[...MORNING, ...LATER, ...RECENT]] } });
+
+  test('gives whole volumes and lets the exchange confirm', async ({ page }) => {
+    await page.getByRole('button', { name: '1h', exact: true }).click();
+    // The larger of two volumes confirms, and nothing is "at least". Entered from above, with no trade since.
+    await expect(levelRow(page, '100000 100K 1/1 100K −100K 1 –')).toBeVisible();
+    await expect(windowOf(page, 'Levels')).not.toContainText(/incomplete|partial/);
+    await expect(windowOf(page, 'Status')).not.toContainText('Data from');
   });
 });

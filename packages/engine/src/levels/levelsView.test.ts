@@ -1,5 +1,5 @@
 import type { Interval, Market } from '@tapelog/contracts';
-import type { Side } from '@tapelog/core';
+import { MINUTE, type Side } from '@tapelog/core';
 import { expect, it, vi } from 'vitest';
 import { Ingest } from '../feed/Ingest.ts';
 import type { Storage } from '../storage/index.ts';
@@ -124,7 +124,10 @@ it('gives a single market its usual rows and a summary of them', () => {
   const rows = levelRows(storage, new BarCache(storage), template, day);
   const view = viewOf(storage, [template], day);
   expect(view.columns).toEqual([
-    { market: 0, shift: 0, offset: 0, rows, gaps: [], isIncomplete: false },
+    {
+      ...{ market: 0, shift: 0, offset: 0, rows, gaps: [], isIncomplete: false },
+      ...{ dataFromTs: trades[0]!.ts, isRecorded: true },
+    },
   ]);
   expect(view.summary.map(({ level, buyUsd, sellUsd }) => ({ level, buyUsd, sellUsd }))).toEqual(
     rows.map(({ level, buyUsd, sellUsd }) => ({ level, buyUsd, sellUsd })),
@@ -147,9 +150,11 @@ it('tells the missing time of each column, so an incomplete summary can be shown
   expect(view.columns.map((column) => column.gaps)).toEqual([
     [],
     [{ fromTs: 2000, toTs: 10_000 }],
-    [{ fromTs: 0, toTs: 5000 }],
-    [{ fromTs: 0, toTs: 60_000 }], // nothing stored
+    [], // not recorded before its first trade, which is no gap
+    [], // nothing stored
   ]);
+  expect(view.columns.map((column) => column.dataFromTs)).toEqual([0, 0, 5000, null]);
+  expect(view.columns.map((column) => column.isRecorded)).toEqual([true, true, true, false]);
   expect(
     viewOf(storage, [1].map(marketWithId), { ...query, fromTs: 3000, toTs: 8000 }).columns[0]!.gaps,
   ).toEqual([{ fromTs: 3000, toTs: 8000 }]);
@@ -242,6 +247,56 @@ it('ends the gaps of a period that reaches into the future now', () => {
   expect(view.columns.map((column) => column.gaps)).toEqual([
     [],
     [{ fromTs: 2000, toTs: 100_000 }],
-    [{ fromTs: 0, toTs: 100_000 }], // nothing stored
+    [], // nothing stored
   ]);
+});
+
+it.each([
+  ['5 min', 300_000, false, [0, 1]],
+  ['5 min and 1 ms', 300_001, true, [0]],
+])(
+  'counts data that begins %s after the period as missing volume',
+  (_, startTs, isIncomplete, confirming) => {
+    const storage = openMemory();
+    store(storage, 0, 1, 0, Array(303).fill(50_005), Array(303).fill(1)); // a trade every second
+    store(storage, 1, 1, startTs, [50_005, 50_005], [1, 1]);
+    const view = viewOf(storage, [0, 1].map(marketWithId), { ...query, toTs: 303_000 });
+    expect(view.columns[1]).toMatchObject({
+      dataFromTs: startTs,
+      gaps: [],
+      isRecorded: true,
+      isIncomplete,
+    });
+    expect(view.summary.map((row) => row.confirmedBy)).toEqual([confirming]);
+  },
+);
+
+it('adds the time before the data to the gaps', () => {
+  const storage = openMemory();
+  store(storage, 0, 1, 180_000, [50_005], [1]); // 3 min not recorded
+  store(storage, 0, 1, 301_000, [50_005], [1]); // and a gap of 2 min and 1 s
+  const [column] = viewOf(storage, [marketWithId(0)], { ...query, toTs: 302_000 }).columns;
+  expect(column).toMatchObject({
+    gaps: [{ fromTs: 180_000, toTs: 301_000 }],
+    isIncomplete: true,
+  });
+});
+
+it('tells a period without any recording from one without trades', () => {
+  const storage = openMemory();
+  store(storage, 0, 1, 2 * MINUTE, [50_005], [1]);
+  store(storage, 0, 1, 5 * MINUTE, [50_005], [1]); // after a gap of 3 min
+  const columnOf = (from: number, to: number, offline: Interval[] = []) => {
+    const period = { ...query, fromTs: from * MINUTE, toTs: to * MINUTE };
+    return viewOf(storage, [marketWithId(0)], period, new Map([[0, offline]])).columns[0]!;
+  };
+  // Before the data, and inside the gap
+  expect(columnOf(0, 2)).toMatchObject({ isRecorded: false, gaps: [], rows: [] });
+  expect(columnOf(3, 4)).toMatchObject({ isRecorded: false, rows: [] });
+  // After the last trade: connected and quiet, or without a connection
+  expect(columnOf(6, 7)).toMatchObject({ isRecorded: true, gaps: [], rows: [] });
+  const offline = [{ fromTs: 5 * MINUTE, toTs: 9 * MINUTE }];
+  expect(columnOf(6, 7, offline)).toMatchObject({ isRecorded: false, rows: [] });
+  // A single trade between missing times was recorded.
+  expect(columnOf(3, 7, offline)).toMatchObject({ isRecorded: true });
 });

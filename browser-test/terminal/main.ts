@@ -33,16 +33,17 @@ process.once('message', async ({ parts }: History) => {
 
   parts.forEach((part, i) => send(part, i === 0));
   /**
-   * Whether all of it is stored and ranked: until the last part is saved, the time up to now is missing or a gap is not
-   * known yet. There is one gap before each part.
+   * Whether all of it is stored and ranked: until the first part is saved there is no start of the data, and until the
+   * last one is saved a gap is not known yet. There is one gap between two parts.
    */
   const isRecorded = async () => {
     const statuses = (await (await fetch(`${url}/api/status`)).json()) as Status[];
     return statuses.some(
-      ({ lastTs, loadingTs, gaps }) =>
+      ({ lastTs, loadingTs, dataFromTs, gaps }) =>
         lastTs !== null &&
         loadingTs === null &&
-        gaps.length === parts.length &&
+        dataFromTs !== null &&
+        gaps.length === parts.length - 1 &&
         gaps.every(({ toTs }) => toTs <= lastTs),
     );
   };

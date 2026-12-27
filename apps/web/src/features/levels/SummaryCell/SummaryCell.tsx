@@ -9,7 +9,7 @@ interface Props {
   step: number;
   summary: SummaryRow | undefined;
   maxUsd: number;
-  /** Exchange of each market that can confirm: aligned and without gaps of over 5 min in total in the period. */
+  /** Exchange of each market that can confirm: aligned and not incomplete. */
   names: Map<number, string>;
   /** Some aligned market is incomplete: the volume is a partial sum. */
   isPartial: boolean;

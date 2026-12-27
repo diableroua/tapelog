@@ -10,7 +10,7 @@ Shows service data and calculates nothing about the market itself. Next.js (App 
 - Market type, coin, ticker per exchange, start and stop of a recording: `features/markets/`
 - Filters, the saved view (coin, hidden and chosen columns), steps: `features/filters/`, rules in `features/filters/helpers.ts`. Levels of all columns on the reference scale, summary, details: `features/levels/`, start with `LevelsGrid`
 - Tape, pause, live updates of rows: `features/tape/`, start with `features/tape/useTape.ts`
-- Connection, loading, gaps (status window, and a mark in each tape title): `features/status/`. Gaps come from the service (`Status.gaps`, all of them); the interface only cuts them to the period
+- Connection, loading, gaps (status window, and a mark in each tape title): `features/status/`. Gaps and the start of the data come from the service (`Status.gaps`, all of them, `Status.dataFromTs`); the interface only cuts gaps to the period
 - U and D marks: `features/marks/`. Formats: `lib/format.ts`. Shared colours, one meaning each: `styles/base.css`. Requests and the live stream: `api/client.ts`, `api/liveStream.ts`. Defaults of React Query: `api/createQueryClient.ts`; repeated requests: `hooks/polling.ts`; queries used in several places: `queries.ts` of a feature
 
 ## Rules
@@ -19,7 +19,7 @@ Shows service data and calculates nothing about the market itself. Next.js (App 
 - Dependencies go one way: `app` → `features` → `components` → `hooks` → `lib`, `api`. A feature never imports another feature.
 - One component per `.tsx` file, in a folder of its own with `index.ts` and, when needed, a CSS module with the same name. Types, constants, helpers and hooks sit next to the components that share them. Helpers have tests.
 - Do not present labels or levels as signals. Show unknown values as unknown, not as zero. Labels are off until the user turns them on.
-- A column marked `isIncomplete` (gaps of over 5 min in total in the period) makes the summary incomplete: its volume is a partial sum and the column does not confirm. Shorter gaps are still shown.
+- A column marked `isIncomplete` (gaps and the time before its data of over 5 min in total in the period) makes the summary incomplete: its volume is a partial sum and the column does not confirm. Shorter gaps are still shown.
 - `levelOf` is the only `core` function used here. A column's level minus its shift is the reference level; a column that is not aligned is shown at its own prices.
 
 ## Not visible from the code

@@ -3,7 +3,7 @@ import { MINUTE, baseStepFor } from '@tapelog/core';
 import type { Exchange, StreamHandlers } from '@tapelog/exchanges';
 import type { Segment, Storage } from '../storage/index.ts';
 import { Cleaner } from './Cleaner.ts';
-import { Feed, statusGaps } from './Feed.ts';
+import { Feed, storedTime } from './Feed.ts';
 
 const TICKERS_FOR_MS = 10 * MINUTE;
 
@@ -110,7 +110,7 @@ export class Recorder {
       price: null,
       loadingTs: null,
       error,
-      gaps: statusGaps(segments, [{ fromTs: 0, toTs: Date.now() }]),
+      ...storedTime(segments, [{ fromTs: 0, toTs: Date.now() }]),
     }));
     return [...recorded, ...unconnected];
   }
