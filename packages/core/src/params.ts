@@ -26,3 +26,6 @@ export const areShortHoles = (holes: { fromTs: number; toTs: number }[]): boolea
 
 /** A price is not known when the first trade after a moment comes later than this. */
 export const MAX_LAG_MS = 10_000;
+
+/** Fees of following a mark, entry and exit together. */
+export const MARK_FEES_BPS = 10;

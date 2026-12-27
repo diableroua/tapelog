@@ -3,7 +3,8 @@ import { MINUTE, SECOND, toBps } from '@tapelog/core';
 import type { Storage } from '../storage/index.ts';
 
 const ENTRY_DELAY_MS = SECOND;
-const HORIZONS_MS = [5, 15, 60].map((min) => min * MINUTE);
+/** Order of Mark.moves. */
+export const HORIZONS_MS = [5, 15, 60].map((min) => min * MINUTE);
 /** No price this close to the needed time means a data gap. */
 const MAX_LAG_MS = 10 * SECOND;
 

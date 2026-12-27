@@ -7,6 +7,7 @@ export {
   type LevelRow,
   type LevelsView,
   type Mark,
+  type MarksView,
   type Market,
   type MarketType,
   type SeriesRow,

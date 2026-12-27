@@ -240,12 +240,18 @@ it('adds a mark at the current time, not at the last trade, and deletes it', asy
   const now = Date.UTC(2026, 11, 23, 12);
   vi.useFakeTimers({ toFake: ['Date'], now });
   try {
+    const nothing = Array(3).fill({ mean: null, correct: null, count: 0 });
     const added = JSON.parse((await call('POST', '/api/marks?market=0&direction=1', own)).body);
     // The live price is 100 and the last trade at 5000.
-    expect(added).toMatchObject([
-      { market: 0, ts: now, price: 100, direction: 1, moves: [null, null, null] },
-    ]);
-    expect((await call('DELETE', `/api/marks?market=0&id=${added[0].id}`, own)).body).toBe('[]');
+    const mark = { market: 0, ts: now, price: 100, direction: 1, moves: [null, null, null] };
+    const { id } = added.marks[0];
+    expect(added).toEqual({ marks: [{ id, ...mark }], own: nothing, all: nothing });
+    expect(JSON.parse((await call('GET', '/api/marks?market=0')).body)).toEqual(added);
+    expect(JSON.parse((await call('DELETE', `/api/marks?market=0&id=${id}`, own)).body)).toEqual({
+      marks: [],
+      own: nothing,
+      all: nothing,
+    });
   } finally {
     vi.useRealTimers();
   }

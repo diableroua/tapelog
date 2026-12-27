@@ -1,2 +1,2 @@
 export { keepResults } from './keepResults.ts';
-export { listMarks } from './listMarks.ts';
+export { marksView } from './marksView.ts';

@@ -14,9 +14,9 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 |---|---|---|---|---|
 | packages/core | 28 | 0 | 0 | 0 |
 | packages/exchanges | 23 | 0 | 0 | 0 |
-| packages/engine | 39 | 0 | 0 | 1 |
+| packages/engine | 45 | 0 | 0 | 1 |
 | apps/service | 16 | 0 | 0 | 0 |
-| apps/web | 42 | 0 | 0 | 1 |
+| apps/web | 43 | 0 | 0 | 1 |
 | apps/research | 7 | 0 | 0 | 0 |
 | Root rules | 3 | 0 | 0 | 0 |
 | browser-test | 13 | 0 | 0 | 0 |
@@ -111,22 +111,27 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Segments before the kept time go, the one across it is cut, the last one is only shortened and then extended; other markets stay | `storage/cleanBefore.test.ts:104-151` | proven (CL7–CL11) |
 | The rank entries of a stopped ticker go too, an hour in a portion, even when it has no other rows left; those from the time on and of other markets stay | `storage/cleanBefore.test.ts:173` (stopped after every portion of 4) | proven (CL25–CL28) |
 | Bars kept between queries are not read again after a cleaning, but after a join of the first two segments | `levels/BarCache.test.ts:154,178` | proven (CL12–CL14) |
-| 7 days and 1 hour by the clock are kept of recorded and stopped tickers; cleaned at the start and every hour, also after the clock is set back | `feed/Cleaner.test.ts:45,59,73,93`, `feed/Recorder.test.ts:354,370` | proven (CL15–CL18, CL31, CL32) |
-| Live trades are let in between two portions and all stored | `feed/Cleaner.test.ts:105` | proven (CL19) |
-| A cleaning that fails for a ticker is logged with its name, goes on with the next and is tried again an hour later; nothing after close | `feed/Cleaner.test.ts:142,178`, `feed/Recorder.test.ts:389` | proven (CL20–CL22) |
+| 7 days and 1 hour by the clock are kept of recorded and stopped tickers; cleaned at the start and every hour, also after the clock is set back | `feed/Cleaner.test.ts:61,75,89,109`, `feed/Recorder.test.ts:354,370` | proven (CL15–CL18, CL31, CL32) |
+| Live trades are let in between two portions and all stored | `feed/Cleaner.test.ts:121` | proven (CL19) |
+| A cleaning that fails for a ticker is logged with its name, goes on with the next and is tried again an hour later; nothing after close | `feed/Cleaner.test.ts:158,238`, `feed/Recorder.test.ts:389` | proven (CL20–CL22) |
 | A ticker silent for 8 days goes on in its cleaned segment, also after a restart: every trade once | `feed/Recorder.test.ts:292,327` | proven (CL8, CL23, CL24) |
 | The time before the data is not a gap, but counts as missing volume; a period without any recording is told from one without trades | `storage/gapsOf.test.ts:90`, `levels/levelsView.test.ts:254,274,285` | proven (G1–G4) |
 | Gaps: holes, offline spans after the last trade, never past now | `storage/gapsOf.test.ts:15`, `feed/Recorder.test.ts:180,200,246`, `levels/levelsView.test.ts:144-237` | proven (S10, S11) |
 | Levels: unknown after a hole; visits near the end decided after it | `levels/levels.test.ts:36,75,94` | proven (S20, S21) |
 | Summary: aligned sum, not aligned left out, incomplete adds but never confirms | `levels/levelsView.test.ts:70-194` | proven (S12, S13) |
-| SQL level rule equals `levelOf` | `storage/Storage.test.ts:166` | proven (S14) |
-| Common seconds, sampling at most 50 000 evenly by count | `storage/Storage.test.ts:209-268` | proven |
-| Migrations; a failed step keeps the old version, a newer one is refused, a read-only database stays as it is | `storage/Storage.test.ts:7-96` | proven (S24, S35, S36) |
-| Batch saved whole or not at all; save extends the given segment | `storage/Storage.test.ts:134,153` | proven |
+| SQL level rule equals `levelOf` | `storage/Storage.test.ts:177` | proven (S14) |
+| Common seconds, sampling at most 50 000 evenly by count | `storage/Storage.test.ts:220-279` | proven |
+| Migrations; a failed step keeps the old version, a newer one is refused, a read-only database stays as it is | `storage/Storage.test.ts:7-107` | proven (S24, S35, S36) |
+| Batch saved whole or not at all; save extends the given segment | `storage/Storage.test.ts:145,164` | proven |
 | `close()` saves the rest, nothing after | `feed/Feed.test.ts:213,252` | proven (S9, FD1) |
 | A restarted stream starts after the last stored trade | `feed/Recorder.test.ts:164,327` | proven (S26, CL24) |
 | Bar cache equals a fresh read | `levels/BarCache.test.ts:41-254` | proven (sampled) |
-| Marks enter 1 s later, exit after the horizon | `marks/listMarks.test.ts:5` | proven (S22) |
+| Marks enter 1 s later, exit after the horizon; a move without a price is unknown | `marks/listMarks.test.ts:5` | proven (S22, MK21) |
+| Results of marks are kept from exactly 27 h after the mark, unknown ones as unknown, and never calculated again, also when their prices are deleted or come later; all that are due or none | `marks/keepResults.test.ts:27-71`, `marks/listMarks.test.ts:20` | proven (MK15–MK22) |
+| A cleaning keeps the results before it deletes the prices, by the clock at which it began; when that fails for a ticker, its prices stay and it is tried again an hour later; nothing after close | `feed/Cleaner.test.ts:184,193,216,238` | proven (MK23–MK26) |
+| The marks of a version 4 database stay, their results not kept yet | `storage/Storage.test.ts:82` | proven (MK27) |
+| Statistics of marks: mean after 10 bps, share above zero (zero is not, whatever the rounding), unknown moves not counted, unknown with nothing to count | `marks/marksView.test.ts:33,58` | proven (MK1–MK5, MK9) |
+| All tickers: every mark once, also of a ticker not recorded, which does not count for the ticker shown | `marks/marksView.test.ts:40,51` | proven (MK6–MK8) |
 | Timers and live trades get their turn while a hole is loaded, ranked and settled | `feed/Feed.test.ts:270` | proven (T1–T3) |
 | `settle` reads bars from 11 s before the first series (`LEAD_MS`) | none | missing (S32 survives) |
 
@@ -146,10 +151,10 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Closing the writer empties the WAL file while readers are open, waiting at most 1 s for them | `storage/openDatabase.test.ts:34,47` | proven (DB1–DB4; the limit as set on the connection, the wait itself is SQLite's) |
 | Every printed line starts with the UTC time | `stampLines.test.ts:16,32` | proven (LT1–LT3); its use in `startService.ts` checked by hand |
 | Workers: one job at a time, abandoned skipped, replaced when stopped | `levels/LevelReader.test.ts:95-251` | proven (S25) |
-| Origin and Host guard (`createGuard` in `packages/contracts`) on the real port; listen only on 127.0.0.1 | `server/server.test.ts:103,319,324` (free port, waits on events) | proven (S16, S17, S27) |
-| Nothing but the API is served; internal errors stay hidden | `server/server.test.ts:254` | proven (S34) |
-| Live updates to every page, not to be compressed on the way (`no-transform`); a page holding > 8 MB is dropped | `server/server.test.ts:337`, `server/EventStream.test.ts:33` | proven (S28, S33) |
-| Layout file: unknown or broken gives none, atomic write, named after the database | `layout/layout.test.ts:19,61,80`, `layout/layoutPathOf.test.ts:6`, `server/server.test.ts:264` | proven (S18, S19) |
+| Origin and Host guard (`createGuard` in `packages/contracts`) on the real port; listen only on 127.0.0.1 | `server/server.test.ts:103,325,330` (free port, waits on events) | proven (S16, S17, S27) |
+| Nothing but the API is served; internal errors stay hidden | `server/server.test.ts:260` | proven (S34) |
+| Live updates to every page, not to be compressed on the way (`no-transform`); a page holding > 8 MB is dropped | `server/server.test.ts:343`, `server/EventStream.test.ts:33` | proven (S28, S33) |
+| Layout file: unknown or broken gives none, atomic write, named after the database | `layout/layout.test.ts:19,61,80`, `layout/layoutPathOf.test.ts:6`, `server/server.test.ts:270` | proven (S18, S19) |
 
 ## apps/web
 
@@ -169,7 +174,8 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Steps offered: shared by all shown columns | `features/filters/helpers.test.ts:92` | proven (W8) |
 | Reaction sizes offered: at least one step, else "1 step"; the remembered size returns; no switching around the limit; an unknown price refuses no size | `features/filters/helpers.test.ts:113,123,132,145` | proven (W17–W26) |
 | Tape: new rows on top, limit, fixed period not extended | `features/tape/helpers.test.ts:8,20` | proven (W5) |
-| Marks mean after fees | `features/marks/helpers.test.ts:4` | proven (W6) |
+| The share of correct marks is a whole percent, unknown shown as unknown (`share`) | `features/marks/helpers.test.ts:5` | proven (MK10, MK11) |
+| The marks window is empty only when no ticker has a result and this one has no marks (`hasNothing`) | `features/marks/helpers.test.ts:10` | proven (MK12–MK14) |
 | Tiling: split, swap, remove, resize, hidden kept | `components/Tiling/helpers.test.ts` | proven (W7) |
 | Default layout, hidden tape back in place, reopened levels above tapes | `features/layout/helpers.test.ts:32-168` | proven (W11, W12, W13) |
 | Layout not saved before the service answered; saved 0.5 s after a change, at once on hide (`createSaver`) | `features/layout/helpers.test.ts:226,234,247` | proven (W14) |
@@ -263,7 +269,7 @@ All closed except the parts named in "Open items".
 | 15 | No cut at the first trade of the live segment | `Feed.textIds.test.ts` (S8) |
 | 16–18 | Bybit 4th decimal; short holes via REST; futures first id 1 | tests deleted on 2026-12-27 with their rules, which concerned archives |
 | 19–20 | Retry cap 30 min; 5 attempts in `fetchJson` | `Feed.retries.test.ts`, `fetchJson.test.ts:99` (S7, E17) |
-| 21–23 | Listen on 127.0.0.1; server tests on a fixed port; EPERM masking in `Storage.test.ts` | `server.test.ts:319` (S27); free port and events (b13e886); handles closed first (cbe285d) |
+| 21–23 | Listen on 127.0.0.1; server tests on a fixed port; EPERM masking in `Storage.test.ts` | `server.test.ts:325` (S27); free port and events (b13e886); handles closed first (cbe285d) |
 | 24–25 | Layout saving rule; "≥" summary | `createSaver`, `summaryVolume` helpers (W14, W16); the hook wiring stays open |
 | 26–27 | Research costs, baseline, bootstrap | `costs.test.ts`, `stats.test.ts` (R4–R7) |
 | 28 | `core` purity as a test | `purity.test.ts` (P1–P8) |
@@ -297,7 +303,7 @@ Integrated suite, 78 files, 569 tests, one run at a time: `--sequence.shuffle` w
 
 ## Mutation log
 
-Each mutation was applied alone, the named tests run, and the file restored. Phase 1 ids ran on `stage-4`; the ones that survived there and all new ids ran again on `test-audit`. IF1–IF18, ST6, ST7, S33, S34 and W57–W92 ran on `next`, on Windows. B ids ran on `browser-test`, on Windows, each with a new build of the interface. DB, DL (but DL5), E18, E19, E26–E28, S15, S24, S35, S36, T, UP and UZ ids ran on `engine-interfaces`, on Windows, after the move to `packages/engine`. C38–C46 ran on `ranking-edge-tests`, on Windows. CL, FH, G and GO ids, BY10–BY13, SQ1, SQ3, SQ4, LL1, LL2, LL6, LL8, LL9, S31, S31b–S31e, E3, E5, S4 and S5 ran on `keep-seven-days`, on Windows. Result: the first killing test, or SURVIVED.
+Each mutation was applied alone, the named tests run, and the file restored. Phase 1 ids ran on `stage-4`; the ones that survived there and all new ids ran again on `test-audit`. IF1–IF18, ST6, ST7, S33, S34 and W57–W92 ran on `next`, on Windows. B ids ran on `browser-test`, on Windows, each with a new build of the interface. DB, DL (but DL5), E18, E19, E26–E28, S15, S24, S35, S36, T, UP and UZ ids ran on `engine-interfaces`, on Windows, after the move to `packages/engine`. C38–C46 ran on `ranking-edge-tests`, on Windows. CL, FH, G and GO ids, BY10–BY13, SQ1, SQ3, SQ4, LL1, LL2, LL6, LL8, LL9, S31, S31b–S31e, E3, E5, S4 and S5 ran on `keep-seven-days`, on Windows. MK ids ran on `mark-results`, on Windows. Result: the first killing test, or SURVIVED.
 
 | Id | Mutation | Result |
 |---|---|---|
@@ -578,7 +584,7 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | W3 | `format`: unknown shown as 0.0 | KILLED: "bps has no sign for zero and a dot for unknown" |
 | W4 | `filters/constants`: labels on by default | KILLED: "keeps valid saved filters" |
 | W5 | `tape/helpers`: add older rows | KILLED: "updates rows in place…" |
-| W6 | `marks/helpers`: no fees | KILLED: "averages only finished marks" |
+| W6 | `marks/helpers`: no fees | KILLED: "averages only finished marks"; the mean moved to the engine since, see MK1 |
 | W7 | `Tiling/helpers`: splitter without the lower limit | KILLED: "moves a splitter within the limits of its two windows" |
 | W8 | `filters/helpers`: steps of any market | KILLED: "offers the steps all shown markets have" |
 | W9 | `markets/helpers`: 51 options | KILLED: "finds coins… at most 50" |
@@ -706,3 +712,30 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | B30 | `TileFrame`: the close button without the name of its window | KILLED: "names every close button after the window it closes" |
 | B31 | `Tiling`: orientation of the splitters swapped | KILLED: "names every splitter after the windows it resizes" |
 | B32 | `TapeRow`: every mark read as the chosen level | KILLED: "says which rows of the tape are marked, not only by their colour" |
+| MK1 | `marksView`: fees not subtracted | KILLED: "gives the mean after fees and the share of correct marks for each horizon" |
+| MK2 | `marksView`: a move of exactly the fees is correct | KILLED: "gives the mean after fees and the share of correct marks for each horizon" |
+| MK3 | `marksView`: no margin for rounding | KILLED: "does not take a move of exactly the fees for a correct one because of rounding" |
+| MK4 | `marksView`: an unknown move counts as zero | KILLED: "gives the mean after fees and the share of correct marks for each horizon" |
+| MK5 | `marksView`: zero instead of unknown with nothing to count | KILLED: "gives the mean after fees and the share of correct marks for each horizon" |
+| MK6 | `marksView`: all tickers are only the one shown | KILLED: "counts the marks of a ticker that is not recorded under all tickers only" |
+| MK7 | `marksView`: the ticker shown gets the marks of all | KILLED: "counts the marks of a ticker that is not recorded under all tickers only" |
+| MK8 | `marksView`: the ticker shown counted twice in all | KILLED: "gives the mean after fees and the share of correct marks for each horizon" |
+| MK9 | `params`: `MARK_FEES_BPS` 5 | KILLED: "gives the mean after fees and the share of correct marks for each horizon" |
+| MK10 | `share`: rounded down | KILLED: "writes a share as a whole percent…" |
+| MK11 | `share`: unknown as 0% | KILLED: "writes a share as a whole percent…" |
+| MK12 | `hasNothing`: only the marks of this ticker looked at | KILLED: "has nothing to show only when this ticker has no marks and no ticker has a result" |
+| MK13 | `hasNothing`: only the results of all looked at | KILLED: "has nothing to show only when this ticker has no marks and no ticker has a result" |
+| MK14 | `hasNothing`: one horizon without results is enough | KILLED: "has nothing to show only when this ticker has no marks and no ticker has a result" |
+| MK15 | `MarkStore.unkept`: exactly 27 h not included | KILLED: "keeps a result 27 h after its mark, not a ms earlier" |
+| MK16 | `keepResults`: after 26 h | KILLED: "keeps a result 27 h after its mark, not a ms earlier" |
+| MK17 | `keepResults`: after 28 h | KILLED: "keeps a result 27 h after its mark, not a ms earlier" |
+| MK18 | `MarkStore.unkept`: marks of every market | KILLED: "leaves the marks of other markets alone" |
+| MK19 | `MarkStore.unkept`: kept marks given again | KILLED: "keeps a move without a price as unknown, and does not calculate it again…" |
+| MK20 | `listMarks`: kept moves ignored | KILLED: "gives kept moves as they are" |
+| MK21 | `movesOf`: zero without a price | KILLED: "a mark enters one second later and exits after the horizon" |
+| MK22 | `keepResults`: no transaction | KILLED: "keeps all results that are due or none" |
+| MK23 | `Cleaner`: results not kept | KILLED: "keeps the results of marks before it deletes their prices" |
+| MK24 | `Cleaner`: results kept after the deletion | KILLED: "keeps the results of marks before it deletes their prices" |
+| MK25 | `Cleaner`: the clock read again for each ticker | KILLED: "counts the age of a mark to the time at which the cleaning began" |
+| MK26 | `Cleaner`: a ticker begun after close | KILLED: "stops after close" |
+| MK27 | `migrations`: step 5 empties the table of marks | KILLED: "keeps the marks of a version 4 database, their results not kept yet" |

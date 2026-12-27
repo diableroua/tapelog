@@ -20,6 +20,13 @@ export class MarkStore {
     this.#db = db;
   }
 
+  /** Tickers that have marks, also those no longer recorded. */
+  markets(): number[] {
+    return this.#db
+      .all<{ market: number }>('SELECT DISTINCT market FROM marks')
+      .map(({ market }) => market);
+  }
+
   /** Newest first. */
   list(market: number): StoredMark[] {
     const sql = `SELECT ${FIELDS} FROM marks WHERE market = ? ORDER BY id DESC`;
