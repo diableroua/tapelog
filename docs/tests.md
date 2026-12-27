@@ -15,7 +15,7 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 | packages/core | 28 | 0 | 0 | 0 |
 | packages/exchanges | 23 | 0 | 0 | 0 |
 | packages/engine | 45 | 0 | 0 | 1 |
-| apps/service | 16 | 0 | 0 | 0 |
+| apps/service | 17 | 0 | 0 | 0 |
 | apps/web | 43 | 0 | 0 | 1 |
 | apps/research | 7 | 0 | 0 | 0 |
 | Root rules | 3 | 0 | 0 | 0 |
@@ -154,6 +154,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Origin and Host guard (`createGuard` in `packages/contracts`) on the real port; listen only on 127.0.0.1 | `server/server.test.ts:103,325,330` (free port, waits on events) | proven (S16, S17, S27) |
 | Nothing but the API is served; internal errors stay hidden | `server/server.test.ts:260` | proven (S34) |
 | Live updates to every page, not to be compressed on the way (`no-transform`); a page holding > 8 MB is dropped | `server/server.test.ts:343`, `server/EventStream.test.ts:33` | proven (S28, S33) |
+| GET, POST and DELETE of `/api/marks` answer with the marks and both statistics; a mark is made at the current time, not at the last trade | `server/server.test.ts:239` | proven (MK28) |
 | Layout file: unknown or broken gives none, atomic write, named after the database | `layout/layout.test.ts:19,61,80`, `layout/layoutPathOf.test.ts:6`, `server/server.test.ts:270` | proven (S18, S19) |
 
 ## apps/web
@@ -203,7 +204,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | The line of the chosen level follows the shift of its market (`lineOf`) | `features/levels/helpers.test.ts` | proven (W38, W39) |
 | The levels grid scrolls to the price once for new levels and once for another range, waits for its line, never after the user acted (`nextScroll`) | `features/levels/helpers.test.ts` | proven (W40–W45) |
 | Follow price: off by default and remembered; scrolls only when the line is out of the uncovered view, never under the user, at once when turned on, not without a line (`nextScroll`, `isOutOfView`, `scrollTo`) | `features/levels/helpers.test.ts`, `features/filters/helpers.test.ts` | proven (W46–W56) |
-| `isField`, which keeps Escape and the U and D keys away from fields but not from checkboxes; `useLayout`, `usePause` and `useReaction` call the helpers above; `Terminal` drops a choice that no longer stands; the listeners of `Tooltip` (pointer, focus, keys, changed text); the focus of the levels grid (`useGridFocus`: outline and level pointed at only for focus moved by keys) and `useHighlight`; Escape (`useEscape`, taken by a drag in `Tiling`); `useScrollToPrice` and the events of `LevelsGrid` that feed `nextScroll` (pointer over the lines or the heads, a finger on the grid, focus by keys, the place of the line, the observer of the height); the list of `SearchSelect` (top layer, place, focus and keys) | none: needs the DOM, and the web has no component tests by project rule | missing |
+| `isField`, which keeps Escape and the U and D keys away from fields but not from checkboxes; `useLayout`, `usePause` and `useReaction` call the helpers above; `Terminal` drops a choice that no longer stands; the listeners of `Tooltip` (pointer, focus, keys, changed text); the focus of the levels grid (`useGridFocus`: outline and level pointed at only for focus moved by keys) and `useHighlight`; Escape (`useEscape`, taken by a drag in `Tiling`); `useScrollToPrice` and the events of `LevelsGrid` that feed `nextScroll` (pointer over the lines or the heads, a finger on the grid, focus by keys, the place of the line, the observer of the height); the list of `SearchSelect` (top layer, place, focus and keys); the marks window: `MarksPanel`, `MarksSummary` and `useMarks` | none: needs the DOM, and the web has no component tests by project rule | missing |
 
 ## apps/research
 
@@ -284,6 +285,7 @@ All closed except the parts named in "Open items".
 - **`LEAD_MS` in `settle.ts`** (11 s of bars before the first series): S32 (1 s) survives every service test.
 - **`RANK_KEEP_MS` margins:** removing the 24 h window or the retry time fails `Feed.lateFill.test.ts` (S31, S31c); removing the extra hour, the length of the longest hole or both does not (S31b, S31d, S31e). The extra hour is a margin. That the series of a hole of 1 h filled almost 24 h after its end have their whole 24 h is not proven: it needs a test that fills such a hole.
 - **`useReaction` wiring** (first known price, no levels asked before the first status, no redraw on a price tick) needs the DOM: looked at in headless Chrome only.
+- **Marks window wiring** (`MarksPanel`, `MarksSummary`, `useMarks`: which statistics stand in which row, the hint of an empty window, the view replaced after a change) needs the DOM: looked at in headless Chromium only. `own` and `all` swapped in `MarksSummary` would pass the types and every test.
 - **Feed reference tests** compare with one pass of the same core code: right for "batch equals trade by trade", blind to a wrong rule shared by both (FD3 survives them; the rules have their own tests now).
 
 ## Equivalent mutants
@@ -739,3 +741,4 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | MK25 | `Cleaner`: the clock read again for each ticker | KILLED: "counts the age of a mark to the time at which the cleaning began" |
 | MK26 | `Cleaner`: a ticker begun after close | KILLED: "stops after close" |
 | MK27 | `migrations`: step 5 empties the table of marks | KILLED: "keeps the marks of a version 4 database, their results not kept yet" |
+| MK28 | `routes`: DELETE of `/api/marks` answers with the plain list of marks | KILLED: "adds a mark at the current time, not at the last trade, and deletes it" |
