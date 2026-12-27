@@ -106,3 +106,12 @@ it('gives a limit when the latest trades reach the end of the hole but not its s
   latest = [restTrade('b', before.ts), restTrade('a', before.ts - 5000)];
   expect(await failure(hole)).toBeInstanceOf(HistoryLimit);
 });
+
+it('takes a list that reaches back past the start of the hole without its trade for a wrong answer', async () => {
+  const hole = { after: { id: 'x', ts: END_TS - 10_000 }, before: { id: 'b', ts: END_TS } };
+  latest = [restTrade('b', END_TS), restTrade('a', END_TS - 5000), restTrade('o', END_TS - 10_001)];
+  const { ids, error } = await load(hole);
+  expect(error).toMatchObject({ message: 'Bybit has no trade x before the hole' });
+  expect(error).not.toBeInstanceOf(HistoryLimit);
+  expect(ids).toEqual([]);
+});

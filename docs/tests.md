@@ -65,12 +65,12 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | `loadHole` gives every trade, from REST alone, or throws on a missing id | `sequential/loadHole.test.ts:40,46,55`, `binance/loadHole.test.ts:16`, `okx/OkxExchange.test.ts:160` | proven (E3, E5, SQ1–SQ4) |
 | Same trade from stream and REST, on Binance from the archive too (size in coins, ms, aggressor) | `binance/rest.test.ts:5,14`, `binance/archive/archive.test.ts`, `okx/trades.test.ts:17`, `bybit/trades.test.ts:16` | proven (E10, E11, E12) |
 | A recorded minute of trades sums to the exchange's own 1-minute candle | `binance/minute.test.ts:33,44`, `okx/minute.test.ts:47`, `bybit/minute.test.ts:18`, `hyperliquid/minute.test.ts:25` | proven (E22–E25) |
-| A limit of the exchange is told from a failure by its type (`HistoryLimit`): Bybit trades beyond the latest 1000, Hyperliquid trades beyond the last 10, but not a list that is empty or ends before the hole does | `bybit/loadHole.test.ts:56,74,85,103`, `hyperliquid/HyperliquidExchange.test.ts:493-556` | proven (BY10–BY13, HL1–HL6) |
+| A limit of the exchange is told from a failure by its type (`HistoryLimit`): Bybit trades beyond the latest 1000, Hyperliquid trades beyond the last 10, but not a list that is empty, ends before the hole does, or reaches back past its start without the trade there | `bybit/loadHole.test.ts:56,74,85,103,110`, `hyperliquid/HyperliquidExchange.test.ts:493-563` | proven (BY10–BY13, HL1–HL6, TH4) |
 | Hyperliquid `B`/`A` aggressor side | `hyperliquid/HyperliquidExchange.test.ts:147` | proven (E13) |
 | `kPEPE` is `1000PEPE` | `hyperliquid/tickers.test.ts:5` | proven (E15) |
 | Unordered ids: snapshot past the last trade continues as next | `RecentIds.test.ts:119-181`, `bybit/...:183`, `hyperliquid/...:169` | proven (E6) |
 | Late trade or snapshot trade never received: reported once via `onMissed` | `RecentIds.test.ts:73,181-294`, `bybit/...:196` | proven (E7) |
-| Hole from a list of latest trades: ends by id, throws without the trade after it | `tradesOfHole.test.ts:18-41` | proven (E8, TH1–TH3) |
+| Hole from a list of latest trades: ends by id, throws without the trade after it, or without the one before it when the oldest trade is older than that | `tradesOfHole.test.ts:18-51` | proven (E8, TH1–TH6) |
 | Silence 15 s reconnects; pings; restart on handler error | `openSocket.test.ts:58-201` | proven (E16) |
 | An outage is logged at its start with the reason and at its end with its length since the last message, sleep of the PC included; retries and a close on purpose are not | `openSocket.test.ts:229-343` | proven (OS1–OS12) |
 | Retry codes (OKX 500xx, Bybit 10006/10429), 429 holds the limiter; 5 attempts 2/4/8/16 s apart | `fetchJson.test.ts:37,51,62,76,99`, `okx/rest.test.ts:76`, `bybit/tickers.test.ts:87` | proven (E17, DL5) |
@@ -398,9 +398,12 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | SQ2 | `loadHole`: starts one id too late | KILLED: "asks REST for every trade of a hole across midnight" and four others |
 | SQ3 | `BinanceExchange.loadHole`: asks for an archive as well | KILLED: "fills a hole of 1 h across midnight from REST, without a request for an archive" |
 | SQ4 | `OkxExchange.loadHole`: asks for an archive as well | KILLED: "fills a hole of 1 h across 16:00 UTC, where an archive day ends, from REST alone" |
-| TH1 | `tradesOfHole`: a list without the trade before the hole taken from its start | KILLED: "gives undefined without the trade before the hole…" and five others |
+| TH1 | `tradesOfHole`: a list without the trade before the hole taken from its start | KILLED: "gives undefined when the list begins in the millisecond before the hole or later" and eight others |
 | TH2 | `tradesOfHole`: the end found by time, not by id | KILLED: "gives the rest of the millisecond at both ends by id" and five others |
 | TH3 | `tradesOfHole`: the start found by time, not by id | KILLED: same and four others |
+| TH4 | `tradesOfHole`: never throw without the trade before the hole | KILLED: "throws without the trade before the hole when the list reaches back past its time", and "takes a list that reaches back past the start of the hole without its trade…" of Bybit and Hyperliquid |
+| TH5 | `tradesOfHole`: throw also when the oldest trade has the millisecond of the missing one | KILLED: "gives undefined when the list begins in the millisecond before the hole or later" |
+| TH6 | `tradesOfHole`: always throw without the trade before the hole | KILLED: same and five others |
 | HL1 | `HyperliquidExchange`: a list without the trade after the hole is a limit too | KILLED: "gives a limit only for trades it no longer has…" |
 | HL2 | `HyperliquidExchange`: no history is a plain error | KILLED: same |
 | HL3 | `HyperliquidExchange`: a list that ends before the hole does is a limit | KILLED: "takes an empty list, or one that ends before the hole does, for a wrong answer" |
@@ -542,11 +545,11 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | CL28 | `RankStore`: `deleteBefore` or `firstTs` of every market | KILLED: "leaves the other markets alone", "deletes the rank entries of a stopped ticker…" (`firstTs` never ends) |
 | CL29 | `cleanBefore`: series not counted in the first row left | survived until a test with series alone, then KILLED: "deletes series beside which no bar or rank entry is left…" |
 | CL30 | `SeriesStore.deleteRange`: a series known at the end itself deleted | survived until a test with a series at that time, then KILLED: the same |
+| CL31 | `Cleaner`: not due until a clock set back has caught up | KILLED: "goes on cleaning when the clock is set back by an hour or more" |
+| CL32 | `Cleaner`: due after any step back, or only after one of more than an hour | KILLED: same |
 | FH1 | `findHole`: a hole before the first segment | KILLED: "gives the same data as one pass when the stream breaks" |
 | FH2 | `findHole`: exactly 1 h not tried, 1 h and 1 ms tried | KILLED: "finds a hole of exactly 1 h, but none of 1 ms more" |
 | FH3 | `findHole`: holes of up to 2 h tried | KILLED: "a break of more than 1 h is a gap at once" |
-| CL31 | `Cleaner`: not due until a clock set back has caught up | KILLED: "goes on cleaning when the clock is set back by an hour or more" |
-| CL32 | `Cleaner`: due after any step back, or only after one of more than an hour | KILLED: same |
 | FH4 | `findHole`: given up 1 ms early or late, or 24 h after its start | KILLED: "gives up a hole 24 h after its end by the clock" |
 | FH5 | `isShortHole`: every hole short, none short | KILLED: "ranks across a hole of 40 min after 3 failed attempts…", "waits for a short hole for attempts at 0, 30 and 90 s…" |
 | FH6 | `Feed`: the first retry after 60 s | KILLED: "waits for a short hole for attempts at 0, 30 and 90 s…" |
@@ -565,14 +568,14 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | G6 | `columnNote`: "No trades" while a part is missing | KILLED: "does not say that there were no trades while a part of the period is missing" |
 | G7 | `statusNotes`: the start of the data is a warning | KILLED: "tells the start of the data from a gap…" |
 | G8 | `stopTexts`: without the 7 days, or with "stays for 7 days" | KILLED: "says how long the data of a stopped ticker stays" |
+| G9 | `columnNote`: "Not aligned" without levels | KILLED: "does not say that there were no trades while a part of the period is missing" |
+| G10 | `columnNote`: the start of the data before a lost connection | KILLED: "says that the exchange is disconnected before it says since when there is data" |
+| G11 | `columnNote`: a lost connection before "No trades" or "Nothing recorded" | KILLED: same |
 | W1 | `status/helpers`: keep empty gaps | KILLED: "cuts the gaps of the service to the period" |
 | W2 | `levels/helpers`: incomplete columns not listed | KILLED: "counts only aligned columns without long gaps…" |
 | W3 | `format`: unknown shown as 0.0 | KILLED: "bps has no sign for zero and a dot for unknown" |
 | W4 | `filters/constants`: labels on by default | KILLED: "keeps valid saved filters" |
 | W5 | `tape/helpers`: add older rows | KILLED: "updates rows in place…" |
-| G9 | `columnNote`: "Not aligned" without levels | KILLED: "does not say that there were no trades while a part of the period is missing" |
-| G10 | `columnNote`: the start of the data before a lost connection | KILLED: "says that the exchange is disconnected before it says since when there is data" |
-| G11 | `columnNote`: a lost connection before "No trades" or "Nothing recorded" | KILLED: same |
 | W6 | `marks/helpers`: no fees | KILLED: "averages only finished marks" |
 | W7 | `Tiling/helpers`: splitter without the lower limit | KILLED: "moves a splitter within the limits of its two windows" |
 | W8 | `filters/helpers`: steps of any market | KILLED: "offers the steps all shown markets have" |

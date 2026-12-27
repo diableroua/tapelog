@@ -35,8 +35,8 @@ export class HyperliquidExchange implements Exchange {
   }
 
   /**
-   * Throws one HistoryLimit for every hole the latest trades do not cover. The trade after the hole was received
-   * already, so a list that ends before it is a wrong answer, however quiet the coin.
+   * Throws one HistoryLimit for every hole the latest trades do not reach back over. The trade after the hole was
+   * received already, so a list that ends before it is a wrong answer, however quiet the coin.
    */
   async *loadHole({ symbol }: Instrument, hole: Hole) {
     const answer = await this.#info.post<RawTrade[]>({ type: 'recentTrades', coin: symbol });

@@ -33,9 +33,19 @@ it('finds the trade before the hole in the oldest millisecond, which may be cut'
   expect(tradesOfHole(latest.slice(1), hole(1, 5), 'Test')).toEqual(latest.slice(2, 5));
 });
 
-it('gives undefined without the trade before the hole, even with others of its millisecond', () => {
+it('gives undefined when the list begins in the millisecond before the hole or later', () => {
+  // The millisecond of the trade before the hole is the oldest one, so it may be cut.
   expect(tradesOfHole(latest.slice(1), hole(0, 5), 'Test')).toBeUndefined();
+  expect(tradesOfHole(latest.slice(2), hole(0, 5), 'Test')).toBeUndefined();
   expect(tradesOfHole([], hole(0, 5), 'Test')).toBeUndefined();
+});
+
+it('throws without the trade before the hole when the list reaches back past its time', () => {
+  // The oldest trade left is 1 s older than the missing one.
+  const lacking = latest.filter((_, i) => i !== 2).slice(1);
+  expect(() => tradesOfHole(lacking, hole(2, 5), 'Test')).toThrow(
+    `Test has no trade ${latest[2]!.id} before the hole`,
+  );
 });
 
 it('throws without the trade after the hole', () => {

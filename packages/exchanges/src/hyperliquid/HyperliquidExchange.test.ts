@@ -543,6 +543,13 @@ describe('loadHole', () => {
     expect(error).not.toBeInstanceOf(HistoryLimit);
   });
 
+  it('takes a list that reaches back past the start of the hole without its trade for a wrong answer', async () => {
+    const after = { id: 1, ts: latest.at(-1)!.time + 1 };
+    const error = await load({ ...between(0, 0), after }).catch((reason: unknown) => reason);
+    expect(error).toMatchObject({ message: 'Hyperliquid has no trade 1 before the hole' });
+    expect(error).not.toBeInstanceOf(HistoryLimit);
+  });
+
   it('gives the limit for a quiet coin whose only trade is the one after the hole', async () => {
     const only = latest[0]!;
     const before = { id: only.tid, ts: only.time };
