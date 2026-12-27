@@ -71,7 +71,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | A recorded minute of trades sums to the exchange's own 1-minute candle | `binance/minute.test.ts:33,44`, `okx/minute.test.ts:47`, `bybit/minute.test.ts:18`, `hyperliquid/minute.test.ts:25` | proven (E22–E25) |
 | Bybit archive time: 4th decimal dropped | `bybit/archive.test.ts:44-60` | proven (E14) |
 | Bybit day read in parts that end where a ms ends | `bybit/loadHole.test.ts:289` | proven (BY1, BY2) |
-| A limit of the exchange is told from a failure by its type (`HistoryLimit`): Bybit days without an archive until 3 h after them, Hyperliquid trades beyond the last 10, but not a list that is empty or ends before the hole does | `bybit/loadHole.test.ts`, `hyperliquid/HyperliquidExchange.test.ts` | proven (BY3–BY5, HL1–HL6) |
+| A limit of the exchange is told from a failure by its type (`HistoryLimit`): Bybit days without an archive until 3 h after them, Hyperliquid trades beyond the last 10, but not a list that is empty or ends before the hole does | `bybit/loadHole.test.ts`, `hyperliquid/HyperliquidExchange.test.ts` | proven (BY3–BY5, BY10, BY11, HL1–HL6) |
 | Hyperliquid `B`/`A` aggressor side | `hyperliquid/HyperliquidExchange.test.ts:147` | proven (E13) |
 | `kPEPE` is `1000PEPE` | `hyperliquid/tickers.test.ts:5` | proven (E15) |
 | Unordered ids: snapshot past the last trade continues as next | `RecentIds.test.ts:119-181`, `bybit/...:166`, `hyperliquid/...:146` | proven (E6) |
@@ -95,22 +95,22 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Rule | Tests | Verdict |
 |---|---|---|
 | Volume conservation in levels (every trade counted) | `levels/levels.test.ts:14` | proven (hand sum of trades) |
-| Batch equals trade by trade (late start, breaks, restart) | `feed/Feed.test.ts:83,172`, `feed/Feed.textIds.test.ts:140` | proven (FD1, FD4; one pass as reference) |
-| No loss when saving fails | `feed/Feed.test.ts:154,303`, `feed/Feed.recovery.test.ts:38` | proven |
-| Warm-up 24 h: unranked 1 ms before, ranked at exactly 24 h | `feed/MarketRanker.test.ts:15,123,130,135`, `feed/Feed.test.ts:330` | proven (S3, S3b) |
+| Batch equals trade by trade (breaks, restart) | `feed/Feed.test.ts`, `feed/Feed.textIds.test.ts` | proven (FD1, FD4; one pass as reference) |
+| No loss when saving fails | `feed/Feed.test.ts`, `feed/Feed.recovery.test.ts` | proven |
+| Warm-up 24 h: unranked 1 ms before, ranked at exactly 24 h | `feed/MarketRanker.test.ts:15,123,130,135`, `feed/Feed.test.ts` | proven (S3, S3b) |
 | Tape keeps series ≥ 90th size percentile | `feed/MarketRanker.test.ts:59` (hand-counted window) | proven (S1) |
 | Labels in the feed: size class and the 99th percentile | `feed/MarketRanker.test.ts:92,99,110` | proven (S3b, C3 through core) |
 | Reversal only for pushed series; retention filled in as known (`settle`) | `feed/settle.test.ts:60,70` | proven (S2) |
-| Short hole: tried at 0, 30, 90 s, then ranking goes on, no new warm-up | `feed/Feed.waiting.test.ts:29,51,138,162,184`, `feed/Feed.test.ts:120` | proven (S4) |
+| Short hole: tried at 0, 30, 90 s, then ranking goes on, no new warm-up | `feed/Feed.waiting.test.ts`, `feed/Feed.test.ts` | proven (S4) |
 | Holes: none before the first segment, none over 1 h, exactly 1 h tried, given up 24 h after their end by the clock | `feed/findHole.test.ts`, `feed/Feed.test.ts` | proven (boundaries moved by 1 ms, limit of 2 h) |
-| Failure counting: connected, nothing stored, storing not failed | `feed/Feed.retries.test.ts:17-225` | proven (S6) |
-| Retry slows 30 s doubling to 30 min and no further | `feed/Feed.waiting.test.ts:138`, `feed/Feed.retries.test.ts:125` | proven (S7) |
+| Failure counting: connected, nothing stored, storing not failed | `feed/Feed.retries.test.ts` | proven (S6) |
+| Retry slows 30 s doubling to 30 min and no further | `feed/Feed.waiting.test.ts`, `feed/Feed.retries.test.ts` | proven (S7) |
 | A hole of over 5 min: ranking waits for 3 counted failures while connected, then a new warm-up; filled later, passed series keep their missing ranks | `feed/Feed.waiting.test.ts`, `feed/Feed.recovery.test.ts` | proven (2 and 4 failures, no connection) |
-| A limit of the exchange makes its hole permanent at once: one attempt, one line without a stack, no error in the status, ranking goes on, other holes are tried; failures keep their stack | `feed/Feed.limits.test.ts`, `feed/Feed.logging.test.ts` | proven (limit tried again, limit delays attempts) |
-| Cut late hole: waits 3 attempts, then new warm-up; filled late keeps ranks | `feed/Feed.textIds.test.ts:362-393` | proven |
-| A short hole filled late is ranked against its full 24 h (`RANK_KEEP_MS`) | `feed/Feed.lateFill.test.ts:74` | proven (S31, S31c); 1 h margin open (S31b) |
-| A run is cut once | `feed/Feed.textIds.test.ts:214`, `packages/exchanges/src/RecentIds.test.ts:226` | proven |
-| A cut needs both trades inside the live segment, never at its first trade | `feed/Feed.textIds.test.ts:397,418` | proven (S8) |
+| A limit of the exchange makes its hole permanent at once: one attempt, one line without a stack, no error in the status, ranking goes on, other holes are tried; failures keep their stack | `feed/Feed.limits.test.ts`, `feed/Feed.logging.test.ts` | proven (LL1, LL2, LL4, LL7) |
+| Cut late hole: waits 3 attempts, then new warm-up; filled late keeps ranks | `feed/Feed.textIds.test.ts` | proven |
+| A short hole filled late is ranked against its full 24 h (`RANK_KEEP_MS`) | `feed/Feed.lateFill.test.ts` | proven (S31, S31c); 1 h margin open (S31b) |
+| A run is cut once | `feed/Feed.textIds.test.ts`, `packages/exchanges/src/RecentIds.test.ts:226` | proven |
+| A cut needs both trades inside the live segment, never at its first trade | `feed/Feed.textIds.test.ts` | proven (S8) |
 | A cleaning that deletes the segment before a hole during its load ends the load quietly, nothing more of it is written | `feed/Feed.recovery.test.ts` | proven (each of the three checks removed) |
 | Gaps: holes, offline spans after the last trade, never past now | `storage/gapsOf.test.ts`, `feed/Recorder.test.ts:177,197,244`, `levels/levelsView.test.ts:141-232` | proven (S10, S11) |
 | Levels: unknown after a hole; visits near the end decided after it | `levels/levels.test.ts:36,75,94` | proven (S20, S21) |
@@ -119,11 +119,11 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Common seconds, sampling at most 50 000 evenly by count | `storage/Storage.test.ts:199-258` | proven |
 | Migrations; a failed step keeps the old version, a newer one is refused, a read-only database stays as it is | `storage/Storage.test.ts:7-96` | proven (S24, S35, S36) |
 | Batch saved whole or not at all; save extends the given segment | `storage/Storage.test.ts:124,143` | proven |
-| `close()` saves the rest, nothing after | `feed/Feed.test.ts:172,249` | proven (S9, FD1) |
+| `close()` saves the rest, nothing after | `feed/Feed.test.ts` | proven (S9, FD1) |
 | A restarted stream starts after the last stored trade | `feed/Recorder.test.ts:161` | proven (S26) |
 | Bar cache equals a fresh read | `levels/BarCache.test.ts:41-205` | proven (sampled) |
 | Marks enter 1 s later, exit after the horizon | `marks/listMarks.test.ts:5` | proven (S22) |
-| Timers and live trades get their turn while history is loaded, ranked and settled | `feed/Feed.test.ts:261` | proven (T1–T3) |
+| Timers and live trades get their turn while a hole is loaded, ranked and settled | `feed/Feed.test.ts` | proven (T1–T3) |
 | `settle` reads bars from 11 s before the first series (`LEAD_MS`) | none | missing (S32 survives) |
 
 ## apps/service
@@ -210,7 +210,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 |---|---|---|
 | Guides name existing paths | `guides.test.ts:22` | proven |
 | `core` has no package imports, Node API, DOM, timers, clock or unseeded randomness | `packages/core/src/purity.test.ts:48,85` (whole files, calls split over lines) | proven (P1–P8) |
-| History and live go through the same core code | `feed/Feed.test.ts:83` (indirect), `properties.test.ts:136` | proven |
+| History and live go through the same core code | `feed/Feed.test.ts` (indirect), `properties.test.ts:136` | proven |
 
 That `packages/engine` and `packages/exchanges` use nothing only Node has is checked by `pnpm check` (`tsconfig.browser.json` and the rules `tapelog/browser`), not by a test: a file with such uses, written by hand, was refused.
 
@@ -253,9 +253,9 @@ All closed except the parts named in "Open items".
 | 10–11 | Reaction at exactly X; high and low order in a bar | `levels.test.ts:110`, `levelHistory.test.ts:29` (C19, C21) |
 | 12–13 | No lookahead and batch equals trade by trade in core | `properties.test.ts` (LA1–LA4, C26–C29) |
 | 14 | Warm-up boundary | `MarketRanker.test.ts:123` (S3b) |
-| 15 | No cut at the first trade of the live segment | `Feed.textIds.test.ts:418` (S8) |
+| 15 | No cut at the first trade of the live segment | `Feed.textIds.test.ts` (S8) |
 | 16–18 | Bybit 4th decimal; short holes via REST; futures first id 1 | `bybit/archive.test.ts:60`, `sequential/loadHole.test.ts:264-277`, `BinanceExchange.test.ts:159` (E14, E4, E21) |
-| 19–20 | Retry cap 30 min; 5 attempts in `fetchJson` | `Feed.retries.test.ts:125`, `fetchJson.test.ts:99` (S7, E17) |
+| 19–20 | Retry cap 30 min; 5 attempts in `fetchJson` | `Feed.retries.test.ts`, `fetchJson.test.ts:99` (S7, E17) |
 | 21–23 | Listen on 127.0.0.1; server tests on a fixed port; EPERM masking in `Storage.test.ts` | `server.test.ts:313` (S27); free port and events (b13e886); handles closed first (cbe285d) |
 | 24–25 | Layout saving rule; "≥" summary | `createSaver`, `summaryVolume` helpers (W14, W16); the hook wiring stays open |
 | 26–27 | Research costs, baseline, bootstrap | `costs.test.ts`, `stats.test.ts` (R4–R7) |
@@ -269,7 +269,7 @@ All closed except the parts named in "Open items".
 - **`useLayout` and `usePause` wiring** of `createSaver`, `layoutStateOf` (the unlock by `isFetchedAfterMount`) and `pausedView` needs the DOM; no component tests by project rule. The browser test covers saving the layout and reading it back (B8, B9), not the pause nor a change made before the unlock.
 - **Sides of non-Binance candles:** OKX, Bybit and Hyperliquid candles have no volume bought, so the minute tests check volume, prices and (Hyperliquid) the count, not the aggressor side; sides are proven by the parser tests (E10, E13) only.
 - **`LEAD_MS` in `settle.ts`** (11 s of bars before the first series): S32 (1 s) survives every service test.
-- **`RANK_KEEP_MS` margins:** removing the 24 h window or the short-hole retry time fails `Feed.lateFill.test.ts:74` (S31, S31c), removing the extra hour does not (S31b): it is a safety margin with no boundary a test can reach without a fixture longer than the 9.8 days used.
+- **`RANK_KEEP_MS` margins:** removing the 24 h window or the short-hole retry time fails `Feed.lateFill.test.ts` (S31, S31c), removing the extra hour does not (S31b): it is a safety margin with no boundary a test can reach without a fixture longer than the 9.8 days used.
 - **`useReaction` wiring** (first known price, no levels asked before the first status, no redraw on a price tick) needs the DOM: looked at in headless Chrome only.
 - **Feed reference tests** compare with one pass of the same core code: right for "batch equals trade by trade", blind to a wrong rule shared by both (FD3 survives them; the rules have their own tests now).
 
@@ -393,10 +393,12 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | BY3 | `notPublished`: the limit has the message with its changing time | KILLED: "gives one limit for a day without its archive…" |
 | BY4 | `ArchiveDays`: a missing archive is a limit for ever | KILLED: same |
 | BY5 | `notPublished`: available at midnight, not at 01:10 | KILLED: same |
-| BY6 | `ArchiveDays`: the limit of the missing day, not of the last day of the hole | KILLED: "promises nothing for 01:10 when a hole from before yesterday ends today…" and the one from yesterday |
-| BY7 | `ArchiveDays`: always the limit of today | KILLED: "promises 01:10 for a hole that ended yesterday, and fills it then" |
-| BY8 | `BybitExchange`: closed days not loaded while today's part is missing | KILLED: "promises nothing for 01:10 when a hole from before yesterday ends today…" |
-| BY9 | `BybitExchange`: a hole judged by the start of the cursor, past the days read before, not by its last stored trade | KILLED: "promises nothing for 01:10 when a hole from before yesterday ends today…" |
+| BY6 | `ArchiveDays`: the limit of the missing day, not of the last day of the hole | Not tried again: the test that killed it was deleted on 2026-12-27 with its rule, the promises of the archive at 01:10 |
+| BY7 | `ArchiveDays`: always the limit of today | Not tried again: the test that killed it was deleted on 2026-12-27 with its rule, the promises of the archive at 01:10 |
+| BY8 | `BybitExchange`: closed days not loaded while today's part is missing | Not tried again: the test that killed it was deleted on 2026-12-27 with its rule, the promises of the archive at 01:10 |
+| BY9 | `BybitExchange`: a hole judged by the start of the cursor, past the days read before, not by its last stored trade | Not tried again: the test that killed it was deleted on 2026-12-27 with its rule, the promises of the archive at 01:10 |
+| BY10 | `BybitExchange`: an empty list of the latest trades is a limit | KILLED: "takes a list of the latest trades that is empty…" |
+| BY11 | `BybitExchange`: a list that ends before the hole does is a limit | KILLED: "takes a list of the latest trades that ends before the hole does…" |
 | HL1 | `HyperliquidExchange`: a list without the trade after the hole is a limit too | KILLED: "gives a limit only for trades it no longer has…" |
 | HL2 | `HyperliquidExchange`: no history is a plain error | KILLED: same |
 | HL3 | `HyperliquidExchange`: a list that ends before the hole does is a limit | KILLED: "takes an empty list, or one that ends before the hole does, for a wrong answer" |
@@ -422,10 +424,10 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | DL7 | `downloadFile`: a stall does not end the body | KILLED: "starts again when nothing arrives for a while" |
 | S1 | `MarketRanker`: tape from the 80th percentile | KILLED: "does not keep a series of size bin 159, at the 80-th percentile" |
 | S2 | `settle`: reversal for every label | KILLED: "records a reversal only for a pushed series" |
-| S3 | `MarketRanker`: warm-up 23 h | KILLED: "fills the holes it can and ranks again 24 h after one it cannot fill" |
+| S3 | `MarketRanker`: warm-up 23 h | KILLED: "keeps a large series without ranks 1 ms before 24 h…", "asks for nothing before the first trade of a new ticker" |
 | S3b | `MarketRanker`: warm-up `<` → `<=` | KILLED: "keeps a large series without ranks 1 ms before 24 h…" and the tape tests |
 | S4 | `Feed`: short hole passed after 2 failures | KILLED: "waits for a short hole for attempts at 0, 30 and 90 s…" |
-| S5 | `Feed`: give up after 4 failures | KILLED: "counts an attempt once even when settling fails after loading" |
+| S5 | `Feed`: a hole passed after 4 failures | KILLED: "waits for a short hole for attempts at 0, 30 and 90 s…" |
 | S6 | `Feed`: failure counted after some trades were stored | KILLED: "does not count a failure to store, nor one after some trades were stored" |
 | S7 | `Feed`: retry cap 60 min | KILLED: "tries a hole that keeps failing 30 s after its first failure, doubling up to 30 min and no longer" |
 | S8 | `Feed`: cut allowed at the first trade of the segment | KILLED: "does not cut before the first trade of the live segment…" |
@@ -494,20 +496,16 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | S35 | `Database`: a read-only database migrated | KILLED: "leaves the schema of a read-only database as it is" |
 | S36 | `Database`: a failed step not rolled back | KILLED: "leaves a database at its old version when a step of an upgrade fails" |
 | FD1 | `Feed.close()` without the final save | KILLED: "continues the stored segment after a restart whose first trade is next" |
-| FD2 | `Feed`: give up after 4 failures | KILLED: "counts an attempt once even when settling fails after loading" |
 | FD3 | `Ingest`: trades over 4.9 coins dropped | SURVIVED `Feed.test.ts`: equivalent for a one-pass reference |
-| FD4 | `Feed.push`: a break only before the first trade | KILLED: "gives the same data as one pass when the stream starts late and breaks" |
-| T1 | `HoleLoader`: no pause between the parts of history | KILLED: "lets timers and live trades in while history is loaded, ranked and settled" |
-| T2 | `Feed`: no pause while ranking | KILLED: "lets timers and live trades in while history is loaded, ranked and settled" |
-| T3 | `Feed`: no pause while settling | KILLED: "lets timers and live trades in while history is loaded, ranked and settled" |
-| LL1 | `Feed`: a limit logged at every attempt | KILLED: "logs a limit of the exchange once without a stack…" |
-| LL2 | `Feed`: a limit logged also as a failure, with its stack | KILLED: same |
-| LL3 | `Feed`: the limits of filled holes remembered | KILLED: same |
-| LL4 | `Feed`: the line has the message, whose time changes | KILLED: same |
-| LL5 | `Feed`: a gap said to be filled without the 30 min between attempts | KILLED: "says that a gap is filled only when it is still tried 30 min after…" |
-| LL6 | `Feed`: a failure of a later hole hidden behind a limit | KILLED: "logs a failure of one hole in full beside the limit of another" |
-| LL7 | `Feed`: only the symbol in the log | KILLED: "logs a limit of the exchange once without a stack…" |
-| LL8 | `Feed`: a limit not shown in the status | KILLED: same |
+| FD4 | `Feed.push`: a break only before the first trade | KILLED: "gives the same data as one pass when the stream breaks" |
+| T1 | `HoleLoader`: no pause between the parts of a hole | KILLED: "lets timers and live trades in while a hole is loaded, ranked and settled" |
+| T2 | `Feed`: no pause while ranking | KILLED: "lets timers and live trades in while a hole is loaded, ranked and settled" |
+| T3 | `Feed`: no pause while settling | KILLED: "lets timers and live trades in while a hole is loaded, ranked and settled" |
+| LL1 | `HoleLoader`: a hole that met a limit tried again | KILLED: "a hole that meets a limit of the exchange is permanent at once" |
+| LL2 | `Feed`: a limit logged also as a failure, with its stack | KILLED: "logs a limit of the exchange without a stack…" |
+| LL4 | `Feed`: the line has a time that changes | KILLED: "a hole that meets a limit of the exchange is permanent at once" |
+| LL6 | `Feed`: a failure of a later hole passed over beside a limit | SURVIVED: the next flush tries that hole again and logs it |
+| LL7 | `Feed`: only the symbol in the log | KILLED: "logs a limit of the exchange without a stack…" |
 | W1 | `status/helpers`: keep empty gaps | KILLED: "cuts the gaps of the service to the period" |
 | W2 | `levels/helpers`: incomplete columns not listed | KILLED: "counts only aligned columns without long gaps…" |
 | W3 | `format`: unknown shown as 0.0 | KILLED: "bps has no sign for zero and a dot for unknown" |

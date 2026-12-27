@@ -217,6 +217,33 @@ it('gives one limit for a day without its archive, whatever the latest trades ar
   expect(refusal).not.toBeInstanceOf(HistoryLimit);
 });
 
+it.each([
+  ['is empty', []],
+  ['ends before the hole does', [NEXT_TS + 5 * HOUR - 2000]],
+])(
+  'takes a list of the latest trades that %s for a wrong answer, not a limit',
+  async (_, times) => {
+    // REST can lag behind the stream, so the next attempt may get the trades.
+    const before = { id: 'b', ts: NEXT_TS + 5 * HOUR };
+    const hole = { after: { id: 'x', ts: before.ts - 10_000 }, fromTs: 0, before };
+    vi.setSystemTime(before.ts + 1000);
+    latest = times.map((ts) => restTrade('earlier', ts));
+    const error = await failure(hole);
+    expect(error).toMatchObject({
+      message: 'Bybit gave a list of the latest trades that ends before the end of the hole',
+    });
+    expect(error).not.toBeInstanceOf(HistoryLimit);
+  },
+);
+
+it('gives a limit when the latest trades reach the end of the hole but not its start', async () => {
+  const before = { id: 'b', ts: NEXT_TS + 5 * HOUR };
+  const hole = { after: { id: 'x', ts: before.ts - 10_000 }, fromTs: 0, before };
+  vi.setSystemTime(before.ts + 1000);
+  latest = [restTrade('b', before.ts), restTrade('a', before.ts - 5000)];
+  expect(await failure(hole)).toBeInstanceOf(HistoryLimit);
+});
+
 it('fails on an archive that was cut short, and downloads it again at the next attempt', async () => {
   vi.setSystemTime(NEXT_TS + DAY + 12 * HOUR);
   latest = [restTrade('later', NEXT_TS + DAY + 12 * HOUR)];

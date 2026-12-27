@@ -32,7 +32,7 @@ const isSubscribed = (text: string) => {
 const noToday = (latest: Trade[], todayTs: number) =>
   notPublished(
     todayTs,
-    `Bybit has trades of today only since ${latest[0] ? isoTime(latest[0].ts) : 'never'}, and no archive of today yet`,
+    `Bybit has trades of today only since ${isoTime(latest[0]!.ts)}, and no archive of today yet`,
   );
 
 /**
@@ -138,13 +138,19 @@ export class BybitExchange implements Exchange {
    */
   async *loadHole({ symbol }: Instrument, hole: Hole) {
     const latest = await this.#rest.recentTrades(symbol);
+    // REST can lag behind the stream: such a list is no limit of the exchange, the next one may have the trades.
+    if (!latest.length || latest.at(-1)!.ts < hole.before.ts) {
+      throw new Error(
+        'Bybit gave a list of the latest trades that ends before the end of the hole',
+      );
+    }
     const cursor = new HoleCursor(await this.#start(symbol, hole), this.name);
     const todayTs = dayStart(Date.now());
     const todayFrom = cursor.position.ts >= todayTs ? cursor.position : { ts: todayTs };
     const isTodayMissing = hole.before.ts >= todayTs && !reaches(latest, todayFrom);
     // The service keeps what was loaded before an error, except what it read since it last saved. So the days
     // before yesterday are worth loading, but a hole that starts later would read yesterday's 91 MB again at every
-    // attempt: it waits for tomorrow's archive. Judged by the last stored trade: the start of the cursor is already
+    // attempt: it is a limit at once. Judged by the last stored trade: the start of the cursor is already
     // past the days read before, and yesterday would be left out when its archive appears.
     const storedTs = hole.after?.ts ?? cursor.position.ts;
     if (isTodayMissing && storedTs >= todayTs - DAY) throw noToday(latest, todayTs);
