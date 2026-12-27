@@ -273,6 +273,7 @@ it('settles a filled hole while ranking still waits for another', async () => {
 /** When the cleaning runs, and what the exchange does after it. */
 describe.each([
   { given: 0, then: 'gives the rest', fails: false },
+  { given: 0, then: 'fails', fails: true },
   { given: 1, then: 'gives the rest', fails: false },
   { given: 1, then: 'fails', fails: true },
   { given: 3, then: 'ends', fails: false },

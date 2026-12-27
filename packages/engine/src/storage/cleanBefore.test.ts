@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { Ingest } from '../feed/Ingest.ts';
 import { market } from '../testing/market.ts';
 import { openMemory } from '../testing/openMemory.ts';
-import { storeAll } from '../testing/storeAll.ts';
+import { copiesOf, storeAll } from '../testing/storeAll.ts';
 import { makeTrades } from '../testing/trades.ts';
 import { cleanBefore } from './cleanBefore.ts';
 import type { Storage } from './Storage.ts';
@@ -72,18 +72,20 @@ it('keeps everything after the time as it was', () => {
 });
 
 it('ends the same when it was stopped after any portion', () => {
-  const whole = storeAll(trades);
+  const copy = copiesOf(trades);
+  const whole = copy();
   const { steps } = clean(whole, CUT);
   expect(steps).toBe(36); // an hour each
   const expected = dumpAll(whole);
-  for (const stopped of [0, 1, 5]) {
-    const storage = storeAll(trades);
+  for (let stopped = 0; stopped <= steps; stopped++) {
+    const storage = copy();
     expect(clean(storage, CUT, { steps: stopped }).steps).toBe(stopped);
     // Each portion takes the oldest hour left.
     if (stopped) expect(storage.bars.firstTs(0)).toBeGreaterThanOrEqual(stopped * HOUR);
     expect(storage.bars.firstTs(0)).toBeLessThan((stopped + 1) * HOUR);
     clean(storage, CUT);
     expect(dumpAll(storage)).toEqual(expected);
+    storage.close();
   }
 });
 

@@ -324,6 +324,33 @@ it('a ticker silent for 8 days continues its segment', async () => {
   recorder.close();
 });
 
+it('a ticker silent for 8 days goes on after its last trade when it is recorded again', async () => {
+  // Design, Deleting: the stream continues after the last trade of the last segment, so that nothing passes twice.
+  freezeClock();
+  const storage = openMemory();
+  const key = 'Binance:usdm:ETHUSDT';
+  const before = setup(['Binance:usdm'], storage);
+  before.streams.get(key)!.onTrade({ id: 5, ts: CLOCK_START, price: 60, qty: 1, side: 1 }, false);
+  before.recorder.flush();
+  await finishWork();
+  clock.passedMs += 8 * DAY;
+  before.recorder.flush();
+  await finishWork();
+  expect(storage.bars.firstTs(1)).toBeUndefined(); // cleaned
+  before.recorder.close();
+
+  const { afters, streams, recorder } = setup(['Binance:usdm'], storage);
+  expect(afters.get(key)).toEqual({ id: 5, ts: CLOCK_START });
+  const ts = Date.now();
+  streams.get(key)!.onTrade({ id: 6, ts, price: 60, qty: 1, side: 1 }, true);
+  recorder.flush();
+  await finishWork();
+  expect(storage.segments.list(1)).toMatchObject([{ firstId: 5, lastId: 6, toTs: ts }]);
+  const volumes = storage.bars.volumes(1, 0, ts + HOUR, 1);
+  expect(volumes.map(({ trades }) => trades)).toEqual([1]);
+  recorder.close();
+});
+
 it('cleans a ticker whose exchange is not connected, and shows its new start', async () => {
   freezeClock();
   vi.spyOn(console, 'error').mockImplementation(() => {});

@@ -167,6 +167,7 @@ it('stops after close', async () => {
   expect(countTrades(storage, 0)).toBe(left);
   expect(cuts).toEqual([0]);
 
+  storage.close(); // nothing is read either
   clock.passedMs += HOUR;
   await cleaner.run();
   expect(cuts).toEqual([0]);
