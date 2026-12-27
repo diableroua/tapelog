@@ -19,7 +19,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-const tradeAt = (ts: number): Trade => ({ id: ts, ts, price: 50_000, qty: 1, side: 1 });
+const tradeAt = (ts: number, price = 50_000): Trade => ({ id: ts, ts, price, qty: 1, side: 1 });
 
 /** One segment with a trade at each of the times. */
 function store(storage: Storage, id: number, times: number[]) {
@@ -27,6 +27,22 @@ function store(storage: Storage, id: number, times: number[]) {
   for (const ts of times) ingest.push(tradeAt(ts));
   ingest.commit(true);
 }
+/** A mark up 8 days before the frozen clock, with a price at its entry and after 5, 15 and 60 min. */
+function storeMark(storage: Storage, id: number) {
+  const ts = 2 * DAY;
+  const entry = ts + 1000;
+  const ingest = new Ingest({ storage, market: { ...market, id } });
+  ingest.push(tradeAt(entry, 50_000));
+  ingest.push(tradeAt(entry + 5 * MINUTE, 50_500));
+  ingest.push(tradeAt(entry + 15 * MINUTE, 49_500));
+  ingest.push(tradeAt(entry + HOUR, 51_000));
+  ingest.commit(true);
+  storage.marks.add({ market: id, ts, price: 50_000, direction: 1 });
+}
+/** By hand: 1% up, 1% down and 2% up from 50 000. */
+const MARK_MOVES = [100, -100, 200].map((move) => expect.closeTo(move, 6) as number);
+const keptMoves = (storage: Storage, id: number) => storage.marks.list(id)[0]!.moves;
+
 /** A trade in each of the `count` hours before the cut, so as many portions, and one kept. */
 const hoursBefore = (count: number) => [
   ...Array.from({ length: count }, (_, i) => CUT - (count - i) * HOUR),
@@ -165,6 +181,50 @@ it('goes on with the next ticker when one fails, and tries again an hour later',
   expect(console.error).toHaveBeenCalledTimes(1);
 });
 
+it('keeps the results of marks before it deletes their prices', async () => {
+  const { storage, cleaner } = setup();
+  storeMark(storage, 1);
+  storage.markets.stop(1);
+  await cleaner.run();
+  expect(countTrades(storage, 1)).toBe(0);
+  expect(keptMoves(storage, 1)).toEqual(MARK_MOVES);
+});
+
+it('deletes no prices of a ticker whose results cannot be kept, goes on with the next one and tries again an hour later', async () => {
+  const { storage, cuts, cleaner } = setup();
+  for (const id of [0, 1]) storeMark(storage, id);
+  const error = new Error('disk is full');
+  const failing = vi.spyOn(storage.marks, 'keep').mockImplementationOnce(() => {
+    throw error;
+  });
+  await cleaner.run();
+  expect(vi.mocked(console.error).mock.calls).toEqual([
+    ['Binance usdm BTCUSDT', 'Cannot delete old data', error],
+  ]);
+  expect(cuts).toEqual([1]);
+  expect([0, 1].map((id) => countTrades(storage, id))).toEqual([4, 0]);
+  expect([0, 1].map((id) => keptMoves(storage, id))).toEqual([null, MARK_MOVES]);
+
+  failing.mockRestore();
+  clock.passedMs += HOUR;
+  await cleaner.run();
+  expect(countTrades(storage, 0)).toBe(0);
+  expect(keptMoves(storage, 0)).toEqual(MARK_MOVES);
+  expect(console.error).toHaveBeenCalledTimes(1);
+});
+
+it('counts the age of a mark to the time at which the cleaning began', async () => {
+  const { storage, cleaner } = setup();
+  store(storage, 0, hoursBefore(3));
+  storage.marks.add({ market: 1, ts: CLOCK_START - 26 * HOUR, price: 50_000, direction: 1 });
+  const cleaning = cleaner.run();
+  clock.passedMs += 2 * HOUR; // while the first ticker is cleaned
+  await cleaning;
+  expect(keptMoves(storage, 1)).toBeNull();
+  await cleaner.run();
+  expect(keptMoves(storage, 1)).toEqual([null, null, null]);
+});
+
 it('logs a failure to read the tickers instead of stopping the service', async () => {
   const { storage, cleaner } = setup();
   const error = new Error('disk error');
@@ -178,6 +238,7 @@ it('logs a failure to read the tickers instead of stopping the service', async (
 it('stops after close', async () => {
   const { storage, cuts, cleaner } = setup();
   for (const id of [0, 1]) store(storage, id, hoursBefore(5));
+  storage.marks.add({ market: 1, ts: CUT, price: 50_000, direction: 1 });
   const cleaning = cleaner.run();
   await setImmediate();
   cleaner.close();
@@ -186,6 +247,7 @@ it('stops after close', async () => {
   await cleaning;
   expect(countTrades(storage, 0)).toBe(left);
   expect(cuts).toEqual([0]);
+  expect(keptMoves(storage, 1)).toBeNull();
 
   storage.close(); // nothing is read either
   clock.passedMs += HOUR;

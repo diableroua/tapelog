@@ -49,4 +49,6 @@ export const MIGRATIONS = [
     WHEN base GLOB '*USD' THEN substr(base, 1, length(base) - 3)
     ELSE base
   END`,
+  // 5. Results of marks outlive the prices: a JSON list of three moves, unknown ones null. NULL while not kept.
+  'ALTER TABLE marks ADD COLUMN moves TEXT',
 ];

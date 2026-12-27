@@ -1,0 +1,83 @@
+import { HOUR } from '@tapelog/core';
+import { expect, it } from 'vitest';
+import { cleanBefore } from '../storage/index.ts';
+import { storeAll } from '../testing/storeAll.ts';
+import { keepResults } from './keepResults.ts';
+import { listMarks } from './listMarks.ts';
+
+const MARK_TS = 500;
+/** By hand: 27 h after the mark. */
+const KEPT_FROM = 97_200_500;
+
+/** A mark down that enters at 1000 in second 2, and a price after 5 min, 15 min and 60 min as far as given. */
+function setup(exits: number[]) {
+  const prices = [
+    [2000, 1000],
+    ...exits.map((price, i) => [[302_000, 902_000, 3_602_000][i], price]),
+  ];
+  const storage = storeAll(
+    prices.map(([ts, price], id) => ({ id, ts: ts!, price: price!, qty: 1, side: 1 })),
+  );
+  storage.marks.add({ market: 0, ts: MARK_TS, price: 1000, direction: -1 });
+  const movesOf = (market = 0) => listMarks(storage, market)[0]!.moves;
+  const keptOf = (market = 0) => storage.marks.list(market).map(({ moves }) => moves);
+  return { storage, movesOf, keptOf };
+}
+
+it('keeps a result 27 h after its mark, not a ms earlier', () => {
+  const { storage, keptOf } = setup([990, 1010, 980]);
+  keepResults(storage, 0, KEPT_FROM - 1);
+  expect(keptOf()).toEqual([null]);
+  keepResults(storage, 0, KEPT_FROM);
+  const [moves] = keptOf();
+  // Down from 1000: to 990 is 1% for the mark, to 1010 is 1% against it, to 980 is 2% for it.
+  [100, -100, 200].forEach((move, i) => expect(moves![i]).toBeCloseTo(move, 6));
+});
+
+it('a kept result stays when its prices are deleted', () => {
+  const { storage, movesOf } = setup([990, 1010, 980]);
+  const before = movesOf();
+  keepResults(storage, 0, KEPT_FROM);
+  expect([...cleanBefore(storage, 0, 2 * HOUR, () => {})]).not.toEqual([]);
+  expect(storage.bars.firstTs(0)).toBeUndefined();
+  expect(before).not.toContain(null);
+  expect(movesOf()).toEqual(before);
+});
+
+it('keeps a move without a price as unknown, and does not calculate it again when a price comes later', () => {
+  const { storage, movesOf } = setup([990]);
+  storage.marks.add({ market: 0, ts: 100_000, price: 1000, direction: 1 }); // made in a gap
+  keepResults(storage, 0, KEPT_FROM + HOUR);
+  const bar = { open: 1100, high: 1100, low: 1100, close: 1100 };
+  const times = [101_000, 401_000, 902_000, 1_001_000, 3_602_000, 3_701_000];
+  storage.bars.add(
+    0,
+    times.map((ts) => ({ ts, ...bar })),
+    [],
+  );
+  keepResults(storage, 0, KEPT_FROM + 2 * HOUR);
+  expect(movesOf()).toEqual([null, null, null]); // the newest mark comes first
+  expect(listMarks(storage, 0)[1]!.moves).toEqual([expect.closeTo(100, 6), null, null]);
+});
+
+it('leaves the marks of other markets alone', () => {
+  const { storage, keptOf } = setup([990]);
+  storage.marks.add({ market: 1, ts: MARK_TS, price: 1000, direction: -1 });
+  keepResults(storage, 0, KEPT_FROM);
+  expect(keptOf(0)).toEqual([[expect.closeTo(100, 6), null, null]]);
+  expect(keptOf(1)).toEqual([null]);
+});
+
+it('keeps all results that are due or none', () => {
+  const { storage, keptOf } = setup([990]);
+  storage.marks.add({ market: 0, ts: MARK_TS, price: 1000, direction: 1 });
+  const keep = storage.marks.keep.bind(storage.marks);
+  let calls = 0;
+  storage.marks.keep = (id, moves) => {
+    calls += 1;
+    if (calls === 2) throw new Error('disk is full');
+    keep(id, moves);
+  };
+  expect(() => keepResults(storage, 0, KEPT_FROM)).toThrow('disk is full');
+  expect(keptOf()).toEqual([null, null]);
+});
