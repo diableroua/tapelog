@@ -24,9 +24,11 @@ It would be a failure if a result were kept as known without a price, or if it w
 
 ## Results
 
+- Changed after the review on 2026-12-27: a result with an unknown move is no longer kept at 27 h, but when its prices may be deleted. A clock that is ahead for a while would have fixed it as unknown for good.
 - For the first 27 h a result is calculated from the prices at every look, as today: the last price it needs comes 61 min after the mark, a hole around it is at most 1 h long and is tried until 24 h after its end.
-- Then the hourly cleaning keeps it, before it deletes any price. A kept result never changes.
-- A move without a price within 10 s of the needed time is kept as unknown and is not counted.
+- Then, 27 h included, the hourly cleaning keeps it if all three moves are known. A kept result never changes.
+- A result with an unknown move is still calculated at every look, until the cleaning that may delete its prices: the mark is at or before the time before which that cleaning deletes. It keeps the result before it deletes any price.
+- A move without a price within 10 s of the needed time is unknown, is then kept as unknown, and is not counted.
 - When keeping the results of a ticker fails, its prices are not deleted. It is logged and tried again an hour later, as a failed cleaning is.
 - A deleted mark leaves the statistics.
 - Switching a coin off or clearing its data (step 2) does not touch marks: they are the user's own history. What is known of their results is kept first.

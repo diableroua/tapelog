@@ -59,8 +59,9 @@ export class Cleaner {
   async #clean(market: number, now: number) {
     if (this.#isClosed) return;
     try {
-      keepResults(this.#storage, market, now);
-      const cleaning = cleanBefore(this.#storage, market, now - KEEP_MS, () => this.#onCut(market));
+      const deleteBefore = now - KEEP_MS;
+      keepResults(this.#storage, market, { nowTs: now, deleteBefore });
+      const cleaning = cleanBefore(this.#storage, market, deleteBefore, () => this.#onCut(market));
       while (!this.#isClosed && !cleaning.next().done) await nextTurn(); // let live trades in
     } catch (error) {
       console.error(this.#storage.markets.nameOf(market), 'Cannot delete old data', error);

@@ -13,7 +13,7 @@ Takes trades, stores results in SQLite and reads them back for the screen. Path 
 - Deleting old rows: `feed/Cleaner.ts` decides when and how much is kept, `storage/cleanBefore.ts` deletes. Rank entries of a ticker with live ranking go earlier (`#prune` in `feed/Feed.ts`)
 - Level table: `levels/levelRows.ts`, `levels/levelDetail.ts`; several markets and their summary: `levels/levelsView.ts`; bars kept between queries, within a budget: `levels/BarCache.ts`
 - Gaps: `storage/gapsOf.ts`, for levels and the status; after the last stored trade only spans without a connection count (`Feed.offline`), and the time before the first segment is no gap (`unrecordedIn`)
-- Marks with their results: `marks/listMarks.ts`, with statistics for the screen: `marks/marksView.ts`. Keeping the results for good, before a cleaning deletes the prices: `marks/keepResults.ts`
+- Marks with their results: `marks/listMarks.ts`, with statistics for the screen: `marks/marksView.ts`. Keeping the results for good, before a cleaning deletes the prices, those with an unknown move only then: `marks/keepResults.ts`
 
 ## Rules
 

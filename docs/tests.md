@@ -14,7 +14,7 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 |---|---|---|---|---|
 | packages/core | 28 | 0 | 0 | 0 |
 | packages/exchanges | 23 | 0 | 0 | 0 |
-| packages/engine | 45 | 0 | 0 | 1 |
+| packages/engine | 46 | 0 | 0 | 1 |
 | apps/service | 17 | 0 | 0 | 0 |
 | apps/web | 43 | 0 | 0 | 1 |
 | apps/research | 7 | 0 | 0 | 0 |
@@ -111,9 +111,9 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Segments before the kept time go, the one across it is cut, the last one is only shortened and then extended; other markets stay | `storage/cleanBefore.test.ts:104-151` | proven (CL7–CL11) |
 | The rank entries of a stopped ticker go too, an hour in a portion, even when it has no other rows left; those from the time on and of other markets stay | `storage/cleanBefore.test.ts:173` (stopped after every portion of 4) | proven (CL25–CL28) |
 | Bars kept between queries are not read again after a cleaning, but after a join of the first two segments | `levels/BarCache.test.ts:154,178` | proven (CL12–CL14) |
-| 7 days and 1 hour by the clock are kept of recorded and stopped tickers; cleaned at the start and every hour, also after the clock is set back | `feed/Cleaner.test.ts:61,75,89,109`, `feed/Recorder.test.ts:354,370` | proven (CL15–CL18, CL31, CL32) |
-| Live trades are let in between two portions and all stored | `feed/Cleaner.test.ts:121` | proven (CL19) |
-| A cleaning that fails for a ticker is logged with its name, goes on with the next and is tried again an hour later; nothing after close | `feed/Cleaner.test.ts:158,242`, `feed/Recorder.test.ts:389` | proven (CL20–CL22) |
+| 7 days and 1 hour by the clock are kept of recorded and stopped tickers; cleaned at the start and every hour, also after the clock is set back | `feed/Cleaner.test.ts:66,80,94,114`, `feed/Recorder.test.ts:354,370` | proven (CL15–CL18, CL31, CL32) |
+| Live trades are let in between two portions and all stored | `feed/Cleaner.test.ts:126` | proven (CL19) |
+| A cleaning that fails for a ticker is logged with its name, goes on with the next and is tried again an hour later; nothing after close | `feed/Cleaner.test.ts:163,280`, `feed/Recorder.test.ts:389` | proven (CL20–CL22) |
 | A ticker silent for 8 days goes on in its cleaned segment, also after a restart: every trade once | `feed/Recorder.test.ts:292,327` | proven (CL8, CL23, CL24) |
 | The time before the data is not a gap, but counts as missing volume; a period without any recording is told from one without trades | `storage/gapsOf.test.ts:90`, `levels/levelsView.test.ts:254,274,285` | proven (G1–G4) |
 | Gaps: holes, offline spans after the last trade, never past now | `storage/gapsOf.test.ts:15`, `feed/Recorder.test.ts:180,200,246`, `levels/levelsView.test.ts:144-237` | proven (S10, S11) |
@@ -127,8 +127,9 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | A restarted stream starts after the last stored trade | `feed/Recorder.test.ts:164,327` | proven (S26, CL24) |
 | Bar cache equals a fresh read | `levels/BarCache.test.ts:41-254` | proven (sampled) |
 | Marks enter 1 s later, exit after the horizon, each at the first price of its second; a price at most 10 s after the needed time counts, for the entry and the exit, else the move is unknown | `marks/listMarks.test.ts:5,34,49` | proven (S22, MK21, MK29–MK31, MK41, MK42) |
-| Results of marks are kept from exactly 27 h after the mark, unknown ones as unknown, and never calculated again, also when their prices are deleted or come later; all that are due or none; until then calculated at every look, so a hole filled before counts | `marks/keepResults.test.ts:27-86`, `marks/listMarks.test.ts:20` | proven (MK15–MK22, MK37, MK38) |
-| A cleaning keeps the results before it deletes the prices, by the clock at which it began; when that fails for a ticker, its prices stay, it is logged with its name, the next ticker is cleaned and it is tried again an hour later, not sooner; nothing after close | `feed/Cleaner.test.ts:184,193,220,242` | proven (MK23–MK26, MK32–MK36, MK39, MK40) |
+| Results of marks with three known moves are kept from exactly 27 h after the mark, and never calculated again, also when their prices are deleted or come later; all that are due or none; until then calculated at every look, so a hole filled before counts | `marks/keepResults.test.ts:30-98`, `marks/listMarks.test.ts:20` | proven (MK15–MK22, MK37, MK38, MK46) |
+| A result with an unknown move stays open after 27 h, also through a cleaning with the clock 2 days ahead, and is kept as unknown by the first cleaning whose limit is at the mark or after it, before its prices go | `marks/keepResults.test.ts:50,98`, `feed/Cleaner.test.ts:239,256` | proven (MK43–MK45, MK47, MK49, MK50) |
+| A cleaning keeps the results before it deletes the prices, by the clock at which it began; when that fails for a ticker, its prices stay, it is logged with its name, the next ticker is cleaned and it is tried again an hour later, not sooner; nothing after close | `feed/Cleaner.test.ts:189,198,225,280` | proven (MK23–MK26, MK32–MK36, MK39, MK40, MK48) |
 | The marks of a version 4 database stay, their results not kept yet | `storage/Storage.test.ts:82` | proven (MK27) |
 | Statistics of marks: mean after 10 bps, share above zero (zero is not, whatever the rounding), unknown moves not counted, unknown with nothing to count | `marks/marksView.test.ts:33,58` | proven (MK1–MK5, MK9) |
 | All tickers: every mark once, also of a ticker not recorded, which does not count for the ticker shown | `marks/marksView.test.ts:40,51` | proven (MK6–MK8) |
@@ -732,7 +733,7 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | MK16 | `keepResults`: after 26 h | KILLED: "keeps a result 27 h after its mark, not a ms earlier" |
 | MK17 | `keepResults`: after 28 h | KILLED: "keeps a result 27 h after its mark, not a ms earlier" |
 | MK18 | `MarkStore.unkept`: marks of every market | KILLED: "leaves the marks of other markets alone" |
-| MK19 | `MarkStore.unkept`: kept marks given again | KILLED: "keeps a move without a price as unknown, and does not calculate it again…" |
+| MK19 | `MarkStore.unkept`: kept marks given again | KILLED: "keeps an unknown move only when its prices may be deleted…" |
 | MK20 | `listMarks`: kept moves ignored | KILLED: "gives kept moves as they are" |
 | MK21 | `movesOf`: zero without a price | KILLED: "a mark enters one second later and exits after the horizon" |
 | MK22 | `keepResults`: no transaction | KILLED: "keeps all results that are due or none" |
@@ -750,9 +751,17 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | MK34 | `Cleaner`: such a failure is tried again at once, or only two hours later | KILLED: "deletes no prices of a ticker whose results cannot be kept…" |
 | MK35 | `Cleaner`: results kept only of recorded tickers | KILLED: "keeps the results of marks before it deletes their prices" |
 | MK36 | `Cleaner`: logged without the name of the ticker | KILLED: "deletes no prices of a ticker whose results cannot be kept…" |
-| MK37 | `MarkStore.unkept`: marks of any age | KILLED: "calculates a result at every look until it is kept…" |
+| MK37 | `MarkStore.unkept`: marks of any age | KILLED: "keeps a result 27 h after its mark, not a ms earlier" |
 | MK38 | `listMarks`: unknown until kept | KILLED: "calculates a result at every look until it is kept…" |
 | MK39 | `Recorder`: the cleaning is not started | KILLED: "cleans a ticker whose exchange is not connected, and shows its new start" |
 | MK40 | `Cleaner`: the marks are deleted with the prices | KILLED: "keeps the results of marks before it deletes their prices" |
 | MK41 | `movesOf`: exit at the last price of the second | KILLED: "enters and exits at the first price of a second, not at its last, highest or lowest" |
 | MK42 | `movesOf`: entry at the last price of the second | KILLED: "enters and exits at the first price of a second, not at its last, highest or lowest" |
+| MK43 | `keepResults`: unknown moves kept at 27 h, the rule before the review | KILLED: "does not keep a result as unknown while the clock is ahead" |
+| MK44 | `keepResults`: a mark exactly at the limit still open, or one 1 ms after it kept | KILLED: "keeps an unknown move only when its prices may be deleted…" |
+| MK45 | `keepResults`: unknown moves never kept | KILLED: "keeps an unknown move only when its prices may be deleted…" |
+| MK46 | `keepResults`: known moves wait for the limit too | KILLED: "keeps a result 27 h after its mark, not a ms earlier" |
+| MK47 | `keepResults`: one known move is enough | KILLED: "keeps an unknown move only when its prices may be deleted…" |
+| MK48 | `Cleaner`: the clock read again for the limit of each ticker | KILLED: "counts the age of a mark to the time at which the cleaning began" |
+| MK49 | `Cleaner`: results kept to a limit 1 h before that of the deletion | KILLED: "keeps an unknown move with the first cleaning that may delete its prices, before they go" |
+| MK50 | `Cleaner`: results kept to the time of the cleaning as the limit | KILLED: "keeps an unknown move with the first cleaning that may delete its prices, before they go" |

@@ -27,9 +27,8 @@ function store(storage: Storage, id: number, times: number[]) {
   for (const ts of times) ingest.push(tradeAt(ts));
   ingest.commit(true);
 }
-/** A mark up 8 days before the frozen clock, with a price at its entry and after 5, 15 and 60 min. */
-function storeMark(storage: Storage, id: number) {
-  const ts = 2 * DAY;
+/** Prices for a mark made at `ts`: at its entry and after 5, 15 and 60 min. */
+function storePrices(storage: Storage, id: number, ts: number) {
   const entry = ts + 1000;
   const ingest = new Ingest({ storage, market: { ...market, id } });
   ingest.push(tradeAt(entry, 50_000));
@@ -37,7 +36,13 @@ function storeMark(storage: Storage, id: number) {
   ingest.push(tradeAt(entry + 15 * MINUTE, 49_500));
   ingest.push(tradeAt(entry + HOUR, 51_000));
   ingest.commit(true);
+}
+const addMark = (storage: Storage, id: number, ts: number) =>
   storage.marks.add({ market: id, ts, price: 50_000, direction: 1 });
+/** A mark up with its prices, 8 days before the frozen clock. */
+function storeMark(storage: Storage, id: number, ts = 2 * DAY) {
+  storePrices(storage, id, ts);
+  addMark(storage, id, ts);
 }
 /** By hand: 1% up, 1% down and 2% up from 50 000. */
 const MARK_MOVES = [100, -100, 200].map((move) => expect.closeTo(move, 6) as number);
@@ -220,13 +225,46 @@ it('deletes no prices of a ticker whose results cannot be kept, goes on with the
 it('counts the age of a mark to the time at which the cleaning began', async () => {
   const { storage, cleaner } = setup();
   store(storage, 0, hoursBefore(3));
-  storage.marks.add({ market: 1, ts: CLOCK_START - 26 * HOUR, price: 50_000, direction: 1 });
+  storeMark(storage, 1, CLOCK_START - 26 * HOUR);
+  addMark(storage, 2, CUT + HOUR); // no price: open until its prices may be deleted
+  storage.markets.add({ ...market, symbol: 'SOLUSDT' });
   const cleaning = cleaner.run();
   clock.passedMs += 2 * HOUR; // while the first ticker is cleaned
   await cleaning;
-  expect(keptMoves(storage, 1)).toBeNull();
+  expect([1, 2].map((id) => keptMoves(storage, id))).toEqual([null, null]);
   await cleaner.run();
-  expect(keptMoves(storage, 1)).toEqual([null, null, null]);
+  expect([1, 2].map((id) => keptMoves(storage, id))).toEqual([MARK_MOVES, [null, null, null]]);
+});
+
+it('keeps an unknown move with the first cleaning that may delete its prices, before they go', async () => {
+  const { storage, cleaner } = setup();
+  const marks = [CUT, CUT + 1];
+  marks.forEach((ts, id) => {
+    store(storage, id, [CUT + 2000, CUT + 2000 + 5 * MINUTE]);
+    addMark(storage, id, ts);
+  });
+  const moves = [0, null, null];
+  await cleaner.run();
+  expect([0, 1].map((id) => keptMoves(storage, id))).toEqual([moves, null]);
+  expect([0, 1].map((id) => countTrades(storage, id))).toEqual([2, 2]);
+  clock.passedMs += HOUR;
+  await cleaner.run();
+  expect([0, 1].map((id) => keptMoves(storage, id))).toEqual([moves, moves]);
+  expect([0, 1].map((id) => countTrades(storage, id))).toEqual([0, 0]);
+});
+
+it('does not keep a result as unknown while the clock is ahead', async () => {
+  const { storage, cleaner } = setup();
+  const ts = CLOCK_START - 2 * HOUR;
+  addMark(storage, 1, ts);
+  clock.passedMs += 2 * DAY;
+  await cleaner.run();
+  expect(keptMoves(storage, 1)).toBeNull();
+  clock.passedMs -= 2 * DAY;
+  storePrices(storage, 1, ts);
+  clock.passedMs += 25 * HOUR; // 27 h after the mark
+  await cleaner.run();
+  expect(keptMoves(storage, 1)).toEqual(MARK_MOVES);
 });
 
 it('logs a failure to read the tickers instead of stopping the service', async () => {
