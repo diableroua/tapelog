@@ -62,5 +62,8 @@ export const MIGRATIONS = [
     SELECT id, exchange, type, symbol, base, contractSize, tickSize, baseStep, recorded FROM oldMarkets;
   DROP TABLE oldMarkets`,
   // 7. Coins recorded by their turnover. belowMs is NULL while a coin is not below the lower limit.
-  'CREATE TABLE coins (base TEXT PRIMARY KEY, belowMs INTEGER, checkedTs INTEGER NOT NULL) WITHOUT ROWID',
+  // USD-M tickers were chosen by hand before. Those of other exchanges than Binance can be another asset with the name
+  // of a coin, so they stop, and the first check starts them again after it has compared their prices.
+  `CREATE TABLE coins (base TEXT PRIMARY KEY, belowMs INTEGER, checkedTs INTEGER NOT NULL) WITHOUT ROWID;
+  UPDATE markets SET recorded = 0 WHERE type = 'usdm' AND exchange <> 'Binance'`,
 ];

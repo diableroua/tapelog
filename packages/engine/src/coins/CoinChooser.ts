@@ -25,9 +25,6 @@ interface Wanted {
 
 const isSameVenue = (a: Venue, b: Venue) => a.exchange === b.exchange && a.type === b.type;
 
-const nameOf = (venue: Venue, { ticker, scale }: Wanted) =>
-  marketName({ ...venue, symbol: ticker.symbol, scale });
-
 /** In one line, as it is shown on the screen. */
 const messageOf = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).replace(/\s+/g, ' ').trim();
@@ -57,12 +54,6 @@ export class CoinChooser {
 
   /** Names of tickers refused by their price, so that each is logged once. */
   #refused = new Set<string>();
-
-  /**
-   * By exchange: coins that came in and whose tickers recorded there before, chosen by hand, are not compared with the
-   * price of Binance yet, as the list of the exchange could not be read. Not stored: a restart in between forgets it.
-   */
-  #uncompared = new Map<string, Set<string>>();
 
   constructor({ storage, recorder, limits }: Options) {
     this.#storage = storage;
@@ -114,22 +105,13 @@ export class CoinChooser {
       this.#fail(errors, LEADER.exchange, 'the list of tickers has no crypto');
       return;
     }
-    const before = this.#storage.coins.list();
-    const chosen = nextCoins(before, turnover, this.#limits, now);
-    this.#storage.coins.replace(chosen);
+    this.#storage.coins.replace(nextCoins(this.#storage.coins.list(), turnover, this.#limits, now));
     this.#turnover = turnover;
     this.#checkedTs = now;
 
     const others = this.#recorder
       .venues()
       .filter((venue) => venue.type === LEADER.type && !isSameVenue(venue, LEADER));
-    const known = new Set(before.map(({ base }) => base));
-    const added = chosen.map(({ base }) => base).filter((base) => !known.has(base));
-    for (const { exchange } of others)
-      this.#uncompared.set(
-        exchange,
-        new Set([...(this.#uncompared.get(exchange) ?? []), ...added]),
-      );
     const lists = await Promise.all(others.map((venue) => this.#listOf(venue, errors)));
     if (this.#isClosed) return;
     // The most traded first: a ticker belongs to that one of two units of a coin.
@@ -157,16 +139,8 @@ export class CoinChooser {
         }
         return [];
       });
-      const uncompared = this.#uncompared.get(venue.exchange)!;
-      const canRecord = (item: Wanted, isRecorded: boolean) => {
-        const reference = priceOf.get(item.base);
-        const isCompared = !uncompared.has(item.base) && !this.#refused.has(nameOf(venue, item));
-        // One that is recorded and was compared goes on whatever its price, or while there is none to compare with.
-        if (isRecorded && (isCompared || reference === undefined)) return true;
-        return this.#isSameAsset(venue, item, reference);
-      };
-      await this.#update(venue, wanted, canRecord, errors);
-      for (const base of priceOf.keys()) uncompared.delete(base);
+      const isSame = (item: Wanted) => this.#isSameAsset(venue, item, priceOf.get(item.base));
+      await this.#update(venue, wanted, isSame, errors);
     }
   }
 
@@ -182,34 +156,29 @@ export class CoinChooser {
     return undefined;
   }
 
-  /** Stops the recorded tickers of a venue that are not wanted or that `canRecord` refuses, then starts the missing ones. */
+  /** Stops the recorded tickers of a venue that are not wanted, then starts the missing ones that `canStart` lets in. */
   async #update(
     venue: Venue,
     wanted: Wanted[],
-    canRecord: (item: Wanted, isRecorded: boolean) => boolean,
+    canStart: (item: Wanted) => boolean,
     errors: string[],
   ) {
     if (this.#isClosed) return;
     const recorded = this.#recorder.markets().filter((market) => isSameVenue(market, venue));
     const keyOf = (symbol: string, scale: number) => `${symbol} ${scale}`;
-    const baseOf = new Map(recorded.map((item) => [keyOf(item.symbol, item.scale), item.base]));
-    const accepted = wanted.filter((item) =>
-      canRecord(item, baseOf.has(keyOf(item.ticker.symbol, item.scale))),
-    );
-    const keys = new Set(accepted.map(({ ticker, scale }) => keyOf(ticker.symbol, scale)));
+    const wantedKeys = new Set(wanted.map(({ ticker, scale }) => keyOf(ticker.symbol, scale)));
     for (const market of recorded) {
-      if (keys.has(keyOf(market.symbol, market.scale))) continue;
+      if (wantedKeys.has(keyOf(market.symbol, market.scale))) continue;
       await this.#change(marketName(market), () => this.#recorder.stop(market.id), errors);
     }
-    for (const item of accepted) {
+    const baseOf = new Map(recorded.map((item) => [keyOf(item.symbol, item.scale), item.base]));
+    for (const item of wanted) {
       const { ticker, base, scale } = item;
-      // A start of one that is recorded only updates its base.
-      if (baseOf.get(keyOf(ticker.symbol, scale)) === base) continue;
-      await this.#change(
-        nameOf(venue, item),
-        () => this.#recorder.start(venue, ticker, { base, scale }),
-        errors,
-      );
+      const known = baseOf.get(keyOf(ticker.symbol, scale));
+      // One that is recorded goes on whatever its price. A start only updates its base.
+      if (known === base || (known === undefined && !canStart(item))) continue;
+      const name = marketName({ ...venue, symbol: ticker.symbol, scale });
+      await this.#change(name, () => this.#recorder.start(venue, ticker, { base, scale }), errors);
     }
   }
 
@@ -225,9 +194,9 @@ export class CoinChooser {
   }
 
   /** Whether the price of a ticker is near that of Binance. The same name can be another asset. */
-  #isSameAsset(venue: Venue, item: Wanted, reference: number | undefined) {
-    const price = item.ticker.price * item.scale;
-    const name = nameOf(venue, item);
+  #isSameAsset(venue: Venue, { ticker, base, scale }: Wanted, reference: number | undefined) {
+    const price = ticker.price * scale;
+    const name = marketName({ ...venue, symbol: ticker.symbol, scale });
     if (reference !== undefined && isSamePrice(price, reference)) {
       this.#refused.delete(name);
       return true;
@@ -236,7 +205,7 @@ export class CoinChooser {
       this.#refused.add(name);
       const other = reference === undefined ? 'unknown' : reference;
       console.error(
-        `${name} is not recorded: its price is ${Number(price.toPrecision(6))}, that of ${item.base} on ${LEADER.exchange} ${other}`,
+        `${name} is not recorded: its price is ${Number(price.toPrecision(6))}, that of ${base} on ${LEADER.exchange} ${other}`,
       );
     }
     return false;

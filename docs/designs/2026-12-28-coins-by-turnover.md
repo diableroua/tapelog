@@ -39,13 +39,13 @@ The time below the limit:
 - The chosen coins and their count are in the database, so a restart changes nothing.
 - Then every venue of USD-M is compared with the chosen coins: tickers that do not belong stop, those that are missing start. A ticker that the exchange no longer lists stops too, and starts again when it is back. Stored data ages out after 7 days, marks stay.
 - A list of tickers that cannot be read, or is empty, changes nothing on that exchange. When it is Binance's, no coin comes in or leaves anywhere. The error is shown until a check succeeds.
-- USD-M tickers chosen by hand before fall under the same rule at the first check. Spot and COIN-M stay in the hands of the user until step 3.
+- USD-M tickers chosen by hand before fall under the same rule. At the upgrade those on the other exchanges stop, and start again with the first check that can read their exchange, when their price is near (The same coin). Those on Binance go on until the first check. Spot and COIN-M stay in the hands of the user until step 3.
 
 ## The same coin
 
 - A name is a multiplier (`1000`, `10000`, `1M` and so on) and a coin. `1000PEPE`, `kPEPE` and `PEPE` are one coin.
 - The same name can be another asset: on 2026-12-28 ON, BB and QNT on OKX were not the coins of Binance. So a ticker of another exchange starts only when its price, in Binance's unit, is at most 1.5 times higher or lower than that of Binance's most traded ticker of the coin. A tighter limit would refuse real coins: INIT stood at 0.174 on Binance and 0.240 on OKX. A refused ticker is logged once and compared again at every check.
-- A ticker recorded by hand before its coin was chosen is compared in the same way when the coin comes in, and stops when its price is too far apart. When the list of its exchange cannot be read then, it is compared as soon as it can be. While its coin stays chosen, a recorded ticker is not stopped by its price, also after a restart.
+- One that is recorded already is not stopped by its price. That is safe, as each was compared when it started: tickers chosen by hand on the other exchanges stop at the upgrade.
 
 ## The unit of price
 

@@ -1,8 +1,11 @@
+import { DatabaseSync } from 'node:sqlite';
 import type { MarketType, Ticker } from '@tapelog/contracts';
 import { HOUR, MINUTE } from '@tapelog/core';
-import type { Exchange, StreamHandlers } from '@tapelog/exchanges';
+import type { Exchange, StreamHandlers, TradePoint } from '@tapelog/exchanges';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nextTurn, Recorder } from '../feed/index.ts';
+import { openStorage } from '../storage/index.ts';
+import { MIGRATIONS } from '../storage/migrations.ts';
 import { CLOCK_START, clock, freezeClock } from '../testing/clock.ts';
 import { openMemory } from '../testing/openMemory.ts';
 import { CoinChooser } from './CoinChooser.ts';
@@ -52,6 +55,8 @@ function setup(venues = ALL, storage = openMemory()) {
     venues.map((key) => [key, [other]]),
   );
   const streams = new Map<string, StreamHandlers>();
+  /** The stored trade that each stream started after. */
+  const afters = new Map<string, TradePoint | undefined>();
   /** Streams opened and closed, in order. */
   const events: string[] = [];
   /** Symbols whose stream cannot be opened. */
@@ -65,10 +70,11 @@ function setup(venues = ALL, storage = openMemory()) {
         const list = lists[key]!;
         return typeof list === 'function' ? list() : list;
       },
-      openStream({ symbol }, handlers) {
+      openStream({ symbol }, handlers, after) {
         if (refusing.has(symbol)) throw new Error('refused\nby the exchange');
         const stream = `${name} ${symbol}`;
         streams.set(stream, handlers);
+        afters.set(stream, after);
         events.push(`open ${stream}`);
         return () => {
           streams.delete(stream);
@@ -84,7 +90,7 @@ function setup(venues = ALL, storage = openMemory()) {
   const chooser = new CoinChooser({ storage, recorder, limits });
   events.length = 0;
   return {
-    ...{ lists, streams, events, refusing, storage, recorder, chooser },
+    ...{ lists, streams, afters, events, refusing, storage, recorder, chooser },
     recorded: () => [...streams.keys()].sort(),
     /** A check an hour after the last one. */
     async nextHour() {
@@ -181,87 +187,60 @@ it('compares the price of a new ticker with that of the most traded one on Binan
   expect(logged()).toHaveLength(1);
 });
 
-const OKX_VENUE = { exchange: 'OKX', type: 'usdm' as const };
 const ON = 'ON-USDT-SWAP';
 const onOkx = (price: number) => ticker(ON, 'ON', { price });
 
-/** ON of 102 dollars and SOL, recorded on OKX by hand with a trade each. ON of Binance costs 0.1. */
-function chosenByHand() {
-  const parts = setup([BINANCE, OKX]);
-  const { lists, streams, events, recorder } = parts;
-  const sol = ticker('SOL-USDT-SWAP', 'SOL', { price: 140 }); // 1.4 times that of Binance
-  const namesake = recorder.start(OKX_VENUE, onOkx(102));
-  recorder.start(OKX_VENUE, sol);
-  for (const { symbol } of [namesake, sol])
-    streams
-      .get(`OKX ${symbol}`)!
-      .onTrade({ id: 1, ts: CLOCK_START, price: 102, qty: 1, side: 1 }, false);
-  recorder.flush();
-  events.length = 0;
-  lists[BINANCE] = [crypto('ONUSDT', 'ON', 100 * M, 0.1), crypto('SOLUSDT', 'SOL', 100 * M)];
-  lists[OKX] = [onOkx(102), sol];
-  return { ...parts, namesake };
+/**
+ * A database of the version before the choice by turnover, with tickers chosen by hand: ON on OKX, which is not the coin
+ * of Binance, BTC on OKX with stored trades up to `x9`, and SHIB1000USDT on Bybit under its name of then.
+ */
+function beforeUpgrade() {
+  const db = new DatabaseSync(':memory:');
+  for (const migration of MIGRATIONS.slice(0, 6)) db.exec(migration);
+  db.exec(`INSERT INTO markets (id, exchange, type, symbol, base, tickSize, baseStep) VALUES
+      (5, 'OKX', 'usdm', 'ON-USDT-SWAP', 'ON', 0.1, 0.1), (6, 'OKX', 'usdm', 'BTC-USDT-SWAP', 'BTC', 0.1, 0.1),
+      (7, 'Bybit', 'usdm', 'SHIB1000USDT', 'SHIB1000', 0.1, 0.1);
+    INSERT INTO segments (id, market, firstId, lastId, fromTs, toTs) VALUES (3, 6, 'x1', 'x9', 1000, 2000);
+    PRAGMA user_version = 6`);
+  return db;
 }
-const REFUSED = expect.stringMatching(/^OKX usdm ON-USDT-SWAP .*102.*0\.1/) as string;
 
-it('stops a namesake chosen by hand when its coin comes in, and keeps one with a near price', async () => {
-  const { events, recorded, storage, chooser, nextHour, namesake } = chosenByHand();
-  await chooser.run();
-  await nextHour();
-  expect(recorded()).toEqual(['Binance ONUSDT', 'Binance SOLUSDT', 'OKX SOL-USDT-SWAP']);
-  expect(events.filter((event) => event.includes('OKX'))).toEqual([`close OKX ${ON}`]);
-  expect(logged()).toEqual([REFUSED]);
-  expect(chooser.view().errors).toEqual([]);
-  expect(storage.segments.list(namesake.id)).toMatchObject([{ firstId: 1, lastId: 1 }]);
-  expect(storage.bars.range(namesake.id, 0, CLOCK_START + 1)).toHaveLength(1);
-});
+it('starts tickers chosen by hand again after the upgrade, but not a namesake, also when a list fails first', async () => {
+  const storage = openStorage(beforeUpgrade());
+  const listed = {
+    [BINANCE]: [
+      crypto('BTCUSDT', 'BTC', 200 * M),
+      crypto('ONUSDT', 'ON', 100 * M, 0.1),
+      crypto('1000SHIBUSDT', '1000SHIB', 100 * M),
+    ],
+    [OKX]: [onOkx(102), ticker('BTC-USDT-SWAP', 'BTC')],
+    [BYBIT]: [ticker('SHIB1000USDT', '1000SHIB')],
+  };
+  const first = setup([BINANCE, OKX, BYBIT], storage);
+  expect(first.recorded()).toEqual(['Binance BTCUSDT', 'Binance ETHUSDT']);
+  Object.assign(first.lists, listed, { [OKX]: failing('OKX 503') });
+  await first.chooser.run();
+  const onBinance = ['Binance 1000SHIBUSDT', 'Binance BTCUSDT', 'Binance ONUSDT'];
+  expect(first.recorded()).toEqual([...onBinance, 'Bybit SHIB1000USDT']);
+  first.chooser.close();
+  first.recorder.close();
 
-it('compares a namesake chosen by hand once the list of its exchange can be read', async () => {
-  const { lists, events, recorded, chooser } = chosenByHand();
-  const listed = lists[OKX]!;
-  lists[OKX] = failing('OKX 503');
-  // The coins come in with the first check, and OKX answers at the third.
-  await chooser.run();
-  clock.passedMs += 5 * MINUTE;
-  await chooser.run();
-  expect(recorded()).toContain(`OKX ${ON}`);
-  lists[OKX] = listed;
-  clock.passedMs += 5 * MINUTE;
-  await chooser.run();
-  expect(events.filter((event) => event.includes('OKX'))).toEqual([`close OKX ${ON}`]);
-  expect(logged().filter((text) => text.includes(ON))).toEqual([REFUSED]);
-});
-
-it('goes on with a namesake chosen by hand while Binance gives no price to compare with', async () => {
-  const { lists, recorded, chooser } = chosenByHand();
-  const { [BINANCE]: onBinance, [OKX]: onOther } = lists;
-  lists[OKX] = failing('OKX 503');
-  await chooser.run();
-  lists[BINANCE] = [crypto('SOLUSDT', 'SOL', 100 * M)];
-  lists[OKX] = onOther!;
-  clock.passedMs += HOUR;
-  await chooser.run();
-  expect(recorded()).toContain(`OKX ${ON}`);
-  lists[BINANCE] = onBinance!;
-  clock.passedMs += HOUR;
-  await chooser.run();
-  expect(recorded()).not.toContain(`OKX ${ON}`);
-});
-
-it('stops a namesake chosen by hand at the next check when that fails at first', async () => {
-  const { recorded, storage, chooser } = chosenByHand();
-  const { stop } = storage.markets;
-  let isFailing = true;
-  vi.spyOn(storage.markets, 'stop').mockImplementation((id) => {
-    if (isFailing) throw new Error('disk full');
-    stop.call(storage.markets, id);
-  });
-  await chooser.run();
-  expect(chooser.view().errors).toContain(`OKX usdm ${ON}: disk full`);
-  isFailing = false;
-  clock.passedMs += 5 * MINUTE;
-  await chooser.run();
-  expect(recorded()).toEqual(['Binance ONUSDT', 'Binance SOLUSDT', 'OKX SOL-USDT-SWAP']);
+  // The coins are stored as chosen by now, while nothing of OKX was compared.
+  const second = setup([BINANCE, OKX, BYBIT], storage);
+  Object.assign(second.lists, listed);
+  await second.chooser.run();
+  await second.nextHour();
+  expect(second.recorded()).toEqual([...onBinance, 'Bybit SHIB1000USDT', 'OKX BTC-USDT-SWAP']);
+  expect(second.events).toEqual(['open OKX BTC-USDT-SWAP']);
+  expect(second.afters.get('OKX BTC-USDT-SWAP')).toEqual({ id: 'x9', ts: 2000 });
+  const others = second.recorder.markets().filter(({ exchange }) => exchange !== 'Binance');
+  expect(others.map(({ id, base }) => [id, base])).toEqual([
+    [6, 'BTC'],
+    [7, '1000SHIB'],
+  ]);
+  expect(logged().slice(1)).toEqual([
+    expect.stringMatching(/^OKX usdm ON-USDT-SWAP .*102.*0\.1/), // once
+  ]);
 });
 
 it('does not stop a ticker of a coin chosen before by its price, also after a restart', async () => {
@@ -301,7 +280,7 @@ it('starts no ticker of a coin whose price Binance no longer gives, and keeps th
   ]);
 });
 
-it('stops USD-M tickers chosen by hand, but not spot, COIN-M or an exchange that is not connected', async () => {
+it('stops recorded USD-M tickers of other coins, but not spot, COIN-M or an exchange that is not connected', async () => {
   const storage = openMemory();
   const venues = [...ALL, 'Binance:spot', 'Binance:coinm', 'Gate:usdm'];
   const before = setup(venues, storage);
@@ -553,7 +532,7 @@ it('names a ticker that cannot start, starts the others, and tries it again afte
   expect(chooser.view().errors).toEqual([]);
 });
 
-it('stops a ticker chosen by hand in its own unit before it starts in that of Binance', async () => {
+it('stops a ticker recorded in its own unit before it starts in that of Binance', async () => {
   const { lists, events, chooser, recorder, storage } = setup([BINANCE, HYPERLIQUID]);
   const pepe = ticker('kPEPE', 'PEPE', { price: 0.1 });
   const old = recorder.start({ exchange: 'Hyperliquid', type: 'usdm' }, pepe);
@@ -578,7 +557,8 @@ it('gives a recorded ticker the name of its coin without a new stream', async ()
   const old = recorder.start(venue, ticker('SHIB1000USDT', 'SHIB1000'));
   events.length = 0;
   lists[BINANCE] = [crypto('1000SHIBUSDT', '1000SHIB', 100 * M)];
-  lists[BYBIT] = [ticker('SHIB1000USDT', '1000SHIB')];
+  // Twice the price of Binance: one that is recorded is not judged by it.
+  lists[BYBIT] = [ticker('SHIB1000USDT', '1000SHIB', { price: 200, tickSize: 0.1 })];
   await chooser.run();
   expect(recorder.markets()[0]).toEqual({ ...old, base: '1000SHIB' });
   expect(events.filter((event) => event.includes('Bybit'))).toEqual([]);
