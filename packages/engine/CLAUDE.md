@@ -25,7 +25,7 @@ Takes trades, stores results in SQLite and reads them back for the screen. Path 
 
 - A segment means "every trade in this time is processed". Its trades are never added again: volumes would double. When the connector reports trades missed inside it, `Feed.cut` splits it, so they load as a hole; a cut that is not a short hole restarts live ranking as a reconnection does. After a restart the first trade continues the last segment when it is next to it (`Feed.after`); series open at the restart end there.
 - `fromTs` of a segment is the time of its first trade, or the time a cleaning cut it at (`cutBefore` in `storage/SegmentStore.ts`), when the next trade can be later.
-- A market's id, base step and scale never change: stored prices and levels are counted in them. The same ticker with another scale is another market.
+- A market's id, base step and scale never change: stored prices and levels are counted in them. The same ticker with another scale is another market, and only one of them is recorded at a time (`Recorder.start`).
 - In `feed/Feed.ts` nothing may wait between the last step of ranking and the switch to the new ranker: live series in between would stay without ranks. Long work lets live trades in only at `nextTurn`.
 - After a failed save an `Ingest` has lost its unsaved trades: drop it, so that they become a hole. `Feed` does this in `#save`.
 - Holes are filled one at a time in time order (`HoleLoader.fillHoles`): a hole's series are ranked against the 24 h before it, so a hole behind a slow load waits for it. A cleaning can delete the segment before a hole during its load (the computer slept for days): then nothing more of it is written.

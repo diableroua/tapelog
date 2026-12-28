@@ -146,6 +146,11 @@ it('keeps a ticker in two units apart, each with its id and base step', () => {
     { id: 2, ...own },
     { id: 3, ...inThousands },
   ]);
+  expect([2, 3, 9].map((id) => markets.nameOf(id))).toEqual([
+    'OKX usdm PEPE-USDT-SWAP',
+    'OKX usdm PEPE-USDT-SWAP ×1000',
+    undefined,
+  ]);
   close();
 });
 

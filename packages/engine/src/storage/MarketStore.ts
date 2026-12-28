@@ -6,6 +6,15 @@ export type NewMarket = Omit<Market, 'id' | 'steps'>;
 
 const FIELDS = 'id, exchange, type, symbol, scale, base, contractSize, tickSize, baseStep';
 
+/** For the log: several markets can have the same symbol, or be one ticker in two units. */
+export const marketName = ({
+  exchange,
+  type,
+  symbol,
+  scale,
+}: Pick<Market, 'exchange' | 'type' | 'symbol' | 'scale'>) =>
+  `${exchange} ${type} ${symbol}${scale === 1 ? '' : ` ×${scale}`}`;
+
 /** Tickers recorded now or before. Data of a ticker keeps its id forever. */
 export class MarketStore {
   #db: Database;
@@ -27,12 +36,13 @@ export class MarketStore {
     return this.#db.all<{ id: number }>('SELECT id FROM markets ORDER BY id').map(({ id }) => id);
   }
 
-  /** For the log, recorded or not: several markets can have the same symbol. */
+  /** See marketName. Recorded or not. */
   nameOf(id: number): string | undefined {
-    return this.#db.get<{ name: string }>(
-      "SELECT exchange || ' ' || type || ' ' || symbol AS name FROM markets WHERE id = ?",
+    const market = this.#db.get<Omit<Market, 'steps'>>(
+      `SELECT ${FIELDS} FROM markets WHERE id = ?`,
       id,
-    )?.name;
+    );
+    return market && marketName(market);
   }
 
   /**

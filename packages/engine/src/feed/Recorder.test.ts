@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { Storage } from '../storage/index.ts';
 import { CLOCK_START, clock, freezeClock } from '../testing/clock.ts';
 import { openMemory } from '../testing/openMemory.ts';
+import { Feed } from './Feed.ts';
 import { Recorder } from './Recorder.ts';
 
 const ticker: Ticker = {
@@ -92,15 +93,71 @@ it('records added tickers until they are stopped', async () => {
   expect(streams.size).toBe(4);
 });
 
-it('records a ticker in its own unit beside the same one in another unit', () => {
-  const { recorder } = setup(['Binance:usdm', 'OKX:usdm']);
-  const okx = venue('OKX', 'usdm');
-  const converted = recorder.start(okx, ticker, { base: '1000SOL', scale: 1000 });
-  const own = recorder.start(okx, ticker);
-  expect(converted).toMatchObject({ id: 2, base: '1000SOL', scale: 1000, tickSize: 10 });
-  expect(own).toMatchObject({ id: 3, base: 'SOL', scale: 1, tickSize: 0.01, baseStep: 0.01 });
-  expect(recorder.markets().map(({ id }) => id)).toEqual([0, 1, 2, 3]);
+it('records a ticker in one unit at a time, the old one stopped before the new one starts', async () => {
+  const venues = ['Binance:usdm', 'Hyperliquid:usdm', 'Hyperliquid:spot', 'Bybit:usdm'];
+  const { streams, exchanges, storage, recorder } = setup(venues);
+  const hyperliquid = venue('Hyperliquid', 'usdm');
+  // Other tickers, two of them with the same symbol: they go on.
+  const others = [
+    recorder.start(venue('Hyperliquid', 'spot'), ticker),
+    recorder.start(venue('Bybit', 'usdm'), ticker),
+    recorder.start(hyperliquid, { ...ticker, symbol: 'ETH' }),
+  ];
+  expect(others.map(({ id }) => id)).toEqual([2, 3, 4]);
+
+  const key = 'Hyperliquid:usdm:SOLUSDC';
+  const events: string[] = [];
+  const { openStream } = exchanges[1]!;
+  exchanges[1]!.openStream = (instrument, handlers, after) => {
+    if (streams.has(key)) throw new Error('streamed already');
+    events.push(`open after ${after?.id}`);
+    const close = openStream(instrument, handlers, after);
+    return () => {
+      events.push(`close with ${storage.markets.ids().length} stored`);
+      close();
+    };
+  };
+  const own = recorder.start(hyperliquid, ticker);
+  expect(own.id).toBe(5);
+  streams.get(key)!.onTrade({ id: 7, ts: 1000, price: 60, qty: 1, side: 1 }, false);
+
+  const converted = recorder.start(hyperliquid, ticker, { base: '1000SOL', scale: 1000 });
+  expect(converted).toMatchObject({ id: 6, base: '1000SOL', scale: 1000, tickSize: 10 });
+  // Six markets were stored at the close: the new one was not among them yet.
+  expect(events).toEqual(['open after undefined', 'close with 6 stored', 'open after undefined']);
+  const ids = () => recorder.markets().map(({ id }) => id);
+  const statusIds = () => recorder.status().map(({ market }) => market);
+  expect(ids()).toEqual([0, 1, 2, 3, 4, 6]);
+  expect(statusIds()).toEqual([0, 1, 2, 3, 4, 6]);
+  expect(storage.segments.list(5)).toMatchObject([{ firstId: 7, lastId: 7 }]);
+
+  // Back to its own unit: the first market goes on after its last trade.
+  expect(recorder.start(hyperliquid, ticker)).toEqual(own);
+  expect(events.slice(3)).toEqual(['close with 7 stored', 'open after 7']);
+  expect(ids()).toEqual([0, 1, 2, 3, 4, 5]);
   recorder.close();
+});
+
+it('leaves a ticker stopped when its start fails, so that the others start again', () => {
+  const venues = ['Binance:usdm', 'OKX:usdm'];
+  const { exchanges, storage, recorder } = setup(venues);
+  const okx = venue('OKX', 'usdm');
+  recorder.start(okx, ticker); // in its own unit, recorded before the start that fails
+  const failure = new Error('refused');
+  exchanges[1]!.openStream = () => {
+    throw failure;
+  };
+  const closeFeed = vi.spyOn(Feed.prototype, 'close');
+  expect(() => recorder.start(okx, ticker, { base: '1000SOL', scale: 1000 })).toThrow(failure);
+  // The feed of the old unit and the one made for the new unit.
+  expect(closeFeed.mock.contexts.map((feed) => (feed as Feed).market.id)).toEqual([2, 3]);
+  expect(recorder.markets().map(({ id }) => id)).toEqual([0, 1]);
+  expect(recorder.status().map(({ market }) => market)).toEqual([0, 1]);
+  recorder.close();
+
+  const restarted = setup(venues, storage);
+  expect([...restarted.streams.keys()]).toEqual(['Binance:usdm:BTCUSDT', 'Binance:usdm:ETHUSDT']);
+  restarted.recorder.close();
 });
 
 it('keeps exchanges of the same type apart', async () => {

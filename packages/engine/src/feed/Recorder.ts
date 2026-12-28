@@ -81,14 +81,21 @@ export class Recorder {
   }
 
   /**
-   * Records a ticker, its prices converted to the given unit of the coin (its own when none is given). One stored in
-   * another unit is a market of its own. Changes nothing when it is recorded already.
+   * Records a ticker, its prices converted to the given unit of the coin (its own when none is given). A ticker is
+   * recorded in one unit at a time: in another one it is a market of its own, and the old one is stopped first, as an
+   * exchange can refuse to stream a ticker twice. One recorded in this unit already goes on with its id, base step and
+   * stream, and its base, contract size and tick size are updated. Throws when the stream cannot be opened: then the
+   * ticker is left stopped, so that the next start of the service does not fail on it.
    */
   start({ exchange, type }: Venue, ticker: Ticker, unit?: Unit): Market {
     const { symbol, contractSize } = ticker;
     const { base, scale } = unit ?? { base: ticker.base, scale: 1 };
     const tickSize = roundUnit(ticker.tickSize * scale);
     const baseStep = baseStepFor(roundUnit(ticker.price * scale), tickSize);
+    for (const other of this.markets()) {
+      const isSameTicker = keyOf(other) === keyOf({ exchange, type }) && other.symbol === symbol;
+      if (isSameTicker && other.scale !== scale) this.stop(other.id);
+    }
     const id = this.#storage.markets.add({
       exchange,
       type,
@@ -100,7 +107,13 @@ export class Recorder {
       baseStep,
     });
     const market = this.markets().find((item) => item.id === id)!;
-    if (!this.#recordings.has(id)) this.#record(market);
+    if (this.#recordings.has(id)) return market;
+    try {
+      this.#record(market);
+    } catch (error) {
+      this.stop(id);
+      throw error;
+    }
     return market;
   }
 
@@ -170,8 +183,13 @@ export class Recorder {
       },
     };
     // A stream that starts with past trades must not pass the stored ones again: volumes would double.
-    const closeStream = exchange.openStream(market, handlers, feed.after);
-    this.#recordings.set(market.id, { feed, closeStream });
+    try {
+      const closeStream = exchange.openStream(market, handlers, feed.after);
+      this.#recordings.set(market.id, { feed, closeStream });
+    } catch (error) {
+      feed.close();
+      throw error;
+    }
   }
 
   #close(id: number) {
