@@ -57,7 +57,7 @@ The time below the limit:
 
 - **USD-M:** the coin list offers only recorded coins, the most traded first, with their turnover. The buttons that start and stop a recording are gone. The lists follow the server within a minute.
 - **Spot and COIN-M:** unchanged.
-- A failed check shows its error beside the coin list, with the time of the last check in which nothing failed since the start of the service.
+- A failed check shows a warning sign beside the coin list; its tooltip holds the error and the date and time of the last check in which nothing failed since the start of the service.
 
 ## Settings
 

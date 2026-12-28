@@ -67,6 +67,6 @@ export const tickersQuery = (venue: Venue) =>
 export function followLive(client: QueryClient, liveIds: string | null) {
   const listed = client.getQueryData(marketsQuery.queryKey);
   if (liveIds === null || !listed) return;
-  if (liveIds !== liveIdsOf(listed.map(({ id }) => ({ market: id }))))
+  if (liveIds !== liveIdsOf({ isReported: true, status: listed.map(({ id }) => ({ market: id })) }))
     void client.invalidateQueries({ queryKey: marketsQuery.queryKey });
 }

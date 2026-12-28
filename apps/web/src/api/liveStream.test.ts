@@ -12,6 +12,8 @@ class FakeSource {
 
   onerror = () => {};
 
+  onmessage = (_: { data: string }) => {};
+
   constructor() {
     FakeSource.opened.push(this);
   }
@@ -61,4 +63,13 @@ it('does not connect again when nothing shows live data any more', () => {
   stop();
   vi.advanceTimersByTime(10_000);
   expect(FakeSource.opened).toHaveLength(1);
+});
+
+it('tells a report of no markets from none yet', () => {
+  const stop = liveStream.subscribe(() => {});
+  FakeSource.opened[0]!.onopen();
+  expect(liveStream.state.isReported).toBe(false);
+  FakeSource.opened[0]!.onmessage({ data: JSON.stringify({ status: [], series: [] }) });
+  expect(liveStream.state.isReported).toBe(true);
+  stop();
 });

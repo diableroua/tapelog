@@ -33,17 +33,23 @@ export const signedPrice = (value: number, step: number) =>
 export const levelTitle = (level: number, step: number) =>
   `${exactPrice(level * step, step)}–${exactPrice((level + 1) * step, step)}`;
 
+const clockOf = (date: Date, withSeconds: boolean) =>
+  [date.getHours(), date.getMinutes(), ...(withSeconds ? [date.getSeconds()] : [])]
+    .map(twoDigits)
+    .join(':');
+
+const dayOf = (date: Date) => `${twoDigits(date.getDate())}.${twoDigits(date.getMonth() + 1)}`;
+
 /** Local time, with the date when it is not today. */
 export function time(ts: number, withSeconds = true): string {
   const date = new Date(ts);
-  const clock = [date.getHours(), date.getMinutes(), ...(withSeconds ? [date.getSeconds()] : [])]
-    .map(twoDigits)
-    .join(':');
+  const clock = clockOf(date, withSeconds);
   const isToday = date.toDateString() === new Date().toDateString();
-  return isToday
-    ? clock
-    : `${twoDigits(date.getDate())}.${twoDigits(date.getMonth() + 1)} ${clock}`;
+  return isToday ? clock : `${dayOf(date)} ${clock}`;
 }
+
+/** Local date and time to the minute, for a text that can stay on the screen past midnight. */
+export const dayTime = (ts: number) => `${dayOf(new Date(ts))} ${clockOf(new Date(ts), false)}`;
 
 /** Global class for the colour of a signed value. */
 export function tone(value: number | null) {

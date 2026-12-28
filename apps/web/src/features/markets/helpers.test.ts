@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import type { Market, MarketType, Ticker, Venue } from '../../api';
 import {
   absenceOfCoin,
@@ -155,10 +155,6 @@ it('says how long the data of a stopped ticker stays', () => {
   });
 });
 
-afterEach(() => {
-  vi.useRealTimers();
-});
-
 it('offers the recorded USD-M coins: from the start of the name first, then by turnover', () => {
   const markets = [
     market(0, 'Binance', 'usdm', 'BTC'),
@@ -196,14 +192,13 @@ it('offers the recorded USD-M coins: from the start of the name first, then by t
 });
 
 it('says what failed in the last check of the coins, and since when no check was complete', () => {
-  vi.useFakeTimers({ now: new Date(2026, 11, 28, 15, 0) });
   const errors = ['OKX: timeout', 'Bybit: the list of tickers is empty'];
   const failed = 'OKX: timeout; Bybit: the list of tickers is empty';
   const at = (day: number) => new Date(2026, 11, day, 9, 0).getTime();
   expect(checkTexts({ coins: [], checkedTs: at(28), errors: [] })).toBeNull();
   expect(checkTexts({ coins: [], checkedTs: null, errors: [] })).toBeNull();
   expect(checkTexts({ coins: [], checkedTs: at(28), errors })).toBe(
-    `No complete check of the coins since 09:00: ${failed}`,
+    `No complete check of the coins since 28.12 09:00: ${failed}`,
   );
   expect(checkTexts({ coins: [], checkedTs: at(26), errors })).toBe(
     `No complete check of the coins since 26.12 09:00: ${failed}`,
@@ -221,12 +216,13 @@ it('tells why no recorded coin is offered', () => {
 });
 
 it('names the markets of the live status as one value, whatever their order', () => {
-  expect(liveIdsOf([{ market: 10 }, { market: 2 }])).toBe(
-    liveIdsOf([{ market: 2 }, { market: 10 }]),
-  );
-  expect(liveIdsOf([{ market: 2 }])).not.toBe(liveIdsOf([{ market: 10 }]));
-  // Before the first message of the stream nothing is known.
-  expect(liveIdsOf([])).toBeNull();
+  const idsOf = (...ids: number[]) =>
+    liveIdsOf({ isReported: true, status: ids.map((id) => ({ market: id })) });
+  expect(idsOf(10, 2)).toBe(idsOf(2, 10));
+  expect(idsOf(2)).not.toBe(idsOf(10));
+  // Before the first message of the stream nothing is known. After it, no market is an answer too.
+  expect(liveIdsOf({ isReported: false, status: [] })).toBeNull();
+  expect(idsOf()).toBe('');
 });
 
 it('chooses only the USD-M tickers by turnover', () => {

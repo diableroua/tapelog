@@ -1,5 +1,5 @@
 import type { CoinsView, Market, MarketType, Ticker } from '../../api';
-import { time, usd } from '../../lib';
+import { dayTime, usd } from '../../lib';
 
 const MAX_OPTIONS = 50;
 
@@ -115,7 +115,7 @@ export function findRecordedCoins(markets: Market[], coins: CoinsView['coins'], 
 /** What failed in the last check of the coins, null when nothing did. */
 export function checkTexts({ checkedTs, errors }: CoinsView): string | null {
   if (!errors.length) return null;
-  const since = checkedTs === null ? 'the start of the service' : time(checkedTs, false);
+  const since = checkedTs === null ? 'the start of the service' : dayTime(checkedTs);
   return `No complete check of the coins since ${since}: ${errors.join('; ')}`;
 }
 
@@ -127,11 +127,17 @@ export function noCoinText(markets: Market[], coins: CoinsView['coins'] | undefi
 }
 
 /**
- * The markets the live status names, as one value that changes only when they do. Null before the first message of the
- * stream: then nothing is known.
+ * The markets the live status names, as one value that changes only when they do; empty when it names none. Null before
+ * the first message of the stream: then nothing is known.
  */
-export const liveIdsOf = (status: { market: number }[]) =>
-  status.length
+export const liveIdsOf = ({
+  isReported,
+  status,
+}: {
+  isReported: boolean;
+  status: { market: number }[];
+}) =>
+  isReported
     ? status
         .map(({ market }) => market)
         .sort((a, b) => a - b)

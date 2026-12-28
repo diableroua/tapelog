@@ -5,5 +5,7 @@
 }
 .ticker strong {
   font-size: 18px;
+  /* A long price takes its room, and the name beside it wraps. */
+  flex: none;
   min-width: 76px;
 }

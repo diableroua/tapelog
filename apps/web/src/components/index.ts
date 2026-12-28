@@ -17,4 +17,5 @@ export {
   type TileWindow,
 } from './Tiling';
 export { tip, Tooltip } from './Tooltip';
+export { WarningMark } from './WarningMark';
 export { WindowMenu } from './WindowMenu';

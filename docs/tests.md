@@ -19,7 +19,7 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 | apps/web | 51 | 0 | 0 | 1 |
 | apps/research | 7 | 0 | 0 | 0 |
 | Root rules | 3 | 0 | 0 | 0 |
-| browser-test | 16 | 0 | 0 | 0 |
+| browser-test | 18 | 0 | 0 | 0 |
 
 Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of 87 mutants surviving. On the integrated branch, the mutants that survived in phase 1 and one or more for every test added in phase 2 ran again: 70 mutants, 65 killed by the tests they target, 5 surviving: C25, DL5 and FD3 equivalent (see below), S31b and S32 open. A proven row can still have a narrower open part; those are listed under "Open items".
 
@@ -200,7 +200,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | The layout that came with the page is shown, but cannot be changed before the service has answered the page, which asks whatever its clock says (`layoutStateOf`, `layoutQuery`) | `features/layout/helpers.test.ts:181` | proven (W72–W74) |
 | Only our own pages get the page, its files and the API; the API is passed on to the service with its parameters | `proxy.test.ts:22,32,37` | proven (W57–W59) |
 | The interface tells the service that it listens, and ends when the service is gone, also a killed one | `instrumentation.test.ts:15` | proven (IF12, IF13) |
-| The live stream opens again 3 s after an error answer, not when nothing shows it | `api/liveStream.test.ts:39,58` | proven (W60–W62) |
+| The live stream opens again 3 s after an error answer, not when nothing shows it | `api/liveStream.test.ts:41,60` | proven (W60–W62) |
 | Polling: a while after each answer, once for a period that ended, nothing while hidden and then what is due, old key aborted and forgotten, a retry after 5 s | `hooks/polling.test.ts:38,49,65,78,100,113` | proven (W63–W69) |
 | Requests repeated in the browser until the service answers, made once on the server | `api/createQueryClient.test.ts:14,49` | proven (W70, W71) |
 | New data is drawn together with the change that made it, not a frame later | `api/createQueryClient.test.ts:37` | proven (W87); the frame itself measured in Chrome |
@@ -221,15 +221,15 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | The line of the chosen level follows the shift of its market (`lineOf`) | `features/levels/helpers.test.ts` | proven (W38, W39) |
 | The levels grid scrolls to the price once for new levels and once for another range, waits for its line, never after the user acted (`nextScroll`) | `features/levels/helpers.test.ts` | proven (W40–W45) |
 | Follow price: off by default and remembered; scrolls only when the line is out of the uncovered view, never under the user, at once when turned on, not without a line (`nextScroll`, `isOutOfView`, `scrollTo`) | `features/levels/helpers.test.ts`, `features/filters/helpers.test.ts` | proven (W46–W56) |
-| USD-M offers only recorded coins: from the start of the name first, then by turnover, an unknown one last and without a number; each exchange counted once | `features/markets/helpers.test.ts:162` | proven, mutations pending |
-| A failed check is named with the time of the last complete one, with its date when not today, or the start of the service | `features/markets/helpers.test.ts:198` | proven, mutations pending |
-| Only USD-M is chosen by turnover; its hints for a coin that is not recorded ask for no recording | `features/markets/helpers.test.ts:232,240` | proven, mutations pending |
-| A converted column is marked with its scale | `features/markets/helpers.test.ts:250` | proven, mutations pending |
-| Tickers and coins are asked for every minute, an unchanged list stays the same object; the server keeps the markets until the page is written | `features/markets/queries.test.ts:55,103` | proven, mutations pending |
+| USD-M offers only recorded coins: from the start of the name first, then by turnover, an unknown one last and without a number; each exchange counted once | `features/markets/helpers.test.ts:158` | proven, mutations pending |
+| A failed check is named with the time of the last complete one, with its date when not today, or the start of the service | `features/markets/helpers.test.ts:194` | proven, mutations pending |
+| Only USD-M is chosen by turnover; its hints for a coin that is not recorded ask for no recording | `features/markets/helpers.test.ts:228,236` | proven, mutations pending |
+| A converted column is marked with its scale | `features/markets/helpers.test.ts:246` | proven, mutations pending |
+| Tickers and coins are asked for every minute, an unchanged list stays the same object; the server keeps the markets until the page is written | `features/markets/queries.test.ts:55,108` | proven, mutations pending |
 | An answer of a poll that began before the user's start or stop does not bring the old list back (`changeMarkets`) | `features/markets/queries.test.ts:72` | proven, mutations pending |
-| The tickers are asked for again as soon as the live status names other markets than the list, once for each change, not before the first message (`followLive`, `liveIdsOf`) | `features/markets/queries.test.ts:84`, `features/markets/helpers.test.ts:223` | proven, mutations pending |
-| The USD-M coin list that offers nothing says that it is loading, that nothing is recorded, or that there is no such coin | `features/markets/helpers.test.ts:216` | proven, mutations pending |
-| `isField`, which keeps Escape and the U and D keys away from fields but not from checkboxes; `useLayout`, `usePause` and `useReaction` call the helpers above; `Terminal` drops a choice that no longer stands; the listeners of `Tooltip` (pointer, focus, keys, changed text); the focus of the levels grid (`useGridFocus`: outline and level pointed at only for focus moved by keys) and `useHighlight`; Escape (`useEscape`, taken by a drag in `Tiling`); `useScrollToPrice` and the events of `LevelsGrid` that feed `nextScroll` (pointer over the lines or the heads, a finger on the grid, focus by keys, the place of the line, the observer of the height); the list of `SearchSelect` (top layer, place, focus and keys); the marks window: `MarksPanel`, `MarksSummary` and `useMarks`; that `CoinPicker` shows the failed check, `ColumnPicker` the scale, `CoinPicker` the text of an empty list, `useFollowMarkets` calls `followLive` at each change of the live status, and `useAddMarket` and `useStopMarket` write through `changeMarkets` | none: needs the DOM, and the web has no component tests by project rule | missing |
+| The tickers are asked for again as soon as the live status names other markets than the list, once for each change, not before the first message (`followLive`, `liveIdsOf`) | `features/markets/queries.test.ts:84`, `features/markets/helpers.test.ts:218`, `api/liveStream.test.ts:68` | proven, mutations pending |
+| The USD-M coin list that offers nothing says that it is loading, that nothing is recorded, or that there is no such coin | `features/markets/helpers.test.ts:211` | proven, mutations pending |
+| `isField`, which keeps Escape and the U and D keys away from fields but not from checkboxes; `useLayout`, `usePause` and `useReaction` call the helpers above; `Terminal` drops a choice that no longer stands; the listeners of `Tooltip` (pointer, focus, keys, changed text); the focus of the levels grid (`useGridFocus`: outline and level pointed at only for focus moved by keys) and `useHighlight`; Escape (`useEscape`, taken by a drag in `Tiling`); `useScrollToPrice` and the events of `LevelsGrid` that feed `nextScroll` (pointer over the lines or the heads, a finger on the grid, focus by keys, the place of the line, the observer of the height); the list of `SearchSelect` (top layer, place, focus and keys); the marks window: `MarksPanel`, `MarksSummary` and `useMarks`; that `ColumnPicker` the scale, `CoinPicker` the text of an empty list, `useFollowMarkets` calls `followLive` at each change of the live status, and `useAddMarket` and `useStopMarket` write through `changeMarkets` | none: needs the DOM, and the web has no component tests by project rule | missing |
 
 ## apps/research
 
@@ -262,17 +262,19 @@ The main scenario in Chromium, run by `pnpm test:browser` and not by `pnpm test`
 | The page opens with its windows and shows the ticker, the tape and the levels of the recorded trades, with visits held and broken | `terminal.browser.ts:83` | proven (B1–B3, B21) |
 | The USD-M coin list offers only the recorded coins, with their turnover | `terminal.browser.ts:160` | proven, mutations pending |
 | A coin that is not recorded is said to be so in the windows, and no button starts or stops a USD-M recording | `terminal.browser.ts:169` | proven, mutations pending |
+| A failed check is a warning sign with the whole text in its tooltip, and moves no filter, however long the text | `terminal.browser.ts:185` | proven, mutations pending |
+| A long price does not touch the name of its ticker | `terminal.browser.ts:211` | proven, mutations pending |
 | The service checks the coins by itself at the start | `terminal/main.ts` (every test waits for the turnover of BTC) | proven, mutations pending |
 | A clicked level lists its visits with their results and its largest series, and the tape names it as the chosen one | `terminal.browser.ts:113` | proven (B22, B28) |
 | A live trade reaches the tape, the price and, at the next refresh, the levels without a reload | `terminal.browser.ts:129` | proven (B4, B5, B18, B19) |
 | The minimum size changes the rows of the tape and stays after a reload | `terminal.browser.ts:145` | proven (B6, B7) |
-| A window is a region named after its title | `terminal.browser.ts:185` | proven (B29) |
-| A close button names the window it closes | `terminal.browser.ts:191` | proven (B30) |
-| A splitter names the windows on both its sides and says how it lies | `terminal.browser.ts:198` | proven (B31) |
-| A marked row of the tape says why it is marked, not only by its colour | `terminal.browser.ts:222` | proven (B32) |
-| A window dropped at an edge splits the place of the other; windows moved, resized and closed keep their places after a reload | `terminal.browser.ts:239` | proven (B8–B12, B20) |
-| Lost trades show as a gap: its time in the status and on the warning of the tape, "≥" volumes, an exchange that confirms nothing, no price carried across it | `terminal.browser.ts:279` | proven (B13, B15, B23, B24) |
-| An unknown price is a dot; times are local | `terminal.browser.ts:83`, `279` | proven (B14, B25) |
+| A window is a region named after its title | `terminal.browser.ts:225` | proven (B29) |
+| A close button names the window it closes | `terminal.browser.ts:231` | proven (B30) |
+| A splitter names the windows on both its sides and says how it lies | `terminal.browser.ts:238` | proven (B31) |
+| A marked row of the tape says why it is marked, not only by its colour | `terminal.browser.ts:262` | proven (B32) |
+| A window dropped at an edge splits the place of the other; windows moved, resized and closed keep their places after a reload | `terminal.browser.ts:279` | proven (B8–B12, B20) |
+| Lost trades show as a gap: its time in the status and on the warning of the tape, "≥" volumes, an exchange that confirms nothing, no price carried across it | `terminal.browser.ts:319` | proven (B13, B15, B23, B24) |
+| An unknown price is a dot; times are local | `terminal.browser.ts:83`, `319` | proven (B14, B25) |
 | No errors in the browser, of hydration neither, and the page and its changes pass the guard | every test (`fixtures.ts`) | proven (B12, B16, B17) |
 | The terminal stops without an error, also one that is only logged | every test (`terminal/startTerminal.ts`) | proven (B26, B27) |
 

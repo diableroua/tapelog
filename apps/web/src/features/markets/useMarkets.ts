@@ -18,7 +18,7 @@ export function useMarkets() {
  */
 export function useFollowMarkets() {
   const client = useQueryClient();
-  const liveIds = useLive(({ status }) => liveIdsOf(status));
+  const liveIds = useLive(liveIdsOf);
   useEffect(() => followLive(client, liveIds), [client, liveIds]);
 }
 

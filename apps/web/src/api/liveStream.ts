@@ -4,6 +4,8 @@ export interface LiveState {
   online: boolean;
   /** Grows with every connection: updates may have been missed before it. */
   connections: number;
+  /** False until the service has sent a status: before that an empty one tells nothing. */
+  isReported: boolean;
   status: Status[];
 }
 
@@ -18,7 +20,7 @@ type Listener = (state: LiveState, series: SeriesRow[]) => void;
 
 /** One connection to the service shared by everything that shows live data. */
 class LiveStream {
-  state: LiveState = { online: false, connections: 0, status: [] };
+  state: LiveState = { online: false, connections: 0, isReported: false, status: [] };
 
   #listeners = new Set<Listener>();
 
@@ -52,7 +54,7 @@ class LiveStream {
     };
     source.onmessage = ({ data }: MessageEvent<string>) => {
       const { status, series } = JSON.parse(data) as { status: Status[]; series: SeriesRow[] };
-      this.#update({ status }, series);
+      this.#update({ status, isReported: true }, series);
     };
     return source;
   }

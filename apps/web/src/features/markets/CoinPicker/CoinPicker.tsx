@@ -1,6 +1,6 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { MARKET_TYPES, type Market, type MarketType, type Venue } from '../../../api';
-import { ButtonGroup, SearchSelect } from '../../../components';
+import { ButtonGroup, SearchSelect, WarningMark } from '../../../components';
 import { TYPE_NAMES } from '../../../lib';
 import {
   checkTexts,
@@ -64,7 +64,7 @@ export function CoinPicker({ venues, markets, coin, onChange }: Props) {
         empty={empty}
         onChoose={(base) => onChange({ ...coin, base })}
       />
-      {failedCheck && <span className="error">{failedCheck}</span>}
+      {failedCheck && <WarningMark tone="error" text={failedCheck} />}
     </div>
   );
 }

@@ -97,6 +97,11 @@ it('asks at once when the live status names other markets than the list', async 
   await vi.advanceTimersByTimeAsync(0);
   expect(screen.ids()).toEqual([2, 3]);
   expect(asked()).toHaveLength(2);
+
+  recorded = []; // the server stopped the last ones
+  followLive(client, '');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.ids()).toEqual([]);
   screen.stop();
 });
 

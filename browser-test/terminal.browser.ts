@@ -182,6 +182,46 @@ test('says that a coin is not recorded, and offers no way to record it', async (
   await expect(recordingButtons(page)).toHaveCount(0);
 });
 
+test('keeps every filter in reach while the check of the coins fails', async ({ page }) => {
+  const errors = ['OKX', 'Bybit'].map(
+    (name) =>
+      `${name}: the list of tickers could not be read, the exchange answered with an error 503`,
+  );
+  // The address of a request without parameters ends in "?".
+  await page.route(/\/api\/coins\?/, (route) =>
+    route.fulfill({ json: { coins: [], checkedTs: null, errors } }),
+  );
+  await page.reload();
+  const filters = windowOf(page, 'Filters');
+  const warning = filters.getByRole('img', { name: 'Warning' });
+  await warning.hover();
+  for (const error of errors) await expect(page.getByRole('tooltip')).toContainText(error);
+  for (const filter of [
+    filters.getByRole('button', { name: '24h', exact: true }),
+    filters.getByLabel('Level'),
+    filters.getByLabel('Range'),
+    filters.getByLabel('Reaction'),
+    filters.getByLabel('Labels'),
+  ]) {
+    await expect(filter).toBeInViewport({ ratio: 1 });
+  }
+  await filters.getByLabel('Labels').check();
+});
+
+test('keeps a long price apart from the name of its ticker', async ({ page, terminal }) => {
+  await expectTape(page, [SELL_300K, BUY_200K]);
+  terminal.trade([{ ts: Date.now(), side: 1, qty: 0.001, price: 123_456_789 }]);
+  const levels = windowOf(page, 'Levels');
+  const price = levels.getByText('123456789.0', { exact: true });
+  await expect(price).toBeVisible();
+  const name = levels.getByText('BTCUSDT, Binance USD-M');
+  // The end of the digits, also when they spill out of their box.
+  const end = await price.evaluate(
+    (element) => element.getBoundingClientRect().left + element.scrollWidth,
+  );
+  expect((await name.boundingBox())!.x - end).toBeGreaterThanOrEqual(8);
+});
+
 test('names every window after its title for a screen reader', async ({ page }) => {
   for (const name of WINDOWS) {
     await expect(page.getByRole('region', { name, exact: true })).toBeVisible();

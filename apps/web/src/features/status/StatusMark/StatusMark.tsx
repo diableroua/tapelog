@@ -1,5 +1,5 @@
 import { statusOf } from '../../../api';
-import { tip } from '../../../components';
+import { WarningMark } from '../../../components';
 import { useLive } from '../../../hooks';
 import { bounds, time, type Period } from '../../../lib';
 import { gapsIn, gapsText } from '../helpers';
@@ -16,14 +16,5 @@ export function StatusMark({ market, period }: { market: number; period: Period 
     gaps.length > 0 && `Missing in this period: ${gapsText(gaps)}`,
   ].filter(Boolean);
   if (!notes.length) return null;
-  return (
-    <span
-      className={status.error ? 'error' : 'warn'}
-      role="img"
-      aria-label="Warning"
-      {...tip(notes.join('\n'))}
-    >
-      ⚠
-    </span>
-  );
+  return <WarningMark tone={status.error ? 'error' : 'warn'} text={notes.join('\n')} />;
 }

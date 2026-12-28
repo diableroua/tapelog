@@ -44,7 +44,7 @@ export class CoinChooser {
 
   #isClosed = false;
 
-  /** Of the last successful check, by coin. Unknown before the first one after a start. */
+  /** Of the last check that read Binance, by coin. Unknown before the first one after a start. */
   #turnover: Map<string, number> | undefined;
 
   /** When the last check in which nothing failed began, since the start of the service. */
