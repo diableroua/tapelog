@@ -9,7 +9,7 @@ Everything that differs between exchanges: addresses, limits, formats, units of 
 - Consecutive ids (Binance, OKX): holes and the check for missing trades in `sequential/loadHole.ts`, live trades in `sequential/passNew.ts`
 - Unordered ids (Bybit, Hyperliquid): duplicates and `isNext` in `RecentIds.ts`, holes from a list of latest trades in `tradesOfHole.ts`
 - Addresses and limits: `binance/endpoints.ts` (by market type), `okx/OkxExchange.ts` with paging in `okx/rest.ts`, `bybit/rest.ts`, `hyperliquid/info.ts`
-- Which tickers are offered: `binance/tickers.ts`, `okx/tickers.ts`, `bybit/tickers.ts`, `hyperliquid/tickers.ts` (also the tick rule)
+- Which tickers are offered: `binance/tickers.ts`, `okx/tickers.ts`, `bybit/tickers.ts`, `hyperliquid/tickers.ts` (also the tick rule). A trading ticker whose price or turnover the answer lacks is listed with null, read by `readNumber.ts`: left out, it would count as delisted
 - Formats: `binance/rest.ts` (also used for the stream), `binance/archive/`, `okx/trades.ts`, `bybit/trades.ts`, `hyperliquid/trades.ts`
 
 ## Rules

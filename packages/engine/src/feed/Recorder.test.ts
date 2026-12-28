@@ -253,6 +253,26 @@ it('keeps a list of tickers for 10 min, but asks again after an empty one', asyn
   expect(listTickers).toHaveBeenCalledTimes(4);
 });
 
+it('neither offers nor starts a ticker without a price, and asks again after a list with none', async () => {
+  const { exchanges, recorder } = setup();
+  const spot = venue('Binance', 'spot');
+  const { listTickers } = exchanges[1]!;
+  const unpriced = { ...ticker, symbol: 'NEWUSDT', price: null };
+  vi.mocked(listTickers).mockResolvedValueOnce([unpriced]);
+  expect(await recorder.tickers(spot)).toEqual([]);
+  vi.mocked(listTickers).mockResolvedValueOnce([
+    unpriced,
+    ticker,
+    { ...ticker, symbol: 'ODDUSDT', tickSize: null },
+    { ...ticker, symbol: 'LOSTUSDT', volumeUsd: null },
+  ]);
+  expect(await recorder.tickers(spot)).toEqual([ticker]);
+  expect(await recorder.add(spot, 'NEWUSDT')).toBeUndefined();
+  expect(listTickers).toHaveBeenCalledTimes(2);
+  // Who needs to tell it from a ticker that is not listed gets it too.
+  expect((await recorder.listed(spot)).map(({ symbol }) => symbol)).toContain('NEWUSDT');
+});
+
 it('starts a stream after the last stored trade of its market', async () => {
   const { streams, afters, storage, recorder } = setup(['Bybit:usdm']);
   await recorder.add(venue('Bybit', 'usdm'), 'SOLUSDC');

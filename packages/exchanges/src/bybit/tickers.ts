@@ -1,4 +1,5 @@
-import type { Ticker } from '@tapelog/contracts';
+import { readNumber, readPositive } from '../readNumber.ts';
+import type { ListedTicker } from '../types.ts';
 
 export interface RawInstrument {
   symbol: string;
@@ -24,25 +25,20 @@ const isOffered = ({ contractType, quoteCoin, status }: RawInstrument) =>
 const baseOf = (baseCoin: string) => baseCoin.replace(/^(.*\D)(10{3,})$/, '$2$1');
 
 /** Trading perpetuals settled in USDT, the most traded first. Sizes are in coins. */
-export function toTickers(instruments: RawInstrument[], tickers: RawTicker[]): Ticker[] {
+export function toTickers(instruments: RawInstrument[], tickers: RawTicker[]): ListedTicker[] {
   const bySymbol = new Map(tickers.map((ticker) => [ticker.symbol, ticker]));
   return instruments
     .filter(isOffered)
-    .flatMap(({ symbol, baseCoin, priceFilter }) => {
+    .map(({ symbol, baseCoin, priceFilter }) => {
       const ticker = bySymbol.get(symbol);
-      const price = Number(ticker?.lastPrice);
-      if (!ticker || !(price > 0)) return [];
-      const tickSize = Number(priceFilter.tickSize);
-      return [
-        {
-          symbol,
-          base: baseOf(baseCoin),
-          contractSize: null,
-          tickSize,
-          price,
-          volumeUsd: Number(ticker.turnover24h),
-        },
-      ];
+      return {
+        symbol,
+        base: baseOf(baseCoin),
+        contractSize: null,
+        tickSize: readPositive(priceFilter.tickSize),
+        price: readPositive(ticker?.lastPrice),
+        volumeUsd: readNumber(ticker?.turnover24h),
+      };
     })
-    .sort((a, b) => b.volumeUsd - a.volumeUsd);
+    .sort((a, b) => (b.volumeUsd ?? -1) - (a.volumeUsd ?? -1));
 }

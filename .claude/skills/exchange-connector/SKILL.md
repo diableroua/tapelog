@@ -10,7 +10,7 @@ description: Add or fix a Tapelog exchange connector (trade stream, REST). Use w
 
 ## The interface
 
-- `listTickers()`: tickers that trade now, quoted in dollars or dollar stablecoins, most traded first.
+- `listTickers()`: tickers that trade now, quoted in dollars or dollar stablecoins, most traded first. One without a price or turnover in the answer is listed with null, never left out or given a zero.
   - `base` is the priced unit with any multiplier prefix: `1000PEPE` on Binance and Bybit, Hyperliquid's `kPEPE` normalized to `1000PEPE`, `PEPE` on OKX. Columns are matched by it, so the same base must mean the same price on every exchange.
   - `contractSize` is the size of one contract in the exchange's own unit (Binance COIN-M: USD, OKX: coins), null when sizes are in coins. Only the connector reads it.
 - `openStream(instrument, handlers, after)` keeps the stream open until the returned function is called.

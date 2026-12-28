@@ -1,6 +1,6 @@
 import type { Interval, Market, SeriesRow, Status, Ticker, Venue } from '@tapelog/contracts';
 import { MINUTE, baseStepFor } from '@tapelog/core';
-import type { Exchange, StreamHandlers } from '@tapelog/exchanges';
+import type { Exchange, ListedTicker, StreamHandlers } from '@tapelog/exchanges';
 import { marketName, type Segment, type Storage } from '../storage/index.ts';
 import { Cleaner } from './Cleaner.ts';
 import { Feed, storedTime } from './Feed.ts';
@@ -22,6 +22,10 @@ interface Options {
   exchanges: Exchange[];
 }
 
+/** What can be offered: a ticker whose price is not known now cannot be started either. */
+const isOffered = (ticker: ListedTicker): ticker is Ticker =>
+  ticker.price !== null && ticker.tickSize !== null && ticker.volumeUsd !== null;
+
 const keyOf = ({ exchange, type }: Venue) => `${exchange}:${type}`;
 
 function venueOf({ name, type }: Exchange): Venue {
@@ -42,7 +46,7 @@ export class Recorder {
 
   #cleaner: Cleaner;
 
-  #tickers = new Map<string, { list: Promise<Ticker[]>; askedAt: number }>();
+  #tickers = new Map<string, { list: Promise<ListedTicker[]>; askedAt: number }>();
 
   constructor({ storage, exchanges }: Options) {
     this.#storage = storage;
@@ -60,19 +64,27 @@ export class Recorder {
     return this.#storage.markets.list();
   }
 
-  /** What can be recorded, the most traded first. Asked again after 10 min, a failure or an empty list. */
+  /** What can be recorded, the most traded first. */
   async tickers(venue: Venue): Promise<Ticker[]> {
+    return (await this.listed(venue)).filter(isOffered);
+  }
+
+  /**
+   * Every ticker of a venue that trades now, see Exchange.listTickers. Asked again after `maxAgeMs`, a failure or a
+   * list without any price.
+   */
+  async listed(venue: Venue, maxAgeMs = TICKERS_FOR_MS): Promise<ListedTicker[]> {
     const key = keyOf(venue);
     const known = this.#tickers.get(key);
     // The absolute difference: a clock set back must not keep the list until it has caught up.
-    if (known && Math.abs(Date.now() - known.askedAt) < TICKERS_FOR_MS) return known.list;
+    if (known && Math.abs(Date.now() - known.askedAt) < maxAgeMs) return known.list;
     const exchange = this.#exchanges.get(key);
     if (!exchange) throw new Error(`${venue.exchange} ${venue.type} is not connected`);
     const list = exchange.listTickers();
     this.#tickers.set(key, { list, askedAt: Date.now() });
     const forget = () => this.#tickers.delete(key);
     list.then((tickers) => {
-      if (tickers.length === 0) forget();
+      if (tickers.every(({ price }) => price === null)) forget();
     }, forget);
     return list;
   }
@@ -91,7 +103,7 @@ export class Recorder {
    * stream, and its base, contract size and tick size are updated. Throws when the stream cannot be opened: then the
    * ticker is left stopped, so that the next start of the service does not fail on it.
    */
-  start({ exchange, type }: Venue, ticker: Ticker, unit?: Unit): Market {
+  start({ exchange, type }: Venue, ticker: Omit<Ticker, 'volumeUsd'>, unit?: Unit): Market {
     const { symbol, contractSize } = ticker;
     const { base, scale } = unit ?? { base: ticker.base, scale: 1 };
     const tickSize = roundUnit(ticker.tickSize * scale);

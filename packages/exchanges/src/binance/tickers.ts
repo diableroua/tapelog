@@ -1,4 +1,5 @@
-import type { Ticker } from '@tapelog/contracts';
+import { readNumber, readPositive } from '../readNumber.ts';
+import type { ListedTicker } from '../types.ts';
 
 /** Level volume and series sizes are in dollars, so only dollars and dollar stablecoins are offered. */
 const DOLLARS = new Set(['USD', 'USDT', 'USDC', 'FDUSD', 'USD1']);
@@ -28,7 +29,7 @@ export interface RawStats {
 const hasHistory = ({ contractSize, contractType }: RawSymbol) =>
   contractSize === undefined || contractType !== 'NEXT_QUARTER';
 
-export function toTickers(symbols: RawSymbol[], stats: RawStats[]): Ticker[] {
+export function toTickers(symbols: RawSymbol[], stats: RawStats[]): ListedTicker[] {
   const statsOf = new Map(stats.map((item) => [item.symbol, item]));
   return symbols
     .filter(
@@ -37,16 +38,18 @@ export function toTickers(symbols: RawSymbol[], stats: RawStats[]): Ticker[] {
     .filter(hasHistory)
     .map(({ symbol, baseAsset, contractSize, underlyingType, filters }) => {
       const { lastPrice, volume, quoteVolume } = statsOf.get(symbol) ?? {};
+      const contracts = readNumber(volume);
       return {
         symbol,
         base: baseAsset,
         contractSize: contractSize ?? null,
-        tickSize: Number(filters.find((filter) => filter.filterType === 'PRICE_FILTER')?.tickSize),
-        price: Number(lastPrice ?? 0),
-        volumeUsd: contractSize ? contractSize * Number(volume ?? 0) : Number(quoteVolume ?? 0),
+        tickSize: readPositive(
+          filters.find((filter) => filter.filterType === 'PRICE_FILTER')?.tickSize,
+        ),
+        price: readPositive(lastPrice),
+        volumeUsd: contractSize ? contracts && contractSize * contracts : readNumber(quoteVolume),
         ...(underlyingType !== undefined && { isCrypto: underlyingType === 'COIN' }),
       };
     })
-    .filter(({ price, tickSize }) => price > 0 && tickSize > 0)
-    .sort((a, b) => b.volumeUsd - a.volumeUsd);
+    .sort((a, b) => (b.volumeUsd ?? -1) - (a.volumeUsd ?? -1));
 }

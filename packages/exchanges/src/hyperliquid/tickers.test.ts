@@ -48,6 +48,28 @@ it('offers listed perpetuals, the most traded first', () => {
   ]);
 });
 
+it('lists a perpetual without a price as one whose price and tick are unknown', () => {
+  const universe = [
+    { name: 'BTC', szDecimals: 5 },
+    { name: 'NULL', szDecimals: 1 },
+    { name: 'GONE', szDecimals: 1, isDelisted: true },
+    { name: 'CUT', szDecimals: 1 },
+  ];
+  const contexts = [
+    { markPx: '45378', dayNtlVlm: '7' },
+    { markPx: null, dayNtlVlm: '5' },
+    { markPx: '1', dayNtlVlm: '1' },
+  ];
+  const told = toTickers([{ universe }, contexts]).map((item) => [
+    ...[item.symbol, item.tickSize, item.price, item.volumeUsd],
+  ]);
+  expect(told).toEqual([
+    ['BTC', 1, 45378, 7],
+    ['NULL', null, null, 5],
+    ['CUT', null, null, null],
+  ]);
+});
+
 it('finds the tick from 5 significant figures, the decimals the size leaves and whole dollars', () => {
   // The ticks of these prices were seen in order books on 2026-12-21.
   expect(tickSize(45325, 5)).toBe(1);

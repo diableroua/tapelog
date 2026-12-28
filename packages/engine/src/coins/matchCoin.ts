@@ -14,7 +14,7 @@ export function splitBase(base: string): { multiplier: number; coin: string } {
 }
 
 /** What a price of the ticker is multiplied by to be a price of `base`; undefined when it is another coin. */
-export function scaleTo(base: string, ticker: Ticker): number | undefined {
+export function scaleTo(base: string, ticker: Pick<Ticker, 'base'>): number | undefined {
   const wanted = splitBase(base);
   const offered = splitBase(ticker.base);
   return wanted.coin === offered.coin ? wanted.multiplier / offered.multiplier : undefined;

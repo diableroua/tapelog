@@ -38,7 +38,12 @@ The time below the limit:
 - The count begins with the first check below the limit. Between two successful checks at most 2 h apart the time counts. A longer break counts as nothing and does not end the count.
 - The chosen coins and their count are in the database, so a restart changes nothing.
 - Then every venue of USD-M is compared with the chosen coins: tickers that do not belong stop, those that are missing start. A ticker that the exchange no longer lists stops too, and starts again when it is back. Stored data ages out after 7 days, marks stay.
-- A list of tickers that cannot be read, or is empty, changes nothing on that exchange. When it is Binance's, no coin comes in or leaves anywhere. The error is shown until a check succeeds.
+- A ticker that is listed, but without its price or turnover in this answer, is told apart from one that is not listed:
+  - A recorded one goes on, in its unit. One without a price does not start, as it cannot be compared, and nothing of a coin starts elsewhere while Binance gives no price of it. When its exchange now counts it in another unit, it stops: prices of two units never mix.
+  - While the turnover of a chosen coin is not known whole and the known part is below the lower limit, the check counts for it as one that failed: its count neither grows nor ends. A known part at the lower limit or more ends it. No turnover of it is shown.
+  - A coin that is not chosen comes in only by turnover that is known. Its tickers on Binance that are recorded, as after the upgrade, go on until it is.
+  - For a chosen coin it is an error of the check: a missing price (or tick size) on any exchange, a missing turnover on Binance, where it counts. For other coins it is none, as some tickers may never trade.
+- A list of tickers that cannot be read, is empty or has no prices, changes nothing on that exchange. When it is Binance's, no coin comes in or leaves anywhere. The error is shown until a check succeeds.
 - USD-M tickers chosen by hand before fall under the same rule. At the upgrade those on the other exchanges stop, and start again with the first check that can read the lists of Binance and of their exchange, when their coin is chosen and their price is near (The same coin). Those on Binance go on until the first check. Spot and COIN-M stay in the hands of the user until step 3.
 
 ## The same coin

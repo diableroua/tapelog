@@ -1,6 +1,13 @@
 import type { Instrument, MarketType, Ticker } from '@tapelog/contracts';
 import type { Trade } from '@tapelog/core';
 
+/** A ticker that trades now. What the answer of the exchange did not tell is null: unknown, neither zero nor delisted. */
+export type ListedTicker = Omit<Ticker, 'tickSize' | 'price' | 'volumeUsd'> & {
+  tickSize: number | null;
+  price: number | null;
+  volumeUsd: number | null;
+};
+
 export type TradePoint = Pick<Trade, 'id' | 'ts'>;
 
 /** Missing trades between two stored ones. */
@@ -35,8 +42,11 @@ export interface StreamHandlers {
 export interface Exchange {
   readonly name: string;
   readonly type: MarketType;
-  /** Tickers that trade now, quoted in dollars or dollar stablecoins, the most traded first. */
-  listTickers(): Promise<Ticker[]>;
+  /**
+   * Tickers that trade now, quoted in dollars or dollar stablecoins, the most traded first. One without a price is
+   * listed too: left out, it would count as delisted.
+   */
+  listTickers(): Promise<ListedTicker[]>;
   /**
    * Keeps a live stream open until the returned function is called. `after` is the last stored trade: the stream
    * must not pass it or the ones before it again, and passes the first new trade as next only when it is certain

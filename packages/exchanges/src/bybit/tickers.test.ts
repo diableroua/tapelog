@@ -87,6 +87,21 @@ it('puts a multiplier that follows the name of the coin in front of it', () => {
   ]);
 });
 
+it('lists a trading perpetual without a price as one whose price is unknown', () => {
+  const instruments = readFixture<{ result: { list: RawInstrument[] } }>('instruments-info.json')
+    .result.list;
+  const tickers = [{ symbol: '1000BONKUSDT', lastPrice: '0.002', turnover24h: '' }];
+  const told = toTickers(instruments, tickers).map((item) => [
+    item.symbol,
+    item.price,
+    item.volumeUsd,
+  ]);
+  expect(told.sort()).toEqual([
+    ['1000BONKUSDT', 0.002, null],
+    ['BTCUSDT', null, null],
+  ]);
+});
+
 it('passes on an error answer', async () => {
   vi.mocked(fetch).mockResolvedValue(
     Response.json({ retCode: 10001, retMsg: 'params error', result: {} }),

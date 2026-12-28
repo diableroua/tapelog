@@ -1,4 +1,5 @@
-import type { Ticker } from '@tapelog/contracts';
+import { readNumber, readPositive } from '../readNumber.ts';
+import type { ListedTicker } from '../types.ts';
 
 export interface RawAsset {
   name: string;
@@ -6,7 +7,7 @@ export interface RawAsset {
   isDelisted?: boolean;
 }
 export interface RawAssetContext {
-  markPx: string;
+  markPx: string | null;
   dayNtlVlm: string;
 }
 /** The answer to metaAndAssetCtxs: assets and their contexts in the same order. */
@@ -32,21 +33,21 @@ export function tickSize(price: number, szDecimals: number): number {
 const baseOf = (name: string) => (/^k[A-Z]/.test(name) ? `1000${name.slice(1)}` : name);
 
 /** Every perpetual is settled in USDC, so all of them are offered except the delisted ones. */
-export function toTickers([{ universe }, contexts]: RawMeta): Ticker[] {
+export function toTickers([{ universe }, contexts]: RawMeta): ListedTicker[] {
   return universe
     .flatMap(({ name, szDecimals, isDelisted }, i) => {
-      const price = Number(contexts[i]?.markPx);
-      if (isDelisted || !(price > 0)) return [];
+      if (isDelisted) return [];
+      const price = readPositive(contexts[i]?.markPx);
       return [
         {
           symbol: name,
           base: baseOf(name),
           contractSize: null,
-          tickSize: tickSize(price, szDecimals),
+          tickSize: price && tickSize(price, szDecimals),
           price,
-          volumeUsd: Number(contexts[i]!.dayNtlVlm),
+          volumeUsd: readNumber(contexts[i]?.dayNtlVlm),
         },
       ];
     })
-    .sort((a, b) => b.volumeUsd - a.volumeUsd);
+    .sort((a, b) => (b.volumeUsd ?? -1) - (a.volumeUsd ?? -1));
 }

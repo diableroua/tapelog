@@ -4,4 +4,4 @@ export { BybitExchange } from './bybit/index.ts';
 export { HyperliquidExchange } from './hyperliquid/index.ts';
 export type { ArchiveFiles } from './archive/ArchiveFiles.ts';
 export { HistoryLimit } from './HistoryLimit.ts';
-export type { Exchange, Hole, StreamHandlers, TradePoint } from './types.ts';
+export type { Exchange, Hole, ListedTicker, StreamHandlers, TradePoint } from './types.ts';
