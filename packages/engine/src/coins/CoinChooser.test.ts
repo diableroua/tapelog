@@ -181,6 +181,111 @@ it('compares the price of a new ticker with that of the most traded one on Binan
   expect(logged()).toHaveLength(1);
 });
 
+const OKX_VENUE = { exchange: 'OKX', type: 'usdm' as const };
+const ON = 'ON-USDT-SWAP';
+const onOkx = (price: number) => ticker(ON, 'ON', { price });
+
+/** ON of 102 dollars and SOL, recorded on OKX by hand with a trade each. ON of Binance costs 0.1. */
+function chosenByHand() {
+  const parts = setup([BINANCE, OKX]);
+  const { lists, streams, events, recorder } = parts;
+  const sol = ticker('SOL-USDT-SWAP', 'SOL', { price: 140 }); // 1.4 times that of Binance
+  const namesake = recorder.start(OKX_VENUE, onOkx(102));
+  recorder.start(OKX_VENUE, sol);
+  for (const { symbol } of [namesake, sol])
+    streams
+      .get(`OKX ${symbol}`)!
+      .onTrade({ id: 1, ts: CLOCK_START, price: 102, qty: 1, side: 1 }, false);
+  recorder.flush();
+  events.length = 0;
+  lists[BINANCE] = [crypto('ONUSDT', 'ON', 100 * M, 0.1), crypto('SOLUSDT', 'SOL', 100 * M)];
+  lists[OKX] = [onOkx(102), sol];
+  return { ...parts, namesake };
+}
+const REFUSED = expect.stringMatching(/^OKX usdm ON-USDT-SWAP .*102.*0\.1/) as string;
+
+it('stops a namesake chosen by hand when its coin comes in, and keeps one with a near price', async () => {
+  const { events, recorded, storage, chooser, nextHour, namesake } = chosenByHand();
+  await chooser.run();
+  await nextHour();
+  expect(recorded()).toEqual(['Binance ONUSDT', 'Binance SOLUSDT', 'OKX SOL-USDT-SWAP']);
+  expect(events.filter((event) => event.includes('OKX'))).toEqual([`close OKX ${ON}`]);
+  expect(logged()).toEqual([REFUSED]);
+  expect(chooser.view().errors).toEqual([]);
+  expect(storage.segments.list(namesake.id)).toMatchObject([{ firstId: 1, lastId: 1 }]);
+  expect(storage.bars.range(namesake.id, 0, CLOCK_START + 1)).toHaveLength(1);
+});
+
+it('compares a namesake chosen by hand once the list of its exchange can be read', async () => {
+  const { lists, events, recorded, chooser } = chosenByHand();
+  const listed = lists[OKX]!;
+  lists[OKX] = failing('OKX 503');
+  // The coins come in with the first check, and OKX answers at the third.
+  await chooser.run();
+  clock.passedMs += 5 * MINUTE;
+  await chooser.run();
+  expect(recorded()).toContain(`OKX ${ON}`);
+  lists[OKX] = listed;
+  clock.passedMs += 5 * MINUTE;
+  await chooser.run();
+  expect(events.filter((event) => event.includes('OKX'))).toEqual([`close OKX ${ON}`]);
+  expect(logged().filter((text) => text.includes(ON))).toEqual([REFUSED]);
+});
+
+it('goes on with a namesake chosen by hand while Binance gives no price to compare with', async () => {
+  const { lists, recorded, chooser } = chosenByHand();
+  const { [BINANCE]: onBinance, [OKX]: onOther } = lists;
+  lists[OKX] = failing('OKX 503');
+  await chooser.run();
+  lists[BINANCE] = [crypto('SOLUSDT', 'SOL', 100 * M)];
+  lists[OKX] = onOther!;
+  clock.passedMs += HOUR;
+  await chooser.run();
+  expect(recorded()).toContain(`OKX ${ON}`);
+  lists[BINANCE] = onBinance!;
+  clock.passedMs += HOUR;
+  await chooser.run();
+  expect(recorded()).not.toContain(`OKX ${ON}`);
+});
+
+it('stops a namesake chosen by hand at the next check when that fails at first', async () => {
+  const { recorded, storage, chooser } = chosenByHand();
+  const { stop } = storage.markets;
+  let isFailing = true;
+  vi.spyOn(storage.markets, 'stop').mockImplementation((id) => {
+    if (isFailing) throw new Error('disk full');
+    stop.call(storage.markets, id);
+  });
+  await chooser.run();
+  expect(chooser.view().errors).toContain(`OKX usdm ${ON}: disk full`);
+  isFailing = false;
+  clock.passedMs += 5 * MINUTE;
+  await chooser.run();
+  expect(recorded()).toEqual(['Binance ONUSDT', 'Binance SOLUSDT', 'OKX SOL-USDT-SWAP']);
+});
+
+it('does not stop a ticker of a coin chosen before by its price, also after a restart', async () => {
+  const storage = openMemory();
+  const first = setup([BINANCE, OKX], storage);
+  const listed = [crypto('ONUSDT', 'ON', 100 * M, 0.1)];
+  first.lists[BINANCE] = listed;
+  first.lists[OKX] = [onOkx(0.1)];
+  await first.chooser.run();
+  first.lists[OKX] = [onOkx(102)];
+  await first.nextHour();
+  expect(first.recorded()).toEqual(['Binance ONUSDT', `OKX ${ON}`]);
+  first.chooser.close();
+  first.recorder.close();
+
+  const second = setup([BINANCE, OKX], storage);
+  second.lists[BINANCE] = listed;
+  second.lists[OKX] = [onOkx(102)];
+  await second.nextHour();
+  expect(second.recorded()).toEqual(['Binance ONUSDT', `OKX ${ON}`]);
+  expect(second.events).toEqual([]);
+  expect(logged()).toEqual([]);
+});
+
 it('starts no ticker of a coin whose price Binance no longer gives, and keeps the recorded ones', async () => {
   const { lists, recorded, chooser, nextHour } = setup([BINANCE, OKX]);
   lists[BINANCE] = [crypto('SOLUSDT', 'SOL', 100 * M), crypto('BTCUSDT', 'BTC', 200 * M)];
@@ -473,8 +578,7 @@ it('gives a recorded ticker the name of its coin without a new stream', async ()
   const old = recorder.start(venue, ticker('SHIB1000USDT', 'SHIB1000'));
   events.length = 0;
   lists[BINANCE] = [crypto('1000SHIBUSDT', '1000SHIB', 100 * M)];
-  // Twice the price of Binance: one that is recorded is not judged by it.
-  lists[BYBIT] = [ticker('SHIB1000USDT', '1000SHIB', { price: 200, tickSize: 0.1 })];
+  lists[BYBIT] = [ticker('SHIB1000USDT', '1000SHIB')];
   await chooser.run();
   expect(recorder.markets()[0]).toEqual({ ...old, base: '1000SHIB' });
   expect(events.filter((event) => event.includes('Bybit'))).toEqual([]);

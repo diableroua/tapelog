@@ -45,7 +45,7 @@ The time below the limit:
 
 - A name is a multiplier (`1000`, `10000`, `1M` and so on) and a coin. `1000PEPE`, `kPEPE` and `PEPE` are one coin.
 - The same name can be another asset: on 2026-12-28 ON, BB and QNT on OKX were not the coins of Binance. So a ticker of another exchange starts only when its price, in Binance's unit, is at most 1.5 times higher or lower than that of Binance's most traded ticker of the coin. A tighter limit would refuse real coins: INIT stood at 0.174 on Binance and 0.240 on OKX. A refused ticker is logged once and compared again at every check.
-- One that is recorded already is not stopped by its price.
+- A ticker recorded by hand before its coin was chosen is compared in the same way when the coin comes in, and stops when its price is too far apart. When the list of its exchange cannot be read then, it is compared as soon as it can be. While its coin stays chosen, a recorded ticker is not stopped by its price, also after a restart.
 
 ## The unit of price
 
