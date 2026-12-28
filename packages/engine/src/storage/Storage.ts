@@ -1,6 +1,7 @@
 import type { SeriesRow } from '@tapelog/contracts';
 import type { Bar, Cell } from '@tapelog/core';
 import { BarStore, type Join } from './BarStore.ts';
+import { CoinStore } from './CoinStore.ts';
 import type { Connection } from './Connection.ts';
 import { Database } from './Database.ts';
 import { MarketStore } from './MarketStore.ts';
@@ -28,6 +29,7 @@ export interface Storage {
   series: SeriesStore;
   ranks: RankStore;
   marks: MarkStore;
+  coins: CoinStore;
   /**
    * Saves a batch together with the fact that its trades are processed.
    * Extends the given segment or starts a new one. Returns the segment id.
@@ -51,6 +53,7 @@ export function openStorage(connection: Connection, { isReadOnly = false } = {})
     series,
     ranks,
     marks: new MarkStore(db),
+    coins: new CoinStore(db),
     save(market, { trades, ...batch }, segmentId) {
       let id = segmentId;
       db.transaction(() => {

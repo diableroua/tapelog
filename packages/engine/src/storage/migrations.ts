@@ -61,4 +61,6 @@ export const MIGRATIONS = [
   INSERT INTO markets (id, exchange, type, symbol, base, contractSize, tickSize, baseStep, recorded)
     SELECT id, exchange, type, symbol, base, contractSize, tickSize, baseStep, recorded FROM oldMarkets;
   DROP TABLE oldMarkets`,
+  // 7. Coins recorded by their turnover. belowMs is NULL while a coin is not below the lower limit.
+  'CREATE TABLE coins (base TEXT PRIMARY KEY, belowMs INTEGER, checkedTs INTEGER NOT NULL) WITHOUT ROWID',
 ];

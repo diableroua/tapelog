@@ -3,6 +3,7 @@ export const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP'] as const
 
 interface Parts {
   timer: ReturnType<typeof setInterval>;
+  chooser: { close: () => void };
   recorder: { close: () => void };
   server: { close: () => void };
   levels: { close: () => unknown };
@@ -18,13 +19,24 @@ interface Parts {
  * Synchronous and fast: Windows ends a closing console a few seconds after SIGHUP. So the level workers are only
  * told to stop, not awaited: that ends their reads, which would keep the database from emptying its WAL file.
  */
-export function handleStop({ timer, recorder, server, levels, storage, unlock, exit, on }: Parts) {
+export function handleStop({
+  timer,
+  chooser,
+  recorder,
+  server,
+  levels,
+  storage,
+  unlock,
+  exit,
+  on,
+}: Parts) {
   let isStopping = false;
   const stop = (code = 0) => {
     if (isStopping) return;
     isStopping = true;
     clearInterval(timer);
     const steps = [
+      () => chooser.close(),
       () => recorder.close(),
       () => server.close(),
       () => {

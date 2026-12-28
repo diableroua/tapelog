@@ -1,7 +1,7 @@
 import type { Interval, Market, SeriesRow, Status, Ticker, Venue } from '@tapelog/contracts';
 import { MINUTE, baseStepFor } from '@tapelog/core';
 import type { Exchange, StreamHandlers } from '@tapelog/exchanges';
-import type { Segment, Storage } from '../storage/index.ts';
+import { marketName, type Segment, type Storage } from '../storage/index.ts';
 import { Cleaner } from './Cleaner.ts';
 import { Feed, storedTime } from './Feed.ts';
 import { inUnit, roundUnit } from './inUnit.ts';
@@ -28,7 +28,7 @@ function venueOf({ name, type }: Exchange): Venue {
   return { exchange: name, type };
 }
 
-/** Records the tickers chosen by the user, each through a connection of its own. */
+/** Records the tickers it is given, each through a connection of its own. */
 export class Recorder {
   #storage: Storage;
 
@@ -42,7 +42,7 @@ export class Recorder {
 
   #cleaner: Cleaner;
 
-  #tickers = new Map<string, { list: Promise<Ticker[]>; until: number }>();
+  #tickers = new Map<string, { list: Promise<Ticker[]>; askedAt: number }>();
 
   constructor({ storage, exchanges }: Options) {
     this.#storage = storage;
@@ -60,20 +60,24 @@ export class Recorder {
     return this.#storage.markets.list();
   }
 
-  /** What can be recorded, the most traded first. */
+  /** What can be recorded, the most traded first. Asked again after 10 min, a failure or an empty list. */
   async tickers(venue: Venue): Promise<Ticker[]> {
     const key = keyOf(venue);
     const known = this.#tickers.get(key);
-    if (known && Date.now() < known.until) return known.list;
+    // The absolute difference: a clock set back must not keep the list until it has caught up.
+    if (known && Math.abs(Date.now() - known.askedAt) < TICKERS_FOR_MS) return known.list;
     const exchange = this.#exchanges.get(key);
     if (!exchange) throw new Error(`${venue.exchange} ${venue.type} is not connected`);
     const list = exchange.listTickers();
-    this.#tickers.set(key, { list, until: Date.now() + TICKERS_FOR_MS });
-    list.catch(() => this.#tickers.delete(key));
+    this.#tickers.set(key, { list, askedAt: Date.now() });
+    const forget = () => this.#tickers.delete(key);
+    list.then((tickers) => {
+      if (tickers.length === 0) forget();
+    }, forget);
     return list;
   }
 
-  /** Returns undefined when there is no such ticker. Adding a recorded one changes nothing. */
+  /** Records a ticker in its own unit, see `start`. Returns undefined when there is no such ticker. */
   async add({ exchange, type }: Venue, symbol: string): Promise<Market | undefined> {
     const ticker = (await this.tickers({ exchange, type })).find((item) => item.symbol === symbol);
     if (!ticker) return undefined;
@@ -169,7 +173,7 @@ export class Recorder {
     if (!connected) {
       // Its data stays, and recording resumes once the exchange is connected again.
       const error = `${market.exchange} ${market.type} is not connected`;
-      console.error(`${error}: ${market.symbol} is not recorded`);
+      console.error(`${marketName(market)} is not recorded: its exchange is not connected`);
       this.#unconnected.set(market.id, { error, segments: this.#storage.segments.list(market.id) });
       return;
     }

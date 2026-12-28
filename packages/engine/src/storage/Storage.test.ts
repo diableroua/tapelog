@@ -87,7 +87,7 @@ it('keeps the marks of a version 4 database, their results not kept yet', () => 
   expect(openStorage(db).marks.list(1)).toEqual([
     { id: 7, market: 1, ts: 500, price: 100.5, direction: -1, moves: null },
   ]);
-  expect(userVersion(db)).toBe(6);
+  expect(userVersion(db)).toBe(7);
 });
 
 it('keeps the tickers of a version 5 database with their data, each in the unit of its exchange', () => {
@@ -100,7 +100,7 @@ it('keeps the tickers of a version 5 database with their data, each in the unit 
     INSERT INTO marks (id, market, ts, price, direction, moves) VALUES (7, 0, 500, 100.5, -1, NULL), (8, 5, 600, 0.5, 1, '[1,null,2]');
     PRAGMA user_version = 5`);
   const storage = openStorage(db);
-  expect(userVersion(db)).toBe(6);
+  expect(userVersion(db)).toBe(7);
 
   const row = { exchange: 'Binance', type: 'usdm', contractSize: null, recorded: 1, scale: 1 };
   const btc = { ...row, id: 0, symbol: 'BTCUSDT', base: 'BTC', tickSize: 0.1, baseStep: 10 };
@@ -129,6 +129,41 @@ it('keeps the tickers of a version 5 database with their data, each in the unit 
   const { id, recorded, ...ticker } = pepe;
   expect(storage.markets.add({ ...ticker, type: 'usdm' })).toBe(5);
   expect(storage.markets.list().map((market) => market.id)).toEqual([0, 1, 5]);
+});
+
+it('opens a database of version 6 with its tickers and no chosen coins', () => {
+  const db = new DatabaseSync(':memory:');
+  for (const migration of MIGRATIONS.slice(0, 6)) db.exec(migration);
+  db.exec('PRAGMA user_version = 6');
+  const { coins, markets } = openStorage(db);
+  expect(userVersion(db)).toBe(7);
+  expect(coins.list()).toEqual([]);
+  expect(markets.list().map(({ symbol }) => symbol)).toEqual(['BTCUSDT', 'ETHUSDT']);
+});
+
+it('replaces the chosen coins, and tells a count of zero from none', () => {
+  const { coins, close } = openMemory();
+  coins.replace([
+    { base: 'BTC', belowMs: null, checkedTs: 1000 },
+    { base: 'OLD', belowMs: 500, checkedTs: 1000 },
+  ]);
+  const next = [
+    { base: 'BTC', belowMs: 0, checkedTs: 2000 },
+    { base: 'ETH', belowMs: null, checkedTs: 2000 },
+  ];
+  coins.replace(next);
+  expect(coins.list()).toEqual(next);
+  close();
+});
+
+it('keeps the chosen coins when they cannot be replaced', () => {
+  const { coins, close } = openMemory();
+  const kept = [{ base: 'BTC', belowMs: 5, checkedTs: 1000 }];
+  coins.replace(kept);
+  const coin = { base: 'ETH', belowMs: null, checkedTs: 2000 };
+  expect(() => coins.replace([coin, coin])).toThrow(/UNIQUE/);
+  expect(coins.list()).toEqual(kept);
+  close();
 });
 
 it('keeps a ticker in two units apart, each with its id and base step', () => {

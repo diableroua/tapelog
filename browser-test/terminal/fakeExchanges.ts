@@ -20,6 +20,16 @@ const bitcoin: Ticker = {
   contractSize: null,
   tickSize: 0.1,
   price: 100_000,
+  volumeUsd: 200_000_000,
+  isCrypto: true,
+};
+/** What the other exchanges list, so that their lists are not empty. Binance does not have this coin. */
+const unknown: Ticker = {
+  symbol: 'OTHERUSDT',
+  base: 'OTHER',
+  contractSize: null,
+  tickSize: 0.1,
+  price: 100,
   volumeUsd: 1,
 };
 let stream: StreamHandlers | undefined;
@@ -33,7 +43,7 @@ export function send(trades: NewTrade[], isNext = true) {
   });
 }
 
-/** An exchange that is always connected and offers nothing. */
+/** An exchange that is always connected and has no trades. It offers one USD-M ticker, whose coin is not recorded. */
 class QuietExchange implements Exchange {
   readonly name: string;
 
@@ -45,7 +55,7 @@ class QuietExchange implements Exchange {
   }
 
   async listTickers(): Promise<Ticker[]> {
-    return [];
+    return this.type === 'usdm' ? [unknown] : [];
   }
 
   openStream(_: unknown, handlers: StreamHandlers) {

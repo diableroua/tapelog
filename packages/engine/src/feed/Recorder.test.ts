@@ -5,6 +5,7 @@ import { DAY, HOUR, MINUTE, SECOND } from '@tapelog/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Storage } from '../storage/index.ts';
 import { CLOCK_START, clock, freezeClock } from '../testing/clock.ts';
+import { market as btc } from '../testing/market.ts';
 import { openMemory } from '../testing/openMemory.ts';
 import { Feed } from './Feed.ts';
 import { Recorder } from './Recorder.ts';
@@ -203,23 +204,26 @@ it('skips a stored ticker whose exchange is not connected', async () => {
   const { recorder: first } = setup(['Binance:usdm', 'Bybit:usdm'], storage);
   await first.add(venue('Bybit', 'usdm'), 'SOLUSDC');
   first.close();
+  storage.markets.stop(1);
+  const { id, steps, ...eth } = { ...btc, symbol: 'ETHUSDT', base: '1000ETH', scale: 1000 };
+  storage.markets.add(eth);
 
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   const { streams, recorder } = setup(['Bybit:usdm'], storage);
   expect(log.mock.calls.map(([text]) => text)).toEqual([
-    'Binance usdm is not connected: BTCUSDT is not recorded',
-    'Binance usdm is not connected: ETHUSDT is not recorded',
+    'Binance usdm BTCUSDT is not recorded: its exchange is not connected',
+    'Binance usdm ETHUSDT ×1000 is not recorded: its exchange is not connected',
   ]);
   log.mockRestore();
   expect([...streams.keys()]).toEqual(['Bybit:usdm:SOLUSDC']);
   expect(recorder.status()).toEqual([
     expect.objectContaining({ market: 2, connected: false, error: null }),
     { ...idle(0), error: 'Binance usdm is not connected' },
-    { ...idle(1), error: 'Binance usdm is not connected' },
+    { ...idle(3), error: 'Binance usdm is not connected' },
   ]);
-  expect(recorder.markets().map((market) => market.id)).toEqual([0, 1, 2]);
+  expect(recorder.markets().map((market) => market.id)).toEqual([0, 2, 3]);
   recorder.stop(0);
-  expect(recorder.status().map((item) => item.market)).toEqual([2, 1]);
+  expect(recorder.status().map((item) => item.market)).toEqual([2, 3]);
 });
 
 it('asks for tickers again after a failure', async () => {
@@ -227,6 +231,26 @@ it('asks for tickers again after a failure', async () => {
   vi.mocked(exchanges[1]!.listTickers).mockRejectedValueOnce(new Error('no connection'));
   await expect(recorder.tickers(venue('Binance', 'spot'))).rejects.toThrow('no connection');
   expect(await recorder.tickers(venue('Binance', 'spot'))).toEqual([ticker]);
+});
+
+it('keeps a list of tickers for 10 min, but asks again after an empty one', async () => {
+  freezeClock();
+  const { exchanges, recorder } = setup();
+  const spot = venue('Binance', 'spot');
+  const { listTickers } = exchanges[1]!;
+  vi.mocked(listTickers).mockResolvedValueOnce([]);
+  expect(await recorder.tickers(spot)).toEqual([]);
+  expect(await recorder.tickers(spot)).toEqual([ticker]);
+  clock.passedMs += 10 * MINUTE - 1;
+  await recorder.tickers(spot);
+  expect(listTickers).toHaveBeenCalledTimes(2);
+  clock.passedMs += 1;
+  await recorder.tickers(spot);
+  expect(listTickers).toHaveBeenCalledTimes(3);
+  // A clock set back must not keep the list until it has caught up.
+  clock.passedMs -= DAY;
+  await recorder.tickers(spot);
+  expect(listTickers).toHaveBeenCalledTimes(4);
 });
 
 it('starts a stream after the last stored trade of its market', async () => {

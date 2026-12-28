@@ -1,7 +1,7 @@
 import { once } from 'node:events';
 import { mkdirSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
-import { Recorder } from '@tapelog/engine';
+import { CoinChooser, Recorder } from '@tapelog/engine';
 import {
   BinanceExchange,
   BybitExchange,
@@ -9,6 +9,7 @@ import {
   OkxExchange,
 } from '@tapelog/exchanges';
 import { archiveFolder } from '@tapelog/exchanges/node';
+import { readCoinLimits } from './coinLimits.ts';
 import { handleStop } from './handleStop.ts';
 import { LayoutFile, layoutPathOf } from './layout/index.ts';
 import { LevelReader } from './levels/index.ts';
@@ -36,6 +37,7 @@ export async function startService({ port, origins }: Options) {
     process.exit(1);
   });
 
+  const limits = readCoinLimits(process.env);
   mkdirSync('data', { recursive: true });
   const unlock = lockDatabase(DB);
   const storage = openDatabase(DB);
@@ -51,11 +53,13 @@ export async function startService({ port, origins }: Options) {
       new HyperliquidExchange(),
     ],
   });
+  const chooser = new CoinChooser({ storage, recorder, limits });
 
   const server = startServer({
     storage,
     levels,
     recorder,
+    chooser,
     layout: new LayoutFile(layoutPathOf(DB)),
     port,
     origins,
@@ -63,10 +67,12 @@ export async function startService({ port, origins }: Options) {
   const timer = setInterval(() => {
     const series = recorder.flush();
     server.send({ status: recorder.status(), series });
+    void chooser.run();
   }, FLUSH_MS);
 
   const stop = handleStop({
     timer,
+    chooser,
     recorder,
     server,
     levels,
