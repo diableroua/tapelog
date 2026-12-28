@@ -1,13 +1,18 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import type { Market, MarketType, Ticker, Venue } from '../../api';
 import {
+  absenceOfCoin,
+  checkTexts,
   defaultTicker,
   exchangesOf,
   findCoins,
+  findRecordedCoins,
   findTickers,
+  isChosenByTurnover,
   marketOf,
   recordedOf,
   unionOfBases,
+  unitNote,
   stopTexts,
 } from './helpers';
 
@@ -146,4 +151,85 @@ it('says how long the data of a stopped ticker stays', () => {
       'Stop recording BTCUSDT on Binance? Stored data is deleted as it gets older than 7 days, marks stay.',
     hint: 'Stop recording BTCUSDT. Stored data is deleted as it gets older than 7 days, marks stay',
   });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+it('offers the recorded USD-M coins: from the start of the name first, then by turnover', () => {
+  const markets = [
+    market(0, 'Binance', 'usdm', 'BTC'),
+    market(1, 'Binance', 'usdm', 'BTC', 'BTCUSDC'),
+    market(2, 'OKX', 'usdm', 'BTC'),
+    market(3, 'Binance', 'usdm', 'WBTC'),
+    market(4, 'Binance', 'usdm', 'BTCDOM'),
+    market(5, 'Binance', 'usdm', 'ETH'),
+    market(6, 'Bybit', 'usdm', 'BTCX'), // the turnover of this one is not known
+    market(7, 'Binance', 'spot', 'BTCS'), // not a USD-M coin
+  ];
+  const coins = [
+    { base: 'BTC', volumeUsd: 152_000_000 },
+    { base: 'WBTC', volumeUsd: 900_000_000 },
+    { base: 'BTCDOM', volumeUsd: 0 },
+    { base: 'ETH', volumeUsd: 500_000_000 },
+    { base: 'SOL', volumeUsd: 300_000_000 }, // chosen, but not recorded
+  ];
+  // BTC has three tickers on two exchanges. A turnover of zero is known, that of BTCX is not.
+  expect(findRecordedCoins(markets, coins, ' btc ')).toEqual([
+    { value: 'BTC', note: '152M / 24h · 2 exch.' },
+    { value: 'BTCDOM', note: '0 / 24h · 1 exch.' },
+    { value: 'BTCX', note: '1 exch.' },
+    { value: 'WBTC', note: '900M / 24h · 1 exch.' },
+  ]);
+  expect(findRecordedCoins(markets, coins, '').map((option) => option.value)).toEqual([
+    'WBTC',
+    'ETH',
+    'BTC',
+    'BTCDOM',
+    'BTCX',
+  ]);
+  expect(findRecordedCoins(markets, [], 'eth')).toEqual([{ value: 'ETH', note: '1 exch.' }]);
+  expect(findRecordedCoins(markets, coins, 'sol')).toEqual([]);
+});
+
+it('says what failed in the last check of the coins, and since when they are not checked', () => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 28, 15, 0) });
+  const checkedTs = new Date(2026, 11, 28, 14, 5).getTime();
+  const errors = ['OKX: the list of tickers is empty', 'Bybit: timeout'];
+  expect(checkTexts({ coins: [], checkedTs, errors: [] })).toBeNull();
+  expect(checkTexts({ coins: [], checkedTs: null, errors: [] })).toBeNull();
+  expect(checkTexts({ coins: [], checkedTs, errors })).toBe(
+    'Coins not checked since 14:05: OKX: the list of tickers is empty; Bybit: timeout',
+  );
+  expect(checkTexts({ coins: [], checkedTs: null, errors: ['Binance: timeout'] })).toBe(
+    'Coins not checked yet: Binance: timeout',
+  );
+});
+
+it('chooses only the USD-M tickers by turnover', () => {
+  expect((['spot', 'usdm', 'coinm'] as const).map(isChosenByTurnover)).toEqual([
+    false,
+    true,
+    false,
+  ]);
+});
+
+it('says why nothing shows a USD-M coin, without asking to record it', () => {
+  const markets = [market(0, 'Binance', 'usdm', 'BTC'), market(1, 'Binance', 'spot', 'ETH')];
+  expect(absenceOfCoin(markets, { type: 'usdm', base: 'ETH' })).toBe('This coin is not recorded');
+  // Recorded, but every exchange that has it is hidden.
+  expect(absenceOfCoin(markets, { type: 'usdm', base: 'BTC' })).toBe(
+    'BTC is not recorded on the exchanges shown',
+  );
+  expect(absenceOfCoin(markets, { type: 'usdm', base: '' })).toBe('Choose a coin in the filters');
+});
+
+it('marks a column whose prices are converted to the unit of Binance', () => {
+  expect(unitNote(1)).toBeNull();
+  expect(unitNote(1000)).toEqual({
+    text: '×1000',
+    hint: 'Prices are converted to the unit of Binance: ×1000',
+  });
+  expect(unitNote(0.001)?.text).toBe('×0.001');
 });

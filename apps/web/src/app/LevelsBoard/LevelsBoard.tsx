@@ -4,7 +4,7 @@ import { useStore, type Store } from '../../hooks';
 import { TYPE_NAMES } from '../../lib';
 import type { Filters } from '../../features/filters';
 import { LevelsGrid, lineOf, type LevelChoice, type LevelQuery } from '../../features/levels';
-import type { Coin } from '../../features/markets';
+import { absenceOfCoin, isChosenByTurnover, type Coin } from '../../features/markets';
 import { Ticker } from '../../features/status';
 import { ColumnHead } from '../ColumnHead';
 import type { LevelsState } from '../LevelsSource';
@@ -58,7 +58,9 @@ export function LevelsBoard({
   const primary = columns.find(({ market }) => market)?.market;
   const columnOf = (market: Market) => view?.columns.find((column) => column.market === market.id);
   let nothing = `No connected exchange offers ${TYPE_NAMES[coin.type]} markets. Choose another type.`;
-  if (columns.length && !coin.base) {
+  if (columns.length && isChosenByTurnover(coin.type)) {
+    nothing = absenceOfCoin(markets, coin);
+  } else if (columns.length && !coin.base) {
     nothing =
       'Nothing is recorded yet. Choose a coin in the filters, then start recording it in a column above.';
   } else if (columns.length) {

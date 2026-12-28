@@ -39,7 +39,7 @@ The time below the limit:
 - The chosen coins and their count are in the database, so a restart changes nothing.
 - Then every venue of USD-M is compared with the chosen coins: tickers that do not belong stop, those that are missing start. A ticker that the exchange no longer lists stops too, and starts again when it is back. Stored data ages out after 7 days, marks stay.
 - A list of tickers that cannot be read, or is empty, changes nothing on that exchange. When it is Binance's, no coin comes in or leaves anywhere. The error is shown until a check succeeds.
-- USD-M tickers chosen by hand before fall under the same rule. At the upgrade those on the other exchanges stop, and start again with the first check that can read their exchange, when their price is near (The same coin). Those on Binance go on until the first check. Spot and COIN-M stay in the hands of the user until step 3.
+- USD-M tickers chosen by hand before fall under the same rule. At the upgrade those on the other exchanges stop, and start again with the first check that can read the lists of Binance and of their exchange, when their coin is chosen and their price is near (The same coin). Those on Binance go on until the first check. Spot and COIN-M stay in the hands of the user until step 3.
 
 ## The same coin
 

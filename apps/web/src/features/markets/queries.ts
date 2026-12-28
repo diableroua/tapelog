@@ -1,24 +1,48 @@
-import { queryOptions } from '@tanstack/react-query';
-import { request, type Market, type Ticker, type Venue } from '../../api';
+import { queryOptions, type QueryClient } from '@tanstack/react-query';
+import { request, type CoinsView, type Market, type Ticker, type Venue } from '../../api';
 // Read by the server too, which cannot load the hooks beside it.
 import { polling } from '../../hooks/polling';
 
-/** The terminal waits for these two at the start. After that only the user's own changes alter them. */
-const ONCE = { staleTime: Infinity, gcTime: Infinity, retryDelay: 2000 };
+/** The terminal waits for the markets and the venues at the start. */
+const RETRY_MS = 2000;
+/** The service starts and stops USD-M tickers by itself, so what it records is asked for again after this. */
+const RECORDED_MS = 60_000;
 
 /** Recorded tickers. */
 export const marketsQuery = queryOptions({
   queryKey: ['markets'],
   queryFn: ({ signal }) => request<Market[]>('markets', {}, 'GET', signal),
-  ...ONCE,
+  ...polling<Market[]>(() => RECORDED_MS),
+  // Kept: without this the server drops its answer before the page is written.
+  gcTime: Infinity,
+  retryDelay: RETRY_MS,
 });
 
-/** What the connected exchanges offer. */
+/** The coins recorded by their turnover. */
+export const coinsQuery = queryOptions({
+  queryKey: ['coins'],
+  queryFn: ({ signal }) => request<CoinsView>('coins', {}, 'GET', signal),
+  ...polling<CoinsView>(() => RECORDED_MS),
+  retryDelay: RETRY_MS,
+});
+
+/** What the connected exchanges offer. It does not change while the service runs. */
 export const venuesQuery = queryOptions({
   queryKey: ['venues'],
   queryFn: ({ signal }) => request<Venue[]>('venues', {}, 'GET', signal),
-  ...ONCE,
+  staleTime: Infinity,
+  gcTime: Infinity,
+  retryDelay: RETRY_MS,
 });
+
+/**
+ * Puts the user's own start or stop into the recorded tickers. A request that began before it is dropped, as its answer
+ * would bring the old list back.
+ */
+export async function changeMarkets(client: QueryClient, change: (old: Market[]) => Market[]) {
+  await client.cancelQueries({ queryKey: marketsQuery.queryKey });
+  client.setQueryData(marketsQuery.queryKey, (old = []) => change(old));
+}
 
 const TICKERS_MS = 10 * 60_000;
 

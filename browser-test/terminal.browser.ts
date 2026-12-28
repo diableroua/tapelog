@@ -154,6 +154,34 @@ test('keeps the smallest size of the tape after a reload', async ({ page }) => {
   await expectTape(page, [SELL_300K]);
 });
 
+/** Buttons that start or stop a recording. */
+const recordingButtons = (page: Page) => page.getByRole('button', { name: /^(Record|Stop rec)/ });
+
+test('offers only the recorded coins for USD-M, with their turnover', async ({ page }) => {
+  await expectTape(page, [SELL_300K, BUY_200K]);
+  // The other exchanges list OTHER, which is not recorded, so it is not offered.
+  await page.getByRole('combobox', { name: 'Coin' }).click();
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
+    'BTC 200M / 24h · 1 exch.',
+  ]);
+});
+
+test('says that a coin is not recorded, and offers no way to record it', async ({ page }) => {
+  await expectTape(page, [SELL_300K, BUY_200K]);
+  // As after the coin on the screen has left the recording. OTHER is listed by the other exchanges.
+  await page.evaluate(() =>
+    localStorage.setItem('tapelog.filters', '{"view":{"type":"usdm","base":"OTHER"}}'),
+  );
+  await page.reload();
+  await expect(windowOf(page, 'Levels')).toContainText('This coin is not recorded');
+  await expect(windowOf(page, 'Marks')).toContainText('This coin is not recorded');
+  await expect(windowOf(page, 'Levels').getByText('Not recorded', { exact: true })).toHaveCount(4);
+  await expect(page.getByRole('region', { name: 'OKX', exact: true })).toContainText(
+    'Not recorded',
+  );
+  await expect(recordingButtons(page)).toHaveCount(0);
+});
+
 test('names every window after its title for a screen reader', async ({ page }) => {
   for (const name of WINDOWS) {
     await expect(page.getByRole('region', { name, exact: true })).toBeVisible();
