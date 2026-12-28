@@ -848,14 +848,46 @@ it('does not start a ticker without a price, and starts it once it has one', asy
   expect(chooser.view().errors).toEqual([]);
 });
 
-it('takes a ticker without a price for no error when its coin is not chosen', async () => {
+it('neither starts a ticker without a tick size nor stops a recorded one, and names it', async () => {
+  // Design: a missing tick size is an error of the check as a missing price is.
+  const { lists, recorded, events, chooser, nextHour } = setup([BINANCE, OKX]);
+  const sol = crypto('SOLUSDT', 'SOL', 100 * M);
+  const swap = ticker('SOL-USDT-SWAP', 'SOL');
+  lists[BINANCE] = [{ ...sol, tickSize: null }];
+  lists[OKX] = [{ ...swap, tickSize: null }];
+  const errors = [
+    'Binance usdm SOLUSDT: listed without a tick size',
+    'OKX usdm SOL-USDT-SWAP: listed without a tick size',
+  ];
+  await chooser.run();
+  expect(recorded()).toEqual([]);
+  expect(chooser.view().errors).toEqual(errors);
+  lists[BINANCE] = [sol];
+  lists[OKX] = [swap];
+  await nextHour();
+  expect(recorded()).toEqual(['Binance SOLUSDT', 'OKX SOL-USDT-SWAP']);
+  events.length = 0;
+  lists[BINANCE] = [{ ...sol, tickSize: null }];
+  lists[OKX] = [{ ...swap, tickSize: null }];
+  await nextHour();
+  expect(events).toEqual([]);
+  expect(chooser.view().errors).toEqual(errors);
+});
+
+it('neither starts nor names tickers without a price or turnover of a coin that is not chosen', async () => {
   const { lists, recorded, chooser } = setup([BINANCE, OKX]);
   const unpriced = { price: null, volumeUsd: null };
   lists[BINANCE] = [
     crypto('SOLUSDT', 'SOL', 100 * M),
     { ...crypto('NEWUSDT', 'NEW', 0), ...unpriced },
+    // It has a price, so only its unknown turnover keeps it from a start.
+    { ...crypto('HALFUSDT', 'HALF', 0), volumeUsd: null },
   ];
-  lists[OKX] = [other, { ...ticker('NEW-USDT-SWAP', 'NEW'), ...unpriced }];
+  lists[OKX] = [
+    other,
+    { ...ticker('NEW-USDT-SWAP', 'NEW'), ...unpriced },
+    ticker('HALF-USDT-SWAP', 'HALF'),
+  ];
   await chooser.run();
   expect(recorded()).toEqual(['Binance SOLUSDT']);
   expect(chooser.view().errors).toEqual([]);
@@ -870,6 +902,7 @@ it('goes on with a recorded ticker while it is unknown whether its coin is to be
   await chooser.run();
   expect(events).toEqual([]);
   expect(chooser.view().coins.map(({ base }) => base)).toEqual(['ETH']);
+  expect(chooser.view().errors).toEqual([]);
   lists[BINANCE] = [eth, crypto('BTCUSDT', 'BTC', 99 * M)];
   await nextHour();
   expect(events).toEqual(['close Binance BTCUSDT']);

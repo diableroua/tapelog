@@ -73,7 +73,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Hole from a list of latest trades: ends by id, throws without the trade after it, or without the one before it when the oldest trade is older than that | `tradesOfHole.test.ts:18-51` | proven (E8, TH1–TH6) |
 | Silence 15 s reconnects; pings; restart on handler error | `openSocket.test.ts:58-201` | proven (E16) |
 | An outage is logged at its start with the reason and at its end with its length since the last message, sleep of the PC included; retries and a close on purpose are not | `openSocket.test.ts:229-343` | proven (OS1–OS12) |
-| Retry codes (OKX 500xx, Bybit 10006/10429), 429 holds the limiter; 5 attempts 2/4/8/16 s apart | `fetchJson.test.ts:37,51,62,76,99`, `okx/rest.test.ts:76`, `bybit/tickers.test.ts:125` | proven (E17, DL5) |
+| Retry codes (OKX 500xx, Bybit 10006/10429), 429 holds the limiter; 5 attempts 2/4/8/16 s apart | `fetchJson.test.ts:37,51,62,76,99`, `okx/rest.test.ts:76`, `bybit/tickers.test.ts:130` | proven (E17, DL5) |
 | OKX REST paging by id | `okx/rest.test.ts:38,46` | proven (E20) |
 | Archives: two at once, a broken file deleted, one that cannot be read from the disk kept | `archive/readArchive.test.ts:36,83,98,122` (promise reactions drained, no real waits) | proven (E18, E26–E28) |
 | Archive download: stall restarts, 4 attempts, part file removed, checksum | `archive/downloadFile.test.ts:49-223` | proven (DL1–DL4, DL6, DL7) |
@@ -86,7 +86,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Binance futures tell crypto from stocks, indices and commodities by the underlying (`isCrypto`), unknown where the exchange does not name it | `binance/tickers.test.ts:111` | proven (CT72) |
 | A multiplier that Bybit puts after the name of the coin (`SHIB1000`) is put in front | `bybit/tickers.test.ts:67` | proven (CT71) |
 | USD-M tickers quoted in dollars are offered with their turnover, the next quarter too | `binance/tickers.test.ts:9,86` | proven (CT73, CT74) |
-| A price, turnover or tick size that is missing, empty or, for a price, 0 is unknown, not zero, and its ticker stays listed | `binance/tickers.test.ts:9,134`, `okx/tickers.test.ts:39`, `bybit/tickers.test.ts:90`, `hyperliquid/tickers.test.ts:51` | proven, mutations pending |
+| A price, turnover or tick size that is missing, empty or, for a price, 0 is unknown, not zero, and its ticker stays listed | `binance/tickers.test.ts:9,134`, `okx/tickers.test.ts:39`, `bybit/tickers.test.ts:90`, `hyperliquid/tickers.test.ts:51` | proven (CT89–CT95) |
 
 ## packages/engine
 
@@ -151,10 +151,10 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | A check an hour, after a failure in 5 min; a list that fails or is empty changes nothing on its exchange, and the error is shown until a check succeeds; one at a time; a ticker that cannot start is named and the others start; live trades get in between, nothing after a close | `coins/CoinChooser.test.ts:351,383,400,430,461,494,514,529,663` | proven (CT50–CT62) |
 | The turnover of a stored coin is unknown before the first check after a start | `coins/CoinChooser.test.ts:619` | proven (CT68) |
 | The coins tell the time of the last check in which nothing failed since the start of the service, none before; a failing exchange does not move it, and the count of the days goes on | `coins/CoinChooser.test.ts:640` | proven (CT69) |
-| A ticker listed without a price is no delisted one: what is recorded goes on, nothing starts without a price of its own or of Binance, a chosen coin's one is an error and is checked again after 5 min, that of another coin is none; a list without any price changes nothing (through the real `toTickers` of all four exchanges) | `coins/CoinChooser.test.ts:758,819,835,851,865,878` | proven, mutations pending |
-| While the turnover of a chosen coin is not known whole and the known part is below the lower limit, its count neither grows nor ends and no turnover is shown; a known part at a limit decides | `coins/nextCoins.test.ts:122,140,156`, `coins/CoinChooser.test.ts:793` | proven, mutations pending |
-| No ticker moves to another unit of its coin on an unknown price, tick size or turnover; one that its exchange counts in another unit stops even without a price | `coins/CoinChooser.test.ts:893,926` | proven, mutations pending |
-| A ticker without a price is neither offered nor started by hand; a list without any price is asked for again | `feed/Recorder.test.ts:256` | proven, mutations pending |
+| A ticker listed without a price is no delisted one: what is recorded goes on, nothing starts without a price or tick size of its own or a price of Binance, a chosen coin's one is an error and is checked again after 5 min, that of another coin is none, and no ticker of it starts; a list without any price changes nothing (through the real `toTickers` of all four exchanges) | `coins/CoinChooser.test.ts:758,819,835,851,877,897,911` | proven (CT103–CT109, CT111–CT121) |
+| While the turnover of a chosen coin is not known whole and the known part is below the lower limit, its count neither grows nor ends and no turnover is shown; a known part at a limit decides | `coins/nextCoins.test.ts:122,140,156`, `coins/CoinChooser.test.ts:793` | proven (CT96–CT102, CT110) |
+| No ticker moves to another unit of its coin on an unknown price, tick size or turnover; one that its exchange counts in another unit stops even without a price | `coins/CoinChooser.test.ts:926,959` | proven (CT122, CT123) |
+| A ticker without a price is neither offered nor started by hand; a list without any price is asked for again | `feed/Recorder.test.ts:256` | proven (CT124–CT126) |
 
 ## apps/service
 
@@ -892,3 +892,41 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | CT86 | `routes`: COIN-M cannot be started | KILLED: "adds and stops COIN-M tickers by hand" |
 | CT87 | `routes`: COIN-M cannot be stopped | KILLED: "adds and stops COIN-M tickers by hand" |
 | CT88 | `routes`: the errors left out of `/api/coins` | KILLED: "gives the chosen coins" |
+| CT89 | the four `tickers`: a ticker that is missing in the prices left out | KILLED: "keeps trading dollar tickers, the most traded first, one without a price too", "lists a live swap…", "lists a trading perpetual…", "lists a perpetual without a price…" |
+| CT90 | `binance/tickers`: a price of 0 taken as a price | KILLED: "tells what is missing from an answer apart from zero" |
+| CT91 | the four `tickers`: a missing or empty turnover is 0 | KILLED: as CT89, for Binance "tells what is missing from an answer apart from zero" |
+| CT92 | `binance/tickers`: an unknown volume in contracts is 0 | KILLED: "tells what is missing from an answer apart from zero" |
+| CT93 | `binance`, `okx`, `bybit/tickers`: a missing tick size is 0 | KILLED: the tests of CT91 |
+| CT94 | `readNumber`: an empty text is 0 | KILLED: "tells what is missing from an answer apart from zero" |
+| CT95 | `readPositive`: 0 is a price | KILLED: "goes on with a ticker of which OKX:usdm gives a price of 0", so for each exchange |
+| CT96 | `nextCoins`: a turnover not known whole counts as below | KILLED: "neither counts nor ends the time of a coin that may be below the lower limit or not" |
+| CT97 | `nextCoins`: it ends the count | KILLED: "neither counts nor ends the time of a coin that may be below the lower limit or not" |
+| CT98 | `nextCoins`: the coin leaves with it | KILLED: "neither counts nor ends the time of a coin that may be below the lower limit or not" |
+| CT99 | `nextCoins`: it moves the time of the check on | KILLED: "neither counts nor ends the time of a coin that may be below the lower limit or not" |
+| CT100 | `turnoverOf`: an unknown turnover not noted | KILLED: "tells a coin whose turnover is not known whole, and never takes what is missing for zero" |
+| CT101 | `nextCoins`: a known part at $50M does not end the count, or only one above it | KILLED: "decides by the known part of a turnover when that reaches a limit" |
+| CT102 | `nextCoins`: a coin comes in with an unknown turnover, or not by a known part of $100M | KILLED: "decides by the known part of a turnover when that reaches a limit" |
+| CT103 | `CoinChooser`: a ticker without a price dropped from the list | KILLED: "goes on with a ticker of which Binance:usdm gives no row" and the others of its table |
+| CT104 | `CoinChooser`: a list without any price taken as it is | KILLED: "takes a list without any price for a failure of the exchange" |
+| CT105 | `CoinChooser`: a recorded ticker of a coin not decided stops | KILLED: "goes on with a recorded ticker while it is unknown whether its coin is to be chosen" |
+| CT106 | `CoinChooser`: a ticker without a price starts | KILLED: "does not start a ticker without a price, and starts it once it has one" |
+| CT107 | `CoinChooser`: a ticker without a tick size starts | KILLED: "neither starts a ticker without a tick size nor stops a recorded one, and names it" |
+| CT108 | `CoinChooser`: a ticker starts elsewhere without a price on Binance | KILLED: "starts nothing elsewhere of a coin whose price Binance does not give, until it does" |
+| CT109 | `CoinChooser`: a ticker gone from the list goes on while its coin is chosen | KILLED: "goes on with a ticker of which Binance:usdm gives no row" and the others of its table |
+| CT110 | `CoinChooser`: the known part shown as the turnover | KILLED: "keeps the count of a coin of which Binance gives an empty turnover, and shows no turnover" |
+| CT111 | `CoinChooser`: a ticker of Binance starts with an unknown turnover although its coin is not chosen | KILLED: "neither starts nor names tickers without a price or turnover of a coin that is not chosen" |
+| CT112 | `CoinChooser`: nothing missing on Binance named | KILLED: "goes on with a ticker of which Binance:usdm gives no row" and the others of its table |
+| CT113 | `CoinChooser`: a missing turnover of Binance not named | KILLED: "keeps the count of a coin of which Binance gives an empty turnover, and shows no turnover" |
+| CT114 | `CoinChooser`: a missing turnover named on every exchange | KILLED: "does not start a ticker without a price, and starts it once it has one" |
+| CT115 | `CoinChooser`: nothing missing on another exchange named, or no missing price | KILLED: "goes on with a ticker of which OKX:usdm gives no row" and the others of its table |
+| CT116 | `CoinChooser`: a missing tick size not named | KILLED: "neither starts a ticker without a tick size nor stops a recorded one, and names it" |
+| CT117 | `CoinChooser`: what is missing logged, but no error of the check | KILLED: "starts nothing elsewhere of a coin whose price Binance does not give, until it does" |
+| CT118 | `CoinChooser`: the check after 5 min uses the list of before | KILLED: "goes on with a ticker of which Binance:usdm gives no row" and the others of its table |
+| CT119 | `CoinChooser`: the check comes only after 6 min; after 4 min | KILLED: "goes on with a ticker of which Binance:usdm gives no row" and the others of its table; "changes nothing anywhere while the list of Binance fails" |
+| CT120 | `CoinChooser`: every crypto ticker of Binance named, or every one of another exchange | KILLED: "neither starts nor names tickers without a price or turnover of a coin that is not chosen" |
+| CT121 | `CoinChooser`: a recorded ticker of a coin not decided named | KILLED: "goes on with a recorded ticker while it is unknown whether its coin is to be chosen" |
+| CT122 | `CoinChooser`: a ticker moves to another unit without its price, its tick size, the price on Binance or the whole turnover (four mutants) | KILLED: "moves no ticker to another unit of its coin on a turnover or price that is unknown" |
+| CT123 | `CoinChooser`: the old unit kept when the exchange counts in another one | KILLED: "stops a ticker that its exchange counts in another unit from now on, also without a price" |
+| CT124 | `Recorder`: a ticker without a price offered, or one without a turnover | KILLED: "neither offers nor starts a ticker without a price, and asks again after a list with none" |
+| CT125 | `Recorder`: a ticker without a price started by hand | KILLED: "neither offers nor starts a ticker without a price, and asks again after a list with none" |
+| CT126 | `Recorder`: a list without any price kept | KILLED: "neither offers nor starts a ticker without a price, and asks again after a list with none" |

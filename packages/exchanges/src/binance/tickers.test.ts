@@ -151,4 +151,6 @@ it('tells what is missing from an answer apart from zero', () => {
     ['EMPTY', null, null],
     ['CONTRACTS', 10, null],
   ]);
+  const [untold] = toTickers([{ ...symbol('NEVER'), filters: [] }], stats);
+  expect(untold!.tickSize).toBeNull();
 });

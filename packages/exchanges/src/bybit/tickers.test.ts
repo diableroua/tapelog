@@ -100,6 +100,11 @@ it('lists a trading perpetual without a price as one whose price is unknown', ()
     ['1000BONKUSDT', 0.002, null],
     ['BTCUSDT', null, null],
   ]);
+  const untold = toTickers(
+    instruments.map((item) => ({ ...item, priceFilter: { tickSize: '' } })),
+    tickers,
+  );
+  expect(untold.map((item) => item.tickSize)).toEqual([null, null]);
 });
 
 it('passes on an error answer', async () => {
