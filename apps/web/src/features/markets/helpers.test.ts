@@ -208,6 +208,18 @@ it('says what failed in the last check of the coins, and since when no check was
   );
 });
 
+it('names the first five errors of a check and counts the others', () => {
+  const textOf = (count: number) =>
+    checkTexts({
+      coins: [],
+      checkedTs: null,
+      errors: Array.from({ length: count }, (_, i) => `e${i + 1}`),
+    });
+  const start = 'No complete check of the coins since the start of the service: e1; e2; e3; e4; e5';
+  expect(textOf(5)).toBe(start);
+  expect(textOf(7)).toBe(`${start}; and 2 more`);
+});
+
 it('tells why no recorded coin is offered', () => {
   const markets = [market(0, 'Binance', 'usdm', 'BTC')];
   expect(noCoinText(markets, undefined)).toBe('Loading…');

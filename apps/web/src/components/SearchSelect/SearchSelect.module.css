@@ -1,10 +1,22 @@
 .box {
+  position: relative;
   /* Each list belongs to its own field. */
   anchor-scope: --search-select;
 }
 .input {
   anchor-name: --search-select;
   width: 130px;
+}
+/* The width stays: only the text keeps clear of the mark. */
+.marked {
+  padding-right: 22px;
+}
+.mark {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  translate: 0 -50%;
+  line-height: 1;
 }
 /* In the top layer, so windows do not clip it. Under the field or above it, where there is more room. */
 .list {

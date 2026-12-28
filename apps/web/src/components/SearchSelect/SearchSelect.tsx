@@ -1,4 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import styles from './SearchSelect.module.css';
 
 interface Option {
@@ -17,10 +25,12 @@ interface Props {
   empty: string;
   /** Nothing is chosen until the user clicks an option or presses Enter on it. */
   onChoose: (value: string) => void;
+  /** A small sign about the field, shown over its right end: nothing around the field moves for it. */
+  mark?: ReactNode;
 }
 
 /** A choice from a list too long to look through. */
-export function SearchSelect({ label, value, placeholder, search, empty, onChoose }: Props) {
+export function SearchSelect({ label, value, placeholder, search, empty, onChoose, mark }: Props) {
   /** The typed text, null while closed. */
   const [text, setText] = useState<string | null>(null);
   const [active, setActive] = useState(0);
@@ -60,7 +70,7 @@ export function SearchSelect({ label, value, placeholder, search, empty, onChoos
     <div className={styles.box}>
       <input
         ref={input}
-        className={styles.input}
+        className={`${styles.input} ${mark ? styles.marked : ''}`}
         role="combobox"
         aria-label={label}
         aria-expanded={isOpen}
@@ -73,6 +83,7 @@ export function SearchSelect({ label, value, placeholder, search, empty, onChoos
         onChange={(event) => open(event.currentTarget.value)}
         onKeyDown={onKeyDown}
       />
+      {mark && <span className={styles.mark}>{mark}</span>}
       {isOpen && (
         // Open while the field has the focus, so a manual popover. A press on it keeps the focus in the field,
         // so that a click is not lost with the list.

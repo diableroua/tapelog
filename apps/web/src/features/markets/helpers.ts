@@ -112,11 +112,16 @@ export function findRecordedCoins(markets: Market[], coins: CoinsView['coins'], 
     }));
 }
 
+/** So that the text of a failed check fits the screen: every ticker that cannot start adds an error. */
+const MAX_ERRORS = 5;
+
 /** What failed in the last check of the coins, null when nothing did. */
 export function checkTexts({ checkedTs, errors }: CoinsView): string | null {
   if (!errors.length) return null;
   const since = checkedTs === null ? 'the start of the service' : dayTime(checkedTs);
-  return `No complete check of the coins since ${since}: ${errors.join('; ')}`;
+  const named = errors.slice(0, MAX_ERRORS);
+  if (errors.length > MAX_ERRORS) named.push(`and ${errors.length - MAX_ERRORS} more`);
+  return `No complete check of the coins since ${since}: ${named.join('; ')}`;
 }
 
 /** What the USD-M coin list says when it offers nothing. `coins` is undefined until the service tells them. */

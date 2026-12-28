@@ -63,8 +63,8 @@ export function CoinPicker({ venues, markets, coin, onChange }: Props) {
         }
         empty={empty}
         onChoose={(base) => onChange({ ...coin, base })}
+        mark={failedCheck && <WarningMark tone="error" text={failedCheck} />}
       />
-      {failedCheck && <WarningMark tone="error" text={failedCheck} />}
     </div>
   );
 }

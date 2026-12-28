@@ -208,6 +208,48 @@ test('keeps every filter in reach while the check of the coins fails', async ({ 
   await filters.getByLabel('Labels').check();
 });
 
+test('keeps the filters in their places when the check of the coins fails', async ({ page }) => {
+  let errors: string[] = [];
+  await page.route(/\/api\/coins\?/, (route) =>
+    route.fulfill({ json: { coins: [], checkedTs: null, errors } }),
+  );
+  const filters = windowOf(page, 'Filters');
+  // Around the widths at which a filter is the last to fit its line, and a wide screen.
+  const widths = [...Array.from({ length: 31 }, (_, i) => 1280 + 4 * i), 1600];
+  const placesByWidth = async () => {
+    const places: Record<number, string[]> = {};
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      // The windows are placed by a script, a moment after the page has its new size.
+      await expect
+        .poll(async () => Math.round((await filters.boundingBox())!.width))
+        .toBe(width - 12);
+      places[width] = await filters.locator('button, input, select').evaluateAll((controls) =>
+        controls.map((control) => {
+          const { x, y } = control.getBoundingClientRect();
+          return `${control.textContent || control.getAttribute('aria-label') || control.tagName} ${x} ${y}`;
+        }),
+      );
+    }
+    return places;
+  };
+  /** The last filters to appear: the step comes with the markets, all four reaction sizes with the live price. */
+  const filled = async () => {
+    await expect(filters.getByLabel('Level')).toBeVisible();
+    await expect(filters.getByLabel('Reaction').locator('option')).toHaveCount(4);
+  };
+
+  await Promise.all([page.waitForResponse(/\/api\/coins\?/), page.reload()]);
+  await filled();
+  const without = await placesByWidth();
+
+  errors = ['OKX: timeout'];
+  await page.reload();
+  await expect(filters.getByRole('img', { name: 'Warning' })).toBeVisible();
+  await filled();
+  expect(await placesByWidth()).toEqual(without);
+});
+
 test('keeps a long price apart from the name of its ticker', async ({ page, terminal }) => {
   await expectTape(page, [SELL_300K, BUY_200K]);
   terminal.trade([{ ts: Date.now(), side: 1, qty: 0.001, price: 123_456_789 }]);
