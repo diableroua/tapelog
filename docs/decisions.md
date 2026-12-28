@@ -146,3 +146,9 @@ What the owner of the project decided, oldest first. A later entry wins over an 
 - What: marks stay on the screen in stage 5, and their results are kept for good, also after the prices are deleted.
 - Why: the user practises reading the tape, and only many marks tell skill from luck.
 - Replaces: marks leave the screen until stage 7, from The frame first, analytics later
+
+## 2026-12-28 Each task is reviewed by change-review:task-reviewer
+
+- What: the agent `change-review:task-reviewer` of the owner's plugin reviews each task right after it is built, in place of the project's agent `reviewer`. What only `reviewer` knew about this project now stands in the rules of `CLAUDE.md`, the rest stood in the guides already. `reviewer` stays in `.claude/agents/`, unused, until the new agent has reviewed two real tasks well. Then it is deleted, with its mention in `developer.md`.
+- Why: in a small trial on earlier tasks the new agent, after a rework, found the two defects that it had missed before, and on two new tasks more serious ones than `reviewer`. Checks that stand in the rules bind the builder too, not only the reviewer, and one agent is kept up to date for all projects.
+- Replaces: `reviewer` for the review of each task, from Development by the process of Superpowers

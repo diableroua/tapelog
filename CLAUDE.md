@@ -33,7 +33,13 @@ A trade-tape terminal: market orders, their size and price effect, and the histo
 - A calculation at time t never uses data after t. A label exists from the moment it became known.
 - Exchange quirks stay inside that exchange's connector.
 - Show a data gap as a gap, never as zero.
+- An unknown value stays unknown: never a number, an empty result or another normal value.
+- Every trade counts exactly once: volumes are never doubled or lost. Ranks and percentiles are checked against a hand-calculated example when their code changes.
+- Nothing is lost silently: a skipped trade, a hole or a failed save is reported, and what was not saved becomes a hole.
+- Loading, ranking and saving run at the same time: check a change for races between them. Close every socket, worker, statement and timer, and keep memory bounded.
 - Change metric parameters in `docs/spec.md` and code together.
+- A change of behaviour has a test that fails without it. No test's result depends on the wall clock, the internet or real sleeps, and no test computes its expected value with the code under test.
+- Agents never run the service, tests or trials on the user's database, `tapelog.db` in the folder data, or on port 8377: the user's terminal may be running. Use a temporary file and another port. Real data comes from a copy, made read-only as the skill `exchange-connector` says.
 - Trading code is separate from analytics. Exchange keys never reach the repository, logs, browser or SQLite.
 
 ## Module guides
@@ -46,10 +52,11 @@ Each module marked above has its own `CLAUDE.md`: where to look for a task, what
 
 ## Process
 
-- Developed by the process of Superpowers, beginning with its skill `superpowers:brainstorming`. The plugin `stage-link` names the next stage and adds ours: evidence-tests, change-review, spec-sync. Nothing here repeats them. The plugins are named in `.claude/settings.json`.
+- Developed by the process of Superpowers, beginning with its skill `superpowers:brainstorming`. The plugin `stage-link` names the next stage and adds ours: evidence-tests, change-review, spec-sync. Apart from the reviewers below, nothing here repeats them. The plugins are named in `.claude/settings.json`.
 - Designs and plans go into folders of `docs/` named designs and plans, made with the first one.
 - Build in a worktree. Set-up: `pnpm install`. Tests before the first change: `pnpm test`.
-- Agents of this project: `developer` for tasks, `small-task` for small ones with a known solution, `test-engineer` for tests, `reviewer` for reviews.
+- Agents of this project: `developer` for tasks, `small-task` for small ones with a known solution, `test-engineer` for tests.
+- Each task is reviewed by `change-review:task-reviewer` right after it is built, the whole branch by `change-review:review` before the merge.
 - Outside the process: tests of hypotheses, by the `check-hypothesis` skill and the `researcher` agent.
 
 ## Style
