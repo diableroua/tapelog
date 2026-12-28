@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Reviews a Tapelog branch or diff for correctness bugs and broken project rules, and reports only verified findings. Use after a developer or test-engineer finishes, before the lead merges. Read-only: it never changes code.
+description: Being replaced by change-review:task-reviewer (docs/decisions.md, 2026-12-28) and deleted soon. Use only when the user asks for it by name. Reviews a Tapelog branch or diff, read-only.
 tools: Read, Grep, Glob, Bash
 model: opus
 effort: high
