@@ -118,9 +118,10 @@ The target of stage 5. It replaces the engine in the browser, see `docs/decision
 - **Which coins:** Binance leads. They are chosen by their turnover on Binance USD-M over the last 24 h, checked every hour.
   - A coin comes in when it reaches $100M there. All its Binance USD-M tickers quoted in dollars count together.
   - On OKX, Bybit and Hyperliquid every ticker of a chosen coin is recorded, whatever its turnover. A coin that Binance USD-M does not have is not recorded.
-  - A coin with another unit elsewhere (`1000PEPE` on Binance, `PEPE` on OKX) is the same coin for this choice. How its prices share one table is settled in the design of step 2; until then the screen shows it as a separate coin.
+  - Only crypto is chosen by turnover. Stocks, indices and commodities, which Binance USD-M also trades, are recorded only when the administrator adds them.
+  - A coin with another unit elsewhere (`1000PEPE` on Binance, `PEPE` on OKX) is the same coin. The unit of Binance leads: prices and sizes of the others are converted to it, see `docs/designs/2026-12-28-coins-by-turnover.md`.
   - A coin leaves, on all exchanges, after three days in a row below $50M on Binance USD-M.
-  - Only the administrator adds a coin below the limit, in the settings of the server, with a fixed number of places. Users choose among the recorded coins.
+  - Only the administrator adds a coin that the rule does not choose, on a page of its own in the terminal. There is no limit on their number. Users choose among the recorded coins.
   - The administrator can switch off any coin that is recorded, for example the heaviest ones to spare the server, and switch it on again at any time. While it is off it is recorded on no exchange, whatever it turns over. Switching it off deletes its stored data.
   - The administrator can clear the stored data of a coin, recorded or not. A recorded one goes on from an empty start, without losing the trades that come during the clearing.
   - Neither touches marks: they are the user's own history. What is known of their results is kept first.
@@ -136,7 +137,7 @@ The target of stage 5. It replaces the engine in the browser, see `docs/decision
   - Efficiency, retention, labels, held and broken leave the screen until stage 7. Their code stays. The size percentile stays too, as it decides which series are kept.
   - Marks stay on the screen, with their results and statistics.
 
-**Expected size,** on 2026-12-27, a quiet Sunday:
+**Expected size,** on 2026-12-27, a quiet Sunday (on Monday, 2026-12-28, 25 crypto coins with 104 tickers passed the limit, and 21 stocks, indices and commodities with 72 more, which are not chosen):
 
 - 21 coins, 82 tickers: 32 on Binance, 16 on OKX, 20 on Bybit, 14 on Hyperliquid. Another 19 coins stood between $50M and $100M.
 - About 5 to 7 GB for a week, estimated from five recorded tickers and the turnover that the exchanges report. The upper figure assumes twice the activity.
@@ -148,7 +149,7 @@ The target of stage 5. It replaces the engine in the browser, see `docs/decision
 **Steps,** each merged on its own:
 
 1. **Done.** Keep 7 days: delete older rows, stop loading history, fill only short breaks, show the time before the recording as not recorded. This also ends "No trades in this period" for a period without any data. Trial on 2026-12-27, on a copy of a real database of 573 MB with five tickers: a cleaning took 0.5 to 2.6 s in portions of usually less than 80 ms (in about half of the runs a few of the 480 took 100 to 250 ms, with the disk of a laptop in use), the kept days stayed the same, and the file did not grow over three more days. Live, nine tickers with a stop of 2 min: Binance and OKX filled it, BTC on Bybit and Hyperliquid kept a gap, and whole recorded minutes matched the exchanges' candles.
-2. Choose the coins by turnover; switching coins off and clearing their data, and where the administrator does it before there is a sign-in; connections that carry many tickers.
+2. In two parts: first the choice by turnover (`docs/designs/2026-12-28-coins-by-turnover.md`), then the page of the administrator, who adds coins, switches them off and clears their data. Each ticker keeps a connection of its own, except on Hyperliquid.
 3. The screen without analytics, spot and COIN-M. The trade count and the last visit are shown with several exchanges too. Browser tests prove that the pause of the tape, the scroll to the price and the tooltips are connected to their events.
 4. A measured run with all chosen tickers: processor, memory, disk, delay at peaks. It decides the final limits and the size of the server.
 
