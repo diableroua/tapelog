@@ -92,6 +92,17 @@ it('records added tickers until they are stopped', async () => {
   expect(streams.size).toBe(4);
 });
 
+it('records a ticker in its own unit beside the same one in another unit', () => {
+  const { recorder } = setup(['Binance:usdm', 'OKX:usdm']);
+  const okx = venue('OKX', 'usdm');
+  const converted = recorder.start(okx, ticker, { base: '1000SOL', scale: 1000 });
+  const own = recorder.start(okx, ticker);
+  expect(converted).toMatchObject({ id: 2, base: '1000SOL', scale: 1000, tickSize: 10 });
+  expect(own).toMatchObject({ id: 3, base: 'SOL', scale: 1, tickSize: 0.01, baseStep: 0.01 });
+  expect(recorder.markets().map(({ id }) => id)).toEqual([0, 1, 2, 3]);
+  recorder.close();
+});
+
 it('keeps exchanges of the same type apart', async () => {
   const { streams, exchanges, recorder } = setup(['Binance:usdm', 'Bybit:usdm', 'Bybit:spot']);
   expect(recorder.venues()).toEqual([
@@ -273,6 +284,56 @@ it('keeps the gap of a reconnection shorter than a flush', () => {
 async function finishWork() {
   for (let i = 0; i < 50; i++) await setImmediate();
 }
+
+it('records a ticker in the unit of another exchange, also after a restart', async () => {
+  freezeClock();
+  const venues = ['Binance:usdm', 'OKX:usdm'];
+  const { streams, storage, exchanges, recorder } = setup(venues);
+  const key = 'OKX:usdm:PEPE-USDT-SWAP';
+  const pepe: Ticker = {
+    ...{ symbol: 'PEPE-USDT-SWAP', base: 'PEPE', contractSize: 10_000_000 },
+    ...{ tickSize: 1e-10, price: 0.0000037161, volumeUsd: 1 },
+  };
+  const unit = { base: '1000PEPE', scale: 1000 };
+  const open = vi.spyOn(exchanges[1]!, 'openStream');
+  const market = recorder.start(venue('OKX', 'usdm'), pepe, unit);
+  // 0.02% of 0.0037161 is 7.4e-7. The round numbers around it are 5e-7 and 1e-6, and 1e-6 is closer by ratio.
+  expect(market).toMatchObject({
+    ...{ id: 2, exchange: 'OKX', type: 'usdm', symbol: 'PEPE-USDT-SWAP', contractSize: 10_000_000 },
+    ...{ base: '1000PEPE', scale: 1000, tickSize: 1e-7, baseStep: 0.000001 },
+  });
+  expect(recorder.start(venue('OKX', 'usdm'), pepe, unit)).toEqual(market);
+  expect(open).toHaveBeenCalledTimes(1);
+
+  // 2 000 000 coins at 0.0000037161 are 7.4322 dollars, and 0.0037161 lies in the level 3716 of 0.000001.
+  const trade = { id: 1, ts: CLOCK_START, price: 0.0000037161, qty: 2_000_000, side: 1 as const };
+  streams.get(key)!.onTrade(trade, false);
+  recorder.flush();
+  const closes = () =>
+    storage.bars.range(2, 0, CLOCK_START + HOUR).map(({ ts, close }) => [ts - CLOCK_START, close]);
+  expect(closes()).toEqual([[0, 0.0037161]]);
+  const [volume] = storage.bars.volumes(2, 0, CLOCK_START + HOUR, 1);
+  expect(volume).toMatchObject({ level: 3716, trades: 1 });
+  expect(volume!.buyUsd).toBeCloseTo(7.4322, 10);
+  recorder.close();
+
+  const restarted = setup(venues, storage);
+  expect(restarted.recorder.markets()[2]).toEqual(market);
+  // The trade of the hole between the two live ones is converted too.
+  restarted.exchanges[1]!.loadHole = async function* () {
+    yield [{ ...trade, id: 2, ts: CLOCK_START + SECOND, price: 0.0000037162 }];
+  };
+  const later = { ...trade, id: 3, ts: CLOCK_START + 2 * SECOND, price: 0.0000037163 };
+  restarted.streams.get(key)!.onTrade(later, false);
+  restarted.recorder.flush();
+  await finishWork();
+  expect(closes()).toEqual([
+    [0, 0.0037161],
+    [SECOND, 0.0037162],
+    [2 * SECOND, 0.0037163],
+  ]);
+  restarted.recorder.close();
+});
 
 /** What a cleaning at the start of the clock keeps begins here: 7 days and 1 hour before it. */
 const KEPT_FROM = 2 * DAY + 23 * HOUR;

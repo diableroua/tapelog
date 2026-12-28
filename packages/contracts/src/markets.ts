@@ -35,6 +35,8 @@ export type Market = Instrument & {
   type: MarketType;
   /** See Ticker.base. */
   base: string;
+  /** A price here is the exchange's price times this; 1 unless the exchange counts the coin in another unit than Binance. */
+  scale: number;
   tickSize: number;
   /** Base level step and the steps offered by the interface, all multiples of it. */
   baseStep: number;

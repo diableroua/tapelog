@@ -4,12 +4,18 @@ import type { Exchange, StreamHandlers } from '@tapelog/exchanges';
 import type { Segment, Storage } from '../storage/index.ts';
 import { Cleaner } from './Cleaner.ts';
 import { Feed, storedTime } from './Feed.ts';
+import { inUnit, roundUnit } from './inUnit.ts';
 
 const TICKERS_FOR_MS = 10 * MINUTE;
 
 interface Recording {
   feed: Feed;
   closeStream: () => void;
+}
+/** The unit of a coin that prices are stored in, see Market.scale. */
+interface Unit {
+  base: string;
+  scale: number;
 }
 interface Options {
   storage: Storage;
@@ -42,7 +48,7 @@ export class Recorder {
     this.#storage = storage;
     this.#exchanges = new Map(exchanges.map((exchange) => [keyOf(venueOf(exchange)), exchange]));
     this.#cleaner = new Cleaner({ storage, onCut: (market) => this.#noteCut(market) });
-    for (const market of this.markets()) this.#start(market);
+    for (const market of this.markets()) this.#record(market);
   }
 
   /** Exchanges and market types that can be recorded. */
@@ -71,19 +77,30 @@ export class Recorder {
   async add({ exchange, type }: Venue, symbol: string): Promise<Market | undefined> {
     const ticker = (await this.tickers({ exchange, type })).find((item) => item.symbol === symbol);
     if (!ticker) return undefined;
-    const { base, contractSize, tickSize, price } = ticker;
-    const baseStep = baseStepFor(price, tickSize);
+    return this.start({ exchange, type }, ticker);
+  }
+
+  /**
+   * Records a ticker, its prices converted to the given unit of the coin (its own when none is given). One stored in
+   * another unit is a market of its own. Changes nothing when it is recorded already.
+   */
+  start({ exchange, type }: Venue, ticker: Ticker, unit?: Unit): Market {
+    const { symbol, contractSize } = ticker;
+    const { base, scale } = unit ?? { base: ticker.base, scale: 1 };
+    const tickSize = roundUnit(ticker.tickSize * scale);
+    const baseStep = baseStepFor(roundUnit(ticker.price * scale), tickSize);
     const id = this.#storage.markets.add({
       exchange,
       type,
       symbol,
+      scale,
       base,
       contractSize,
       tickSize,
       baseStep,
     });
     const market = this.markets().find((item) => item.id === id)!;
-    if (!this.#recordings.has(id)) this.#start(market);
+    if (!this.#recordings.has(id)) this.#record(market);
     return market;
   }
 
@@ -134,15 +151,16 @@ export class Recorder {
     if (unconnected) unconnected.segments = this.#storage.segments.list(id);
   }
 
-  #start(market: Market) {
-    const exchange = this.#exchanges.get(keyOf(market));
-    if (!exchange) {
+  #record(market: Market) {
+    const connected = this.#exchanges.get(keyOf(market));
+    if (!connected) {
       // Its data stays, and recording resumes once the exchange is connected again.
       const error = `${market.exchange} ${market.type} is not connected`;
       console.error(`${error}: ${market.symbol} is not recorded`);
       this.#unconnected.set(market.id, { error, segments: this.#storage.segments.list(market.id) });
       return;
     }
+    const exchange = inUnit(connected, market.scale);
     const feed = new Feed({ storage: this.#storage, market, exchange });
     const handlers: StreamHandlers = {
       onTrade: (trade, isNext) => feed.push(trade, isNext),

@@ -51,4 +51,14 @@ export const MIGRATIONS = [
   END`,
   // 5. Results of marks outlive the prices: a JSON list of three moves, unknown ones null. NULL while not kept.
   'ALTER TABLE marks ADD COLUMN moves TEXT',
+  // 6. A ticker can be stored in several units of its coin. A new table, as SQLite cannot change what is unique.
+  `ALTER TABLE markets RENAME TO oldMarkets;
+  CREATE TABLE markets (
+    id INTEGER PRIMARY KEY, exchange TEXT, type TEXT, symbol TEXT, scale REAL NOT NULL DEFAULT 1, base TEXT,
+    contractSize REAL, tickSize REAL, baseStep REAL, recorded INTEGER DEFAULT 1,
+    UNIQUE (exchange, type, symbol, scale)
+  );
+  INSERT INTO markets (id, exchange, type, symbol, base, contractSize, tickSize, baseStep, recorded)
+    SELECT id, exchange, type, symbol, base, contractSize, tickSize, baseStep, recorded FROM oldMarkets;
+  DROP TABLE oldMarkets`,
 ];
