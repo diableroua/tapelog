@@ -7,6 +7,7 @@ import {
   findCoins,
   findRecordedCoins,
   isChosenByTurnover,
+  noCoinText,
   unionOfBases,
   type Coin,
 } from '../helpers';
@@ -41,6 +42,8 @@ export function CoinPicker({ venues, markets, coin, onChange }: Props) {
   const recorded = markets
     .filter((market) => market.type === coin.type)
     .map((market) => market.base);
+  let empty = lists ? 'No such coin' : 'Loading…';
+  if (isByTurnover) empty = noCoinText(markets, chosen?.coins);
   return (
     <div className={styles.picker}>
       <ButtonGroup
@@ -58,7 +61,7 @@ export function CoinPicker({ venues, markets, coin, onChange }: Props) {
             ? findRecordedCoins(markets, chosen?.coins ?? [], text)
             : findCoins(unionOfBases(lists ?? [], recorded), text)
         }
-        empty={lists ? 'No such coin' : 'Loading…'}
+        empty={empty}
         onChoose={(base) => onChange({ ...coin, base })}
       />
       {failedCheck && <span className="error">{failedCheck}</span>}

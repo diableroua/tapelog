@@ -2,6 +2,7 @@ import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { request, type CoinsView, type Market, type Ticker, type Venue } from '../../api';
 // Read by the server too, which cannot load the hooks beside it.
 import { polling } from '../../hooks/polling';
+import { liveIdsOf } from './helpers';
 
 /** The terminal waits for the markets and the venues at the start. */
 const RETRY_MS = 2000;
@@ -58,3 +59,14 @@ export const tickersQuery = (venue: Venue) =>
     gcTime: TICKERS_MS,
     retryDelay: 30_000,
   });
+
+/**
+ * Asks for the recorded tickers at once when the live status names others than the list has: see liveIdsOf. To be called
+ * once for each change of the status, so that a difference which stays asks only once. The poll stays as a net.
+ */
+export function followLive(client: QueryClient, liveIds: string | null) {
+  const listed = client.getQueryData(marketsQuery.queryKey);
+  if (liveIds === null || !listed) return;
+  if (liveIds !== liveIdsOf(listed.map(({ id }) => ({ market: id }))))
+    void client.invalidateQueries({ queryKey: marketsQuery.queryKey });
+}

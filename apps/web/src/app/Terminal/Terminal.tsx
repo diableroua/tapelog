@@ -27,6 +27,7 @@ import {
   exchangesOf,
   isChosenByTurnover,
   marketOf,
+  useFollowMarkets,
 } from '../../features/markets';
 import { MarksPanel } from '../../features/marks';
 import { StatusPanel } from '../../features/status';
@@ -46,6 +47,7 @@ const note = (text: string) => <p className={`${styles.note} dim`}>{text}</p>;
 /** Puts independent features together in windows. Features do not know about each other. */
 export function Terminal({ markets, venues }: Props) {
   const { filters, update, updateView, updateMarket } = useFilters(markets);
+  useFollowMarkets();
   const [choice, setChoice] = useState<LevelChoice | null>(null);
   /**
    * The level under the pointer or the focus in the levels window, and the last levels answer: read by the levels

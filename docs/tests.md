@@ -14,9 +14,9 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 |---|---|---|---|---|
 | packages/core | 28 | 0 | 0 | 0 |
 | packages/exchanges | 25 | 0 | 0 | 0 |
-| packages/engine | 57 | 0 | 0 | 1 |
+| packages/engine | 58 | 0 | 0 | 1 |
 | apps/service | 19 | 0 | 0 | 0 |
-| apps/web | 49 | 0 | 0 | 1 |
+| apps/web | 51 | 0 | 0 | 1 |
 | apps/research | 7 | 0 | 0 | 0 |
 | Root rules | 3 | 0 | 0 | 0 |
 | browser-test | 16 | 0 | 0 | 0 |
@@ -146,8 +146,9 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | The rule: in at the upper limit, out after 72 h of counted time below the lower one (exactly the limit is not below), a break over 2 h or a clock set back counts nothing, one check at the limit ends the count, a coin Binance no longer lists has zero; only crypto, its tickers added up; kept over a restart | `coins/nextCoins.test.ts:14-99`, `coins/CoinChooser.test.ts:311` | proven, mutations pending |
 | Matching: a multiplier and a coin make the name; a ticker elsewhere starts only at a price at most 1.5 times from that of Binance's most traded one, one recorded is not stopped by it, one of two units takes the ticker | `coins/matchCoin.test.ts:5-46`, `coins/CoinChooser.test.ts:147,157,168,208,246,268,567` | proven, mutations pending |
 | Every chosen coin is recorded with all its tickers in the unit of Binance, other USD-M tickers stop, spot and COIN-M stay; a delisted ticker stops and returns | `coins/CoinChooser.test.ts:117,283,431,535,554` | proven, mutations pending |
-| A check an hour, after a failure in 5 min; a list that fails or is empty changes nothing on its exchange; one at a time; a ticker that cannot start is named and the others start; live trades get in between, nothing after a close | `coins/CoinChooser.test.ts:384,401,480,500,515,609` | proven, mutations pending |
+| A check an hour, after a failure in 5 min; a list that fails or is empty changes nothing on its exchange; one at a time; a ticker that cannot start is named and the others start; live trades get in between, nothing after a close | `coins/CoinChooser.test.ts:384,401,480,500,515,634` | proven, mutations pending |
 | The turnover of a stored coin is unknown before the first check after a start | `coins/CoinChooser.test.ts:589` | proven, mutations pending |
+| The coins tell the time of the last check in which nothing failed since the start of the service, none before; a failing exchange does not move it, and the count of the days goes on | `coins/CoinChooser.test.ts:610` | proven, mutations pending |
 
 ## apps/service
 
@@ -184,9 +185,9 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Summary shown as "≥" when partial, incomplete exchanges named | `features/levels/helpers.test.ts:289,295` | proven (W16) |
 | A column says "Nothing recorded", "No trades" or since when it has data; "No trades" never while a part is missing; a lost connection comes before the start of the data, "Not aligned" only with levels | `features/levels/helpers.test.ts:157,175,188,205` | proven (G5, G6, G9–G11) |
 | The status tells the start of the data from a gap, and only a gap is a warning | `features/status/helpers.test.ts:31` | proven (G7) |
-| Before a recording is stopped the page says that its data is deleted as it gets older than 7 days, and that marks stay | `features/markets/helpers.test.ts:148` | proven (G8) |
+| Before a recording is stopped the page says that its data is deleted as it gets older than 7 days, and that marks stay | `features/markets/helpers.test.ts:150` | proven (G8) |
 | Columns on the reference scale; not aligned at own prices | `features/levels/helpers.test.ts:67,94` | proven |
-| Market search: recorded first, at most 50 | `features/markets/helpers.test.ts:109` | proven (W9) |
+| Market search: recorded first, at most 50 | `features/markets/helpers.test.ts:111` | proven (W9) |
 | Stores notify only on a new value | `hooks/createStore.test.ts:4` | proven (W10) |
 | Steps offered: shared by all shown columns | `features/filters/helpers.test.ts:92` | proven (W8) |
 | Reaction sizes offered: at least one step, else "1 step"; the remembered size returns; no switching around the limit; an unknown price refuses no size | `features/filters/helpers.test.ts:113,123,132,145` | proven (W17–W26) |
@@ -220,13 +221,15 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | The line of the chosen level follows the shift of its market (`lineOf`) | `features/levels/helpers.test.ts` | proven (W38, W39) |
 | The levels grid scrolls to the price once for new levels and once for another range, waits for its line, never after the user acted (`nextScroll`) | `features/levels/helpers.test.ts` | proven (W40–W45) |
 | Follow price: off by default and remembered; scrolls only when the line is out of the uncovered view, never under the user, at once when turned on, not without a line (`nextScroll`, `isOutOfView`, `scrollTo`) | `features/levels/helpers.test.ts`, `features/filters/helpers.test.ts` | proven (W46–W56) |
-| USD-M offers only recorded coins: from the start of the name first, then by turnover, an unknown one last and without a number; each exchange counted once | `features/markets/helpers.test.ts:160` | proven, mutations pending |
-| A failed check is named with the time of the last successful one, or that there was none | `features/markets/helpers.test.ts:196` | proven, mutations pending |
-| Only USD-M is chosen by turnover; its hints for a coin that is not recorded ask for no recording | `features/markets/helpers.test.ts:210,218` | proven, mutations pending |
-| A converted column is marked with its scale | `features/markets/helpers.test.ts:228` | proven, mutations pending |
-| Tickers and coins are asked for every minute, an unchanged list stays the same object; the server keeps the markets until the page is written | `features/markets/queries.test.ts:52,81` | proven, mutations pending |
-| An answer of a poll that began before the user's start or stop does not bring the old list back (`changeMarkets`) | `features/markets/queries.test.ts:69` | proven, mutations pending |
-| `isField`, which keeps Escape and the U and D keys away from fields but not from checkboxes; `useLayout`, `usePause` and `useReaction` call the helpers above; `Terminal` drops a choice that no longer stands; the listeners of `Tooltip` (pointer, focus, keys, changed text); the focus of the levels grid (`useGridFocus`: outline and level pointed at only for focus moved by keys) and `useHighlight`; Escape (`useEscape`, taken by a drag in `Tiling`); `useScrollToPrice` and the events of `LevelsGrid` that feed `nextScroll` (pointer over the lines or the heads, a finger on the grid, focus by keys, the place of the line, the observer of the height); the list of `SearchSelect` (top layer, place, focus and keys); the marks window: `MarksPanel`, `MarksSummary` and `useMarks`; that `CoinPicker` shows the failed check, `ColumnPicker` the scale, and `useAddMarket` and `useStopMarket` write through `changeMarkets` | none: needs the DOM, and the web has no component tests by project rule | missing |
+| USD-M offers only recorded coins: from the start of the name first, then by turnover, an unknown one last and without a number; each exchange counted once | `features/markets/helpers.test.ts:162` | proven, mutations pending |
+| A failed check is named with the time of the last complete one, with its date when not today, or the start of the service | `features/markets/helpers.test.ts:198` | proven, mutations pending |
+| Only USD-M is chosen by turnover; its hints for a coin that is not recorded ask for no recording | `features/markets/helpers.test.ts:232,240` | proven, mutations pending |
+| A converted column is marked with its scale | `features/markets/helpers.test.ts:250` | proven, mutations pending |
+| Tickers and coins are asked for every minute, an unchanged list stays the same object; the server keeps the markets until the page is written | `features/markets/queries.test.ts:55,103` | proven, mutations pending |
+| An answer of a poll that began before the user's start or stop does not bring the old list back (`changeMarkets`) | `features/markets/queries.test.ts:72` | proven, mutations pending |
+| The tickers are asked for again as soon as the live status names other markets than the list, once for each change, not before the first message (`followLive`, `liveIdsOf`) | `features/markets/queries.test.ts:84`, `features/markets/helpers.test.ts:223` | proven, mutations pending |
+| The USD-M coin list that offers nothing says that it is loading, that nothing is recorded, or that there is no such coin | `features/markets/helpers.test.ts:216` | proven, mutations pending |
+| `isField`, which keeps Escape and the U and D keys away from fields but not from checkboxes; `useLayout`, `usePause` and `useReaction` call the helpers above; `Terminal` drops a choice that no longer stands; the listeners of `Tooltip` (pointer, focus, keys, changed text); the focus of the levels grid (`useGridFocus`: outline and level pointed at only for focus moved by keys) and `useHighlight`; Escape (`useEscape`, taken by a drag in `Tiling`); `useScrollToPrice` and the events of `LevelsGrid` that feed `nextScroll` (pointer over the lines or the heads, a finger on the grid, focus by keys, the place of the line, the observer of the height); the list of `SearchSelect` (top layer, place, focus and keys); the marks window: `MarksPanel`, `MarksSummary` and `useMarks`; that `CoinPicker` shows the failed check, `ColumnPicker` the scale, `CoinPicker` the text of an empty list, `useFollowMarkets` calls `followLive` at each change of the live status, and `useAddMarket` and `useStopMarket` write through `changeMarkets` | none: needs the DOM, and the web has no component tests by project rule | missing |
 
 ## apps/research
 

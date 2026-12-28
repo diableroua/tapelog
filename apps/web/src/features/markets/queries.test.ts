@@ -1,7 +1,7 @@
 import { QueryObserver, dehydrate, environmentManager } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createQueryClient, type Market } from '../../api';
-import { changeMarkets, coinsQuery, marketsQuery } from './queries';
+import { changeMarkets, coinsQuery, followLive, marketsQuery } from './queries';
 
 // Without a window React Query takes this for a server, where nothing is repeated.
 environmentManager.setIsServer(() => false);
@@ -20,13 +20,16 @@ beforeEach(() => {
   recorded = [market(1)];
   volumeUsd = 5;
   held = undefined;
-  vi.stubGlobal('fetch', async (url: string) => {
-    if (url.includes('/api/coins'))
-      return Response.json({ coins: [{ base: 'BTC', volumeUsd }], checkedTs: 1, errors: [] });
-    const answer = Response.json(recorded);
-    await held;
-    return answer;
-  });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.includes('/api/coins'))
+        return Response.json({ coins: [{ base: 'BTC', volumeUsd }], checkedTs: 1, errors: [] });
+      const answer = Response.json(recorded);
+      await held;
+      return answer;
+    }),
+  );
 });
 afterEach(() => {
   environmentManager.setIsServer(() => false);
@@ -75,6 +78,25 @@ it('does not bring back the list of before a start or stop of the user', async (
   slow.resolve();
   await vi.advanceTimersByTimeAsync(0);
   expect(screen.ids()).toEqual([1, 2]);
+  screen.stop();
+});
+
+it('asks at once when the live status names other markets than the list', async () => {
+  followLive(client, '1'); // the list is not there yet: the first request brings it
+  expect(fetch).not.toHaveBeenCalled();
+  const screen = await watch();
+  const asked = () =>
+    vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('markets'));
+  followLive(client, null); // no message of the stream yet
+  followLive(client, '1'); // the same markets
+  await vi.advanceTimersByTimeAsync(0);
+  expect(asked()).toHaveLength(1);
+
+  recorded = [market(2), market(3)]; // the server stopped 1 and started two
+  followLive(client, '2,3');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.ids()).toEqual([2, 3]);
+  expect(asked()).toHaveLength(2);
   screen.stop();
 });
 

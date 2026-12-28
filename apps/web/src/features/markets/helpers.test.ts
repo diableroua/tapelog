@@ -9,6 +9,8 @@ import {
   findRecordedCoins,
   findTickers,
   isChosenByTurnover,
+  liveIdsOf,
+  noCoinText,
   marketOf,
   recordedOf,
   unionOfBases,
@@ -163,9 +165,9 @@ it('offers the recorded USD-M coins: from the start of the name first, then by t
     market(1, 'Binance', 'usdm', 'BTC', 'BTCUSDC'),
     market(2, 'OKX', 'usdm', 'BTC'),
     market(3, 'Binance', 'usdm', 'WBTC'),
+    market(6, 'Bybit', 'usdm', 'BTCX'), // the turnover of this one is not known
     market(4, 'Binance', 'usdm', 'BTCDOM'),
     market(5, 'Binance', 'usdm', 'ETH'),
-    market(6, 'Bybit', 'usdm', 'BTCX'), // the turnover of this one is not known
     market(7, 'Binance', 'spot', 'BTCS'), // not a USD-M coin
   ];
   const coins = [
@@ -193,18 +195,38 @@ it('offers the recorded USD-M coins: from the start of the name first, then by t
   expect(findRecordedCoins(markets, coins, 'sol')).toEqual([]);
 });
 
-it('says what failed in the last check of the coins, and since when they are not checked', () => {
+it('says what failed in the last check of the coins, and since when no check was complete', () => {
   vi.useFakeTimers({ now: new Date(2026, 11, 28, 15, 0) });
-  const checkedTs = new Date(2026, 11, 28, 14, 5).getTime();
-  const errors = ['OKX: the list of tickers is empty', 'Bybit: timeout'];
-  expect(checkTexts({ coins: [], checkedTs, errors: [] })).toBeNull();
+  const errors = ['OKX: timeout', 'Bybit: the list of tickers is empty'];
+  const failed = 'OKX: timeout; Bybit: the list of tickers is empty';
+  const at = (day: number) => new Date(2026, 11, day, 9, 0).getTime();
+  expect(checkTexts({ coins: [], checkedTs: at(28), errors: [] })).toBeNull();
   expect(checkTexts({ coins: [], checkedTs: null, errors: [] })).toBeNull();
-  expect(checkTexts({ coins: [], checkedTs, errors })).toBe(
-    'Coins not checked since 14:05: OKX: the list of tickers is empty; Bybit: timeout',
+  expect(checkTexts({ coins: [], checkedTs: at(28), errors })).toBe(
+    `No complete check of the coins since 09:00: ${failed}`,
   );
-  expect(checkTexts({ coins: [], checkedTs: null, errors: ['Binance: timeout'] })).toBe(
-    'Coins not checked yet: Binance: timeout',
+  expect(checkTexts({ coins: [], checkedTs: at(26), errors })).toBe(
+    `No complete check of the coins since 26.12 09:00: ${failed}`,
   );
+  expect(checkTexts({ coins: [], checkedTs: null, errors })).toBe(
+    `No complete check of the coins since the start of the service: ${failed}`,
+  );
+});
+
+it('tells why no recorded coin is offered', () => {
+  const markets = [market(0, 'Binance', 'usdm', 'BTC')];
+  expect(noCoinText(markets, undefined)).toBe('Loading…');
+  expect(noCoinText(markets, [])).toBe('No such coin');
+  expect(noCoinText([market(1, 'Binance', 'spot', 'BTC')], [])).toBe('Nothing is recorded yet');
+});
+
+it('names the markets of the live status as one value, whatever their order', () => {
+  expect(liveIdsOf([{ market: 10 }, { market: 2 }])).toBe(
+    liveIdsOf([{ market: 2 }, { market: 10 }]),
+  );
+  expect(liveIdsOf([{ market: 2 }])).not.toBe(liveIdsOf([{ market: 10 }]));
+  // Before the first message of the stream nothing is known.
+  expect(liveIdsOf([])).toBeNull();
 });
 
 it('chooses only the USD-M tickers by turnover', () => {

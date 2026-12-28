@@ -115,9 +115,28 @@ export function findRecordedCoins(markets: Market[], coins: CoinsView['coins'], 
 /** What failed in the last check of the coins, null when nothing did. */
 export function checkTexts({ checkedTs, errors }: CoinsView): string | null {
   if (!errors.length) return null;
-  const since = checkedTs === null ? 'yet' : `since ${time(checkedTs, false)}`;
-  return `Coins not checked ${since}: ${errors.join('; ')}`;
+  const since = checkedTs === null ? 'the start of the service' : time(checkedTs, false);
+  return `No complete check of the coins since ${since}: ${errors.join('; ')}`;
 }
+
+/** What the USD-M coin list says when it offers nothing. `coins` is undefined until the service tells them. */
+export function noCoinText(markets: Market[], coins: CoinsView['coins'] | undefined) {
+  if (!coins) return 'Loading…';
+  const isRecording = markets.some(({ type }) => isChosenByTurnover(type));
+  return isRecording ? 'No such coin' : 'Nothing is recorded yet';
+}
+
+/**
+ * The markets the live status names, as one value that changes only when they do. Null before the first message of the
+ * stream: then nothing is known.
+ */
+export const liveIdsOf = (status: { market: number }[]) =>
+  status.length
+    ? status
+        .map(({ market }) => market)
+        .sort((a, b) => a - b)
+        .join()
+    : null;
 
 /** Why no window has data of a USD-M coin. Nobody starts a recording there, so this asks for none. */
 export function absenceOfCoin(markets: Market[], { type, base }: Coin) {

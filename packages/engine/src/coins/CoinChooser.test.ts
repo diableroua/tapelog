@@ -413,7 +413,7 @@ it('leaves an exchange as it is while its list fails, and brings the others up t
   lists[HYPERLIQUID] = [ticker('BTC', 'BTC')];
   await nextHour();
   expect(recorded()).toEqual(['Binance BTCUSDT', 'Hyperliquid BTC', 'OKX SOL-USDT-SWAP']);
-  expect(chooser.view()).toMatchObject({ checkedTs: Date.now(), errors: ['OKX: OKX 503'] });
+  expect(chooser.view().errors).toEqual(['OKX: OKX 503']);
 
   lists[OKX] = [];
   clock.passedMs += 5 * MINUTE;
@@ -601,9 +601,34 @@ it('shows the stored coins without a turnover before the first check after a sta
       { base: 'A', volumeUsd: null },
       { base: 'B', volumeUsd: null },
     ],
-    checkedTs: CLOCK_START,
+    // No check of this service has been complete yet, whatever the stored coins tell.
+    checkedTs: null,
     errors: [],
   });
+});
+
+it('tells the time of the last check in which nothing failed, since the start of the service', async () => {
+  const { lists, chooser, storage, recorder } = setup([BINANCE, OKX]);
+  lists[BINANCE] = [crypto('BTCUSDT', 'BTC', 200 * M)];
+  await chooser.run();
+  expect(chooser.view().checkedTs).toBe(CLOCK_START);
+  lists[OKX] = failing('timeout');
+  // The list of OKX is kept for 10 min, so it fails from the check an hour later on.
+  for (const passedMs of [HOUR, HOUR + 5 * MINUTE, 2 * HOUR]) {
+    clock.passedMs = passedMs;
+    await chooser.run();
+    expect(chooser.view()).toMatchObject({ checkedTs: CLOCK_START, errors: ['OKX: timeout'] });
+  }
+  // The coins themselves were checked: their count goes on from the last check.
+  expect(storage.coins.list()[0]!.checkedTs).toBe(CLOCK_START + 2 * HOUR);
+
+  const restarted = new CoinChooser({ storage, recorder, limits });
+  await restarted.run();
+  expect(restarted.view()).toMatchObject({ checkedTs: null, errors: ['OKX: timeout'] });
+  lists[OKX] = [other];
+  clock.passedMs += 5 * MINUTE;
+  await restarted.run();
+  expect(restarted.view()).toMatchObject({ checkedTs: Date.now(), errors: [] });
 });
 
 it('changes nothing and tries again when the coins cannot be stored', async () => {

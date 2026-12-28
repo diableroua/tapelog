@@ -47,7 +47,8 @@ export class CoinChooser {
   /** Of the last successful check, by coin. Unknown before the first one after a start. */
   #turnover: Map<string, number> | undefined;
 
-  #checkedTs: number | null;
+  /** When the last check in which nothing failed began, since the start of the service. */
+  #checkedTs: number | null = null;
 
   /** Of the last check. */
   #errors: string[] = [];
@@ -59,7 +60,6 @@ export class CoinChooser {
     this.#storage = storage;
     this.#recorder = recorder;
     this.#limits = limits;
-    this.#checkedTs = storage.coins.list()[0]?.checkedTs ?? null;
   }
 
   /** Starts a check when one is due. Never rejects: what fails is logged and shown, and tried again after 5 min. */
@@ -74,6 +74,7 @@ export class CoinChooser {
     const errors: string[] = [];
     try {
       await this.#check(now, errors);
+      if (errors.length === 0) this.#checkedTs = now;
     } catch (error) {
       this.#fail(errors, `Cannot check the coins of ${LEADER.exchange}`, error);
     } finally {
@@ -107,7 +108,6 @@ export class CoinChooser {
     }
     this.#storage.coins.replace(nextCoins(this.#storage.coins.list(), turnover, this.#limits, now));
     this.#turnover = turnover;
-    this.#checkedTs = now;
 
     const others = this.#recorder
       .venues()
