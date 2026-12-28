@@ -1,7 +1,7 @@
 import type { Interval, Market, SeriesRow, Status } from '@tapelog/contracts';
 import { HOUR, MINUTE, SECOND, type Trade } from '@tapelog/core';
 import { HistoryLimit, type Exchange, type TradePoint } from '@tapelog/exchanges';
-import { gapsOf, type Segment, type Storage } from '../storage/index.ts';
+import { gapsOf, marketName, type Segment, type Storage } from '../storage/index.ts';
 import { HoleLoader, type HoleFailure } from './HoleLoader.ts';
 import { Ingest } from './Ingest.ts';
 import { FILL_MAX_MS, RETRY_FOR_MS, isShortHole, type FoundHole } from './findHole.ts';
@@ -179,10 +179,8 @@ export class Feed {
     this.#live = this.#startLive(stored);
   }
 
-  /** In the log: several markets can have the same symbol. */
   get #name() {
-    const { exchange, type, symbol } = this.market;
-    return `${exchange} ${type} ${symbol}`;
+    return marketName(this.market);
   }
 
   get isConnected() {

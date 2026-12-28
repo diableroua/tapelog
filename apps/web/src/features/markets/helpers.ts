@@ -1,5 +1,5 @@
-import type { Market, MarketType, Ticker } from '../../api';
-import { usd } from '../../lib';
+import type { CoinsView, Market, MarketType, Ticker } from '../../api';
+import { dayTime, usd } from '../../lib';
 
 const MAX_OPTIONS = 50;
 
@@ -84,6 +84,86 @@ export const findCoins = (coins: CoinOption[], text: string) =>
     value: name,
     note: noteOf(isRecorded, volumeUsd, `${exchanges} exch.`),
   }));
+
+/** Whether the service starts and stops the tickers of a type by itself, so that the screen does not. */
+export const isChosenByTurnover = (type: MarketType) => type === 'usdm';
+
+/**
+ * Recorded USD-M coins containing the text: those starting with it first, then by turnover on Binance, an unknown one
+ * last.
+ */
+export function findRecordedCoins(markets: Market[], coins: CoinsView['coins'], text: string) {
+  const query = text.trim().toUpperCase();
+  const turnover = new Map(coins.map(({ base, volumeUsd }) => [base, volumeUsd]));
+  const exchanges = new Map<string, Set<string>>();
+  for (const { type, base, exchange } of markets) {
+    if (isChosenByTurnover(type))
+      exchanges.set(base, (exchanges.get(base) ?? new Set()).add(exchange));
+  }
+  const rank = (name: string) => (name.toUpperCase().startsWith(query) ? 0 : 1);
+  return [...exchanges]
+    .filter(([name]) => name.toUpperCase().includes(query))
+    .map(([name, on]) => ({ name, volumeUsd: turnover.get(name) ?? null, exchanges: on.size }))
+    .sort((a, b) => rank(a.name) - rank(b.name) || (b.volumeUsd ?? -1) - (a.volumeUsd ?? -1))
+    .slice(0, MAX_OPTIONS)
+    .map(({ name, volumeUsd, exchanges: count }) => ({
+      value: name,
+      note: noteOf(false, volumeUsd, `${count} exch.`),
+    }));
+}
+
+/** So that the text of a failed check fits the screen: every ticker that cannot start adds an error. */
+const MAX_ERRORS = 5;
+
+/** What failed in the last check of the coins, null when nothing did. */
+export function checkTexts({ checkedTs, errors }: CoinsView): string | null {
+  if (!errors.length) return null;
+  const since = checkedTs === null ? 'the start of the service' : dayTime(checkedTs);
+  const named = errors.slice(0, MAX_ERRORS);
+  if (errors.length > MAX_ERRORS) named.push(`and ${errors.length - MAX_ERRORS} more`);
+  return `No complete check of the coins since ${since}: ${named.join('; ')}`;
+}
+
+/** What the USD-M coin list says when it offers nothing. `coins` is undefined until the service tells them. */
+export function noCoinText(markets: Market[], coins: CoinsView['coins'] | undefined) {
+  if (!coins) return 'Loading…';
+  const isRecording = markets.some(({ type }) => isChosenByTurnover(type));
+  return isRecording ? 'No such coin' : 'Nothing is recorded yet';
+}
+
+/**
+ * The markets the live status names, as one value that changes only when they do; empty when it names none. Null before
+ * the first message of the stream: then nothing is known.
+ */
+export const liveIdsOf = ({
+  isReported,
+  status,
+}: {
+  isReported: boolean;
+  status: { market: number }[];
+}) =>
+  isReported
+    ? status
+        .map(({ market }) => market)
+        .sort((a, b) => a - b)
+        .join()
+    : null;
+
+/** Why no window has data of a USD-M coin. Nobody starts a recording there, so this asks for none. */
+export function absenceOfCoin(markets: Market[], { type, base }: Coin) {
+  if (!base) return 'Choose a coin in the filters';
+  const isRecorded = markets.some((market) => market.type === type && market.base === base);
+  return isRecorded
+    ? `${base} is not recorded on the exchanges shown`
+    : 'This coin is not recorded';
+}
+
+/** Marks a column whose exchange counts the coin in another unit than Binance, null for one that does not. */
+export function unitNote(scale: number) {
+  if (scale === 1) return null;
+  const text = `×${scale}`;
+  return { text, hint: `Prices are converted to the unit of Binance: ${text}` };
+}
 
 /** The ticker of the coin that trades most on a venue: the one offered for recording. */
 export const defaultTicker = (tickers: Ticker[], base: string): Ticker | undefined =>

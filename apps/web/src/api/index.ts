@@ -1,6 +1,7 @@
 export {
   LAYOUT_VERSION,
   MARKET_TYPES,
+  type CoinsView,
   type Layout,
   type Interval,
   type LevelColumn,

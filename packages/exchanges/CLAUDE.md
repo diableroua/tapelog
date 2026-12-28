@@ -9,14 +9,14 @@ Everything that differs between exchanges: addresses, limits, formats, units of 
 - Consecutive ids (Binance, OKX): holes and the check for missing trades in `sequential/loadHole.ts`, live trades in `sequential/passNew.ts`
 - Unordered ids (Bybit, Hyperliquid): duplicates and `isNext` in `RecentIds.ts`, holes from a list of latest trades in `tradesOfHole.ts`
 - Addresses and limits: `binance/endpoints.ts` (by market type), `okx/OkxExchange.ts` with paging in `okx/rest.ts`, `bybit/rest.ts`, `hyperliquid/info.ts`
-- Which tickers are offered: `binance/tickers.ts`, `okx/tickers.ts`, `bybit/tickers.ts`, `hyperliquid/tickers.ts` (also the tick rule)
+- Which tickers are offered: `binance/tickers.ts`, `okx/tickers.ts`, `bybit/tickers.ts`, `hyperliquid/tickers.ts` (also the tick rule). A trading ticker whose price or turnover the answer lacks is listed with null, read by `readNumber.ts`: left out, it would count as delisted
 - Formats: `binance/rest.ts` (also used for the stream), `binance/archive/`, `okx/trades.ts`, `bybit/trades.ts`, `hyperliquid/trades.ts`
 
 ## Rules
 
 - No Node API outside tests, `testing/`, `fixtures/` and `node/`: `tsconfig.browser.json` and ESLint check it.
 - Nothing outside a connector knows about its formats, ids or limits.
-- `base` is the priced unit with any multiplier prefix (`Ticker` in `packages/contracts/src/markets.ts`): the same base must mean the same price everywhere, so a connector normalizes names like `kPEPE`. `contractSize` is read only by its own connector.
+- `base` is the priced unit with any multiplier prefix (`Ticker` in `packages/contracts/src/markets.ts`): the same base must mean the same priced unit everywhere, so a connector normalizes names like `kPEPE` and `SHIB1000`. `contractSize` is read only by its own connector.
 - The same trade gives the same result from the stream, REST and, on Binance, the archive: size in coins, time in ms, aggressor side.
 - `loadHole` gives every trade of the hole in order, from REST alone, or throws. Never skip missing data silently. When the exchange does not offer the trades by its own rules (Bybit, Hyperliquid), it throws a `HistoryLimit` (`src/HistoryLimit.ts`), whose `limit` has no values that change between attempts: the service logs it once, without a stack. Anything unexpected stays a plain error.
 - `isNext` is true only when it is certain that no trade was missed. With unordered ids only a reconnection shows a gap, so a hole is loaded after every one, unless the list of latest trades the connection starts with reaches back past the last trade (`RecentIds.snapshot`). Trades that such a list has before the last one and that never came, and trades that come late on the connection with no passed trade in their millisecond, are reported once through `onMissed`: the service cuts its stored data there and loads them as a hole.

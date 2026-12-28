@@ -1,3 +1,4 @@
+export { CoinChooser, type CoinLimits } from './coins/index.ts';
 export { Recorder } from './feed/index.ts';
 export {
   BarCache,

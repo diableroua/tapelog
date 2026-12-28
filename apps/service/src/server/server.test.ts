@@ -3,6 +3,7 @@ import { request, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
   createGuard,
+  type CoinsView,
   type Layout,
   type LevelRow,
   type LevelsView,
@@ -47,6 +48,7 @@ const ticker: Ticker = {
   price: 60,
   volumeUsd: 1,
 };
+const spot = { ...market, id: 3, type: 'spot' as Venue['type'] };
 const eth = { ...market, id: 1, symbol: 'ETHUSDT', base: 'ETH' };
 const venues: Venue[] = [
   { exchange: 'Binance', type: 'usdm' },
@@ -57,13 +59,19 @@ const recorder = {
   venues: () => venues,
   markets: vi.fn(() => [market]),
   tickers: vi.fn(async () => [ticker]),
-  add: vi.fn(async (_: Venue, symbol: string) => (symbol === 'ETHUSDT' ? eth : undefined)),
+  add: vi.fn(async (_: Venue, symbol: string) => (symbol === 'BTCUSDT' ? spot : undefined)),
   stop: vi.fn(),
   status: () => [live],
   offline: (id: number) => (id === 0 ? [] : [{ fromTs: 0, toTs: 9 }]),
 };
+const coins: CoinsView = {
+  coins: [{ base: 'BTC', volumeUsd: 9e9 }],
+  checkedTs: 5000,
+  errors: ['OKX: no connection'],
+};
+const chooser = { view: () => coins };
 const layout = { read: vi.fn((): Layout | null => null), write: vi.fn() };
-const services = { levels, recorder, layout };
+const services = { levels, recorder, chooser, layout };
 let app: ReturnType<typeof startServer>;
 /** Picked by the system, so that test runs in other folders never meet. */
 let port: number;
@@ -222,18 +230,58 @@ it('adds and stops tickers of any connected exchange', async () => {
     ticker,
   ]);
   expect(recorder.tickers).toHaveBeenCalledWith({ exchange: 'Bybit', type: 'usdm' });
-  const add = '/api/markets?exchange=Binance&type=usdm&symbol=';
-  expect(JSON.parse((await call('POST', `${add}ETHUSDT`, own)).body)).toEqual(eth);
-  expect(recorder.add).toHaveBeenCalledWith({ exchange: 'Binance', type: 'usdm' }, 'ETHUSDT');
+  const add = '/api/markets?exchange=Binance&type=spot&symbol=';
+  expect(JSON.parse((await call('POST', `${add}BTCUSDT`, own)).body)).toEqual(spot);
+  expect(recorder.add).toHaveBeenCalledWith({ exchange: 'Binance', type: 'spot' }, 'BTCUSDT');
   expect((await call('POST', `${add}NO`, own)).body).toBe('{"error":"Unknown ticker"}');
   const unknown = await call('POST', '/api/markets?exchange=OKX&type=usdm&symbol=ETHUSDT', own);
   expect(unknown).toEqual({ code: 400, body: '{"error":"Unknown venue"}' });
   expect(recorder.add).toHaveBeenCalledTimes(2);
-  expect((await call('DELETE', '/api/markets?market=0', own)).code).toBe(400);
+  recorder.markets.mockReturnValue([spot]);
+  expect(await call('DELETE', '/api/markets?market=3', own)).toEqual({
+    code: 400,
+    body: '{"error":"The last ticker cannot be stopped"}',
+  });
   expect(recorder.stop).not.toHaveBeenCalled();
-  recorder.markets.mockReturnValueOnce([market, eth]).mockReturnValueOnce([market, eth]);
-  expect(JSON.parse((await call('DELETE', '/api/markets?market=1', own)).body)).toEqual([market]);
-  expect(recorder.stop).toHaveBeenCalledWith(1);
+  recorder.markets.mockReturnValue([market, spot]);
+  recorder.stop.mockImplementationOnce(() => recorder.markets.mockReturnValue([market]));
+  expect(JSON.parse((await call('DELETE', '/api/markets?market=3', own)).body)).toEqual([market]);
+  expect(recorder.stop).toHaveBeenCalledWith(3);
+  recorder.markets.mockReset().mockReturnValue([market]);
+});
+
+it('gives the chosen coins', async () => {
+  expect(JSON.parse((await call('GET', '/api/coins')).body)).toEqual(coins);
+});
+
+it('neither adds nor stops USD-M tickers', async () => {
+  recorder.add.mockClear();
+  recorder.stop.mockClear();
+  recorder.markets.mockReturnValue([market, spot]);
+  const refused = { code: 400, body: '{"error":"USD-M tickers are chosen by turnover"}' };
+  const add = '/api/markets?exchange=Bybit&type=usdm&symbol=BTCUSDT';
+  expect(await call('POST', add, own)).toEqual(refused);
+  expect(await call('DELETE', '/api/markets?market=0', own)).toEqual(refused);
+  expect(recorder.add).not.toHaveBeenCalled();
+  expect(recorder.stop).not.toHaveBeenCalled();
+  recorder.markets.mockReset().mockReturnValue([market]);
+});
+
+it('adds and stops COIN-M tickers by hand', async () => {
+  const coinm = { ...market, id: 5, type: 'coinm' as const, symbol: 'BTCUSD_PERP' };
+  venues.push({ exchange: 'Binance', type: 'coinm' });
+  recorder.add.mockClear().mockResolvedValueOnce(coinm);
+  recorder.stop.mockClear();
+  recorder.markets.mockReturnValue([market, coinm]);
+  const add = '/api/markets?exchange=Binance&type=coinm&symbol=BTCUSD_PERP';
+  expect(JSON.parse((await call('POST', add, own)).body)).toEqual(coinm);
+  expect(recorder.add.mock.calls).toEqual([
+    [{ exchange: 'Binance', type: 'coinm' }, 'BTCUSD_PERP'],
+  ]);
+  expect((await call('DELETE', '/api/markets?market=5', own)).code).toBe(200);
+  expect(recorder.stop.mock.calls).toEqual([[5]]);
+  recorder.markets.mockReset().mockReturnValue([market]);
+  venues.pop();
 });
 
 it('adds a mark at the current time, not at the last trade, and deletes it', async () => {

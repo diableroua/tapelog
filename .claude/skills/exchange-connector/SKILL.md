@@ -10,7 +10,7 @@ description: Add or fix a Tapelog exchange connector (trade stream, REST). Use w
 
 ## The interface
 
-- `listTickers()`: tickers that trade now, quoted in dollars or dollar stablecoins, most traded first.
+- `listTickers()`: tickers that trade now, quoted in dollars or dollar stablecoins, most traded first. One without a price or turnover in the answer is listed with null, never left out or given a zero.
   - `base` is the priced unit with any multiplier prefix: `1000PEPE` on Binance and Bybit, Hyperliquid's `kPEPE` normalized to `1000PEPE`, `PEPE` on OKX. Columns are matched by it, so the same base must mean the same price on every exchange.
   - `contractSize` is the size of one contract in the exchange's own unit (Binance COIN-M: USD, OKX: coins), null when sizes are in coins. Only the connector reads it.
 - `openStream(instrument, handlers, after)` keeps the stream open until the returned function is called.
@@ -34,15 +34,15 @@ description: Add or fix a Tapelog exchange connector (trade stream, REST). Use w
 
 ## Live check
 
-Never use the user's database (`TAPELOG_DB` defaults to data/tapelog.db) or port 8377: the user's terminal may be running on them. Start a separate service from the repository root. Prefer a new database file: a copy records every ticker the user records, on the same per-IP limits (Hyperliquid: 10 connections). Use a copy only when the test needs stored data:
+Never use the user's database (`TAPELOG_DB` defaults to data/tapelog.db) or port 8377: the user's terminal may be running on them. Start a separate service from the repository root. The service chooses USD-M tickers itself: at its start and then hourly it starts every ticker of every crypto coin that turns over `TAPELOG_COIN_IN_USD` or more on Binance, on all four exchanges, from the user's IP. So set a high limit, which only the largest coins pass; without it about 100 tickers start. Prefer a new database file: a copy also records the spot and COIN-M tickers of the user, and the coins chosen in it stay until they were below `TAPELOG_COIN_OUT_USD` for 3 days, whatever the upper limit, on the same per-IP limits (Hyperliquid: 10 connections). Use a copy only when the test needs stored data:
 
 ```bash
 DB=/path/outside/the/repo/tapelog-test.db
 # Only for a copy: a consistent snapshot even while the user's terminal writes.
 node -e "new (require('node:sqlite').DatabaseSync)('data/tapelog.db', { readOnly: true }).exec(\"VACUUM INTO '$DB'\")"
-TAPELOG_DB="$DB" TAPELOG_PORT=8390 node apps/service/src/main.ts
+TAPELOG_COIN_IN_USD=5000000000 TAPELOG_DB="$DB" TAPELOG_PORT=8390 node apps/service/src/main.ts
 ```
 
-Add a ticker with `curl -X POST -H 'Origin: http://127.0.0.1:8390' 'http://127.0.0.1:8390/api/markets?exchange=OKX&type=usdm&symbol=BTC-USDT-SWAP'`; changes need that Origin. A new database also records Binance USD-M BTCUSDT and ETHUSDT (`packages/engine/src/storage/migrations.ts`). `GET /api/status` shows the connection, errors and the stored intervals. Volume by minute: `SELECT minute, sum(buyUsd + sellUsd) FROM cells WHERE market = ? GROUP BY minute` on the test database. Also stop and start the service to check the restart, and stop only the process you started.
+`GET /api/coins` shows the chosen coins with their turnover, and what failed in the last check: lower the limit when the coin you need is missing. USD-M tickers cannot be added or stopped by hand (the answer is 400). Only spot and COIN-M ones are: `curl -X POST -H 'Origin: http://127.0.0.1:8390' 'http://127.0.0.1:8390/api/markets?exchange=Binance&type=spot&symbol=BTCUSDT'`; changes need that Origin. A new database begins with Binance USD-M BTCUSDT and ETHUSDT (`packages/engine/src/storage/migrations.ts`), which the first check stops when their coins are not chosen. `GET /api/status` shows the connection, errors and the stored intervals. Volume by minute: `SELECT minute, sum(buyUsd + sellUsd) FROM cells WHERE market = ? GROUP BY minute` on the test database. Also stop and start the service to check the restart, and stop only the process you started.
 
 Exchange quirks must not leave the connector's folder.

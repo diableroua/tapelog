@@ -1,9 +1,17 @@
-import { useQueries } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { MARKET_TYPES, type Market, type MarketType, type Venue } from '../../../api';
-import { ButtonGroup, SearchSelect } from '../../../components';
+import { ButtonGroup, SearchSelect, WarningMark } from '../../../components';
 import { TYPE_NAMES } from '../../../lib';
-import { findCoins, unionOfBases, type Coin } from '../helpers';
-import { tickersQuery } from '../queries';
+import {
+  checkTexts,
+  findCoins,
+  findRecordedCoins,
+  isChosenByTurnover,
+  noCoinText,
+  unionOfBases,
+  type Coin,
+} from '../helpers';
+import { coinsQuery, tickersQuery } from '../queries';
 import styles from './CoinPicker.module.css';
 
 interface Props {
@@ -13,9 +21,16 @@ interface Props {
   onChange: (coin: Coin) => void;
 }
 
-/** Type of market, then a coin listed or recorded on any exchange of that type. Nothing starts recording here. */
+/**
+ * Type of market, then a coin: for USD-M a recorded one, else one listed or recorded on any exchange of the type.
+ * Nothing starts recording here.
+ */
 export function CoinPicker({ venues, markets, coin, onChange }: Props) {
-  const ofType = venues.filter((venue) => venue.type === coin.type);
+  const isByTurnover = isChosenByTurnover(coin.type);
+  const { data: chosen } = useQuery(coinsQuery);
+  const failedCheck = isByTurnover && chosen ? checkTexts(chosen) : null;
+  // What is recorded by turnover needs no lists of the exchanges.
+  const ofType = isByTurnover ? [] : venues.filter((venue) => venue.type === coin.type);
   // A venue that does not answer leaves its coins out, but not those of the others.
   const lists = useQueries({
     queries: ofType.map(tickersQuery),
@@ -27,6 +42,8 @@ export function CoinPicker({ venues, markets, coin, onChange }: Props) {
   const recorded = markets
     .filter((market) => market.type === coin.type)
     .map((market) => market.base);
+  let empty = lists ? 'No such coin' : 'Loading…';
+  if (isByTurnover) empty = noCoinText(markets, chosen?.coins);
   return (
     <div className={styles.picker}>
       <ButtonGroup
@@ -39,9 +56,14 @@ export function CoinPicker({ venues, markets, coin, onChange }: Props) {
         label="Coin"
         value={coin.base}
         placeholder="Choose a coin"
-        search={(text) => findCoins(unionOfBases(lists ?? [], recorded), text)}
-        empty={lists ? 'No such coin' : 'Loading…'}
+        search={(text) =>
+          isByTurnover
+            ? findRecordedCoins(markets, chosen?.coins ?? [], text)
+            : findCoins(unionOfBases(lists ?? [], recorded), text)
+        }
+        empty={empty}
         onChoose={(base) => onChange({ ...coin, base })}
+        mark={failedCheck && <WarningMark tone="error" text={failedCheck} />}
       />
     </div>
   );

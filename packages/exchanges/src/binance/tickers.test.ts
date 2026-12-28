@@ -6,7 +6,7 @@ const price = (tickSize: string) => [
   { filterType: 'PRICE_FILTER', tickSize },
 ];
 
-it('keeps trading dollar tickers, the most traded first', () => {
+it('keeps trading dollar tickers, the most traded first, one without a price too', () => {
   const symbol = (name: string, baseAsset: string, quoteAsset: string, status = 'TRADING') => ({
     symbol: name,
     baseAsset,
@@ -44,6 +44,14 @@ it('keeps trading dollar tickers, the most traded first', () => {
       price: 10.5,
       volumeUsd: 100,
     },
+    {
+      symbol: 'NEWUSDT',
+      base: 'NEW',
+      contractSize: null,
+      tickSize: 0.01,
+      price: null,
+      volumeUsd: null,
+    },
   ]);
 });
 
@@ -73,4 +81,76 @@ it('reads contracts of coin-settled futures', () => {
       volumeUsd: 354_514_700,
     },
   ]);
+});
+
+it('offers quarterly futures settled in dollars, the next quarter too', () => {
+  // Only for coin-settled futures the next quarter has no history. The turnover of a coin counts these too.
+  const symbols = ['PERPETUAL', 'CURRENT_QUARTER', 'NEXT_QUARTER'].map((contractType) => ({
+    symbol: contractType,
+    baseAsset: 'BTC',
+    quoteAsset: 'USDT',
+    status: 'TRADING',
+    contractType,
+    underlyingType: 'COIN',
+    filters: price('0.1'),
+  }));
+  const stats = symbols.map(({ symbol }, i) => ({
+    symbol,
+    lastPrice: '50000',
+    volume: '1',
+    quoteVolume: String(300 - 100 * i),
+  }));
+  const tickers = toTickers(symbols, stats);
+  expect(tickers.map(({ base, volumeUsd, isCrypto }) => [base, volumeUsd, isCrypto])).toEqual([
+    ['BTC', 300, true],
+    ['BTC', 200, true],
+    ['BTC', 100, true],
+  ]);
+});
+
+it('tells crypto from stocks by the underlying, when the exchange names it', () => {
+  const symbol = (name: string, underlyingType?: string) => ({
+    symbol: name,
+    baseAsset: name,
+    quoteAsset: 'USDT',
+    status: 'TRADING',
+    ...(underlyingType && { underlyingType }),
+    filters: price('0.01'),
+  });
+  const symbols = [symbol('COINUSDT', 'COIN'), symbol('STOCKUSDT', 'EQUITY'), symbol('SPOTUSDT')];
+  const stats = symbols.map(({ symbol: name }) => ({
+    symbol: name,
+    lastPrice: '10',
+    volume: '1',
+    quoteVolume: '10',
+  }));
+  expect(toTickers(symbols, stats).map(({ isCrypto }) => isCrypto)).toEqual([
+    true,
+    false,
+    undefined,
+  ]);
+});
+
+it('tells what is missing from an answer apart from zero', () => {
+  const symbol = (name: string, contractSize?: number) => ({
+    ...{ symbol: name, baseAsset: 'BTC', quoteAsset: 'USD', status: 'TRADING' },
+    ...(contractSize && { contractSize }),
+    filters: price('0.1'),
+  });
+  const symbols = [symbol('NEVER'), symbol('EMPTY'), symbol('CONTRACTS', 100), symbol('NONE', 100)];
+  const stats = [
+    { symbol: 'NEVER', lastPrice: '0.0', volume: '0', quoteVolume: '0' }, // listed, not traded yet
+    { symbol: 'EMPTY', lastPrice: '', volume: '', quoteVolume: '' },
+    { symbol: 'CONTRACTS', lastPrice: '10', volume: '' },
+    { symbol: 'NONE', lastPrice: '10', volume: '0' },
+  ];
+  const told = toTickers(symbols, stats).map((item) => [item.symbol, item.price, item.volumeUsd]);
+  expect(told).toEqual([
+    ['NEVER', null, 0],
+    ['NONE', 10, 0],
+    ['EMPTY', null, null],
+    ['CONTRACTS', 10, null],
+  ]);
+  const [untold] = toTickers([{ ...symbol('NEVER'), filters: [] }], stats);
+  expect(untold!.tickSize).toBeNull();
 });

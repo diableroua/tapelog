@@ -21,7 +21,14 @@ import {
   standingChoice,
   type LevelChoice,
 } from '../../features/levels';
-import { CoinPicker, exchangesOf, marketOf } from '../../features/markets';
+import {
+  absenceOfCoin,
+  CoinPicker,
+  exchangesOf,
+  isChosenByTurnover,
+  marketOf,
+  useFollowMarkets,
+} from '../../features/markets';
 import { MarksPanel } from '../../features/marks';
 import { StatusPanel } from '../../features/status';
 import { LevelsBoard, type Column } from '../LevelsBoard';
@@ -40,6 +47,7 @@ const note = (text: string) => <p className={`${styles.note} dim`}>{text}</p>;
 /** Puts independent features together in windows. Features do not know about each other. */
 export function Terminal({ markets, venues }: Props) {
   const { filters, update, updateView, updateMarket } = useFilters(markets);
+  useFollowMarkets();
   const [choice, setChoice] = useState<LevelChoice | null>(null);
   /**
    * The level under the pointer or the focus in the levels window, and the last levels answer: read by the levels
@@ -103,6 +111,11 @@ export function Terminal({ markets, venues }: Props) {
     layout.close(id);
   };
   const setMinUsd = (market: number, minUsd: number) => updateMarket(market, { minUsd });
+
+  let noMarks = view.base
+    ? 'Record a ticker of this coin to add marks.'
+    : 'Choose a coin and record its ticker to add marks.';
+  if (isChosenByTurnover(view.type)) noMarks = absenceOfCoin(markets, view);
 
   const windows: Record<string, TileWindow> = {
     filters: {
@@ -171,15 +184,7 @@ export function Terminal({ markets, venues }: Props) {
     },
     marks: {
       name: windowName('marks'),
-      content: primary ? (
-        <MarksPanel market={primary} />
-      ) : (
-        note(
-          view.base
-            ? 'Record a ticker of this coin to add marks.'
-            : 'Choose a coin and record its ticker to add marks.',
-        )
-      ),
+      content: primary ? <MarksPanel market={primary} /> : note(noMarks),
     },
   };
   for (const { exchange, market } of columns) {

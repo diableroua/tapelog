@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { settle } from '../testing/fakeTime.ts';
 import { BybitExchange } from './BybitExchange.ts';
 import { readFixture } from './fixtures/readFixture.ts';
-import type { RawInstrument, RawTicker } from './tickers.ts';
+import { toTickers, type RawInstrument, type RawTicker } from './tickers.ts';
 
 // Fake time also drops what a test leaves waiting, so that its requests cannot reach the next test's fetch.
 beforeEach(() => {
@@ -62,6 +62,49 @@ it('offers trading USDT perpetuals, reading every page of instruments', async ()
       volumeUsd: 2581921.8474,
     },
   ]);
+});
+
+it('puts a multiplier that follows the name of the coin in front of it', () => {
+  const names = ['SHIB1000', '1000BONK', 'US100', 'H100'];
+  const instruments = names.map((name) => ({
+    symbol: `${name}USDT`,
+    contractType: 'LinearPerpetual',
+    status: 'Trading',
+    baseCoin: name,
+    quoteCoin: 'USDT',
+    priceFilter: { tickSize: '0.000001' },
+  }));
+  const tickers = names.map((name, i) => ({
+    symbol: `${name}USDT`,
+    lastPrice: '0.003044',
+    turnover24h: String(names.length - i),
+  }));
+  expect(toTickers(instruments, tickers).map(({ symbol, base }) => [symbol, base])).toEqual([
+    ['SHIB1000USDT', '1000SHIB'],
+    ['1000BONKUSDT', '1000BONK'],
+    ['US100USDT', 'US100'],
+    ['H100USDT', 'H100'],
+  ]);
+});
+
+it('lists a trading perpetual without a price as one whose price is unknown', () => {
+  const instruments = readFixture<{ result: { list: RawInstrument[] } }>('instruments-info.json')
+    .result.list;
+  const tickers = [{ symbol: '1000BONKUSDT', lastPrice: '0.002', turnover24h: '' }];
+  const told = toTickers(instruments, tickers).map((item) => [
+    item.symbol,
+    item.price,
+    item.volumeUsd,
+  ]);
+  expect(told.sort()).toEqual([
+    ['1000BONKUSDT', 0.002, null],
+    ['BTCUSDT', null, null],
+  ]);
+  const untold = toTickers(
+    instruments.map((item) => ({ ...item, priceFilter: { tickSize: '' } })),
+    tickers,
+  );
+  expect(untold.map((item) => item.tickSize)).toEqual([null, null]);
 });
 
 it('passes on an error answer', async () => {

@@ -154,6 +154,116 @@ test('keeps the smallest size of the tape after a reload', async ({ page }) => {
   await expectTape(page, [SELL_300K]);
 });
 
+/** Buttons that start or stop a recording. */
+const recordingButtons = (page: Page) => page.getByRole('button', { name: /^(Record|Stop rec)/ });
+
+test('offers only the recorded coins for USD-M, with their turnover', async ({ page }) => {
+  await expectTape(page, [SELL_300K, BUY_200K]);
+  // The other exchanges list OTHER, which is not recorded, so it is not offered.
+  await page.getByRole('combobox', { name: 'Coin' }).click();
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
+    'BTC 200M / 24h · 1 exch.',
+  ]);
+});
+
+test('says that a coin is not recorded, and offers no way to record it', async ({ page }) => {
+  await expectTape(page, [SELL_300K, BUY_200K]);
+  // As after the coin on the screen has left the recording. OTHER is listed by the other exchanges.
+  await page.evaluate(() =>
+    localStorage.setItem('tapelog.filters', '{"view":{"type":"usdm","base":"OTHER"}}'),
+  );
+  await page.reload();
+  await expect(windowOf(page, 'Levels')).toContainText('This coin is not recorded');
+  await expect(windowOf(page, 'Marks')).toContainText('This coin is not recorded');
+  await expect(windowOf(page, 'Levels').getByText('Not recorded', { exact: true })).toHaveCount(4);
+  await expect(page.getByRole('region', { name: 'OKX', exact: true })).toContainText(
+    'Not recorded',
+  );
+  await expect(recordingButtons(page)).toHaveCount(0);
+});
+
+test('keeps every filter in reach while the check of the coins fails', async ({ page }) => {
+  const errors = ['OKX', 'Bybit'].map(
+    (name) =>
+      `${name}: the list of tickers could not be read, the exchange answered with an error 503`,
+  );
+  // The address of a request without parameters ends in "?".
+  await page.route(/\/api\/coins\?/, (route) =>
+    route.fulfill({ json: { coins: [], checkedTs: null, errors } }),
+  );
+  await page.reload();
+  const filters = windowOf(page, 'Filters');
+  const warning = filters.getByRole('img', { name: 'Warning' });
+  await warning.hover();
+  for (const error of errors) await expect(page.getByRole('tooltip')).toContainText(error);
+  for (const filter of [
+    filters.getByRole('button', { name: '24h', exact: true }),
+    filters.getByLabel('Level'),
+    filters.getByLabel('Range'),
+    filters.getByLabel('Reaction'),
+    filters.getByLabel('Labels'),
+  ]) {
+    await expect(filter).toBeInViewport({ ratio: 1 });
+  }
+  await filters.getByLabel('Labels').check();
+});
+
+test('keeps the filters in their places when the check of the coins fails', async ({ page }) => {
+  let errors: string[] = [];
+  await page.route(/\/api\/coins\?/, (route) =>
+    route.fulfill({ json: { coins: [], checkedTs: null, errors } }),
+  );
+  const filters = windowOf(page, 'Filters');
+  // Around the widths at which a filter is the last to fit its line, and a wide screen.
+  const widths = [...Array.from({ length: 31 }, (_, i) => 1280 + 4 * i), 1600];
+  const placesByWidth = async () => {
+    const places: Record<number, string[]> = {};
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      // The windows are placed by a script, a moment after the page has its new size.
+      await expect
+        .poll(async () => Math.round((await filters.boundingBox())!.width))
+        .toBe(width - 12);
+      places[width] = await filters.locator('button, input, select').evaluateAll((controls) =>
+        controls.map((control) => {
+          const { x, y } = control.getBoundingClientRect();
+          return `${control.textContent || control.getAttribute('aria-label') || control.tagName} ${x} ${y}`;
+        }),
+      );
+    }
+    return places;
+  };
+  /** The last filters to appear: the step comes with the markets, all four reaction sizes with the live price. */
+  const filled = async () => {
+    await expect(filters.getByLabel('Level')).toBeVisible();
+    await expect(filters.getByLabel('Reaction').locator('option')).toHaveCount(4);
+  };
+
+  await Promise.all([page.waitForResponse(/\/api\/coins\?/), page.reload()]);
+  await filled();
+  const without = await placesByWidth();
+
+  errors = ['OKX: timeout'];
+  await page.reload();
+  await expect(filters.getByRole('img', { name: 'Warning' })).toBeVisible();
+  await filled();
+  expect(await placesByWidth()).toEqual(without);
+});
+
+test('keeps a long price apart from the name of its ticker', async ({ page, terminal }) => {
+  await expectTape(page, [SELL_300K, BUY_200K]);
+  terminal.trade([{ ts: Date.now(), side: 1, qty: 0.001, price: 123_456_789 }]);
+  const levels = windowOf(page, 'Levels');
+  const price = levels.getByText('123456789.0', { exact: true });
+  await expect(price).toBeVisible();
+  const name = levels.getByText('BTCUSDT, Binance USD-M');
+  // The end of the digits, also when they spill out of their box.
+  const end = await price.evaluate(
+    (element) => element.getBoundingClientRect().left + element.scrollWidth,
+  );
+  expect((await name.boundingBox())!.x - end).toBeGreaterThanOrEqual(8);
+});
+
 test('names every window after its title for a screen reader', async ({ page }) => {
   for (const name of WINDOWS) {
     await expect(page.getByRole('region', { name, exact: true })).toBeVisible();

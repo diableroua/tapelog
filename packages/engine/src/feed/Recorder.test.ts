@@ -5,7 +5,9 @@ import { DAY, HOUR, MINUTE, SECOND } from '@tapelog/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Storage } from '../storage/index.ts';
 import { CLOCK_START, clock, freezeClock } from '../testing/clock.ts';
+import { market as btc } from '../testing/market.ts';
 import { openMemory } from '../testing/openMemory.ts';
+import { Feed } from './Feed.ts';
 import { Recorder } from './Recorder.ts';
 
 const ticker: Ticker = {
@@ -92,6 +94,73 @@ it('records added tickers until they are stopped', async () => {
   expect(streams.size).toBe(4);
 });
 
+it('records a ticker in one unit at a time, the old one stopped before the new one starts', async () => {
+  const venues = ['Binance:usdm', 'Hyperliquid:usdm', 'Hyperliquid:spot', 'Bybit:usdm'];
+  const { streams, exchanges, storage, recorder } = setup(venues);
+  const hyperliquid = venue('Hyperliquid', 'usdm');
+  // Other tickers, two of them with the same symbol: they go on.
+  const others = [
+    recorder.start(venue('Hyperliquid', 'spot'), ticker),
+    recorder.start(venue('Bybit', 'usdm'), ticker),
+    recorder.start(hyperliquid, { ...ticker, symbol: 'ETH' }),
+  ];
+  expect(others.map(({ id }) => id)).toEqual([2, 3, 4]);
+
+  const key = 'Hyperliquid:usdm:SOLUSDC';
+  const events: string[] = [];
+  const { openStream } = exchanges[1]!;
+  exchanges[1]!.openStream = (instrument, handlers, after) => {
+    if (streams.has(key)) throw new Error('streamed already');
+    events.push(`open after ${after?.id}`);
+    const close = openStream(instrument, handlers, after);
+    return () => {
+      events.push(`close with ${storage.markets.ids().length} stored`);
+      close();
+    };
+  };
+  const own = recorder.start(hyperliquid, ticker);
+  expect(own.id).toBe(5);
+  streams.get(key)!.onTrade({ id: 7, ts: 1000, price: 60, qty: 1, side: 1 }, false);
+
+  const converted = recorder.start(hyperliquid, ticker, { base: '1000SOL', scale: 1000 });
+  expect(converted).toMatchObject({ id: 6, base: '1000SOL', scale: 1000, tickSize: 10 });
+  // Six markets were stored at the close: the new one was not among them yet.
+  expect(events).toEqual(['open after undefined', 'close with 6 stored', 'open after undefined']);
+  const ids = () => recorder.markets().map(({ id }) => id);
+  const statusIds = () => recorder.status().map(({ market }) => market);
+  expect(ids()).toEqual([0, 1, 2, 3, 4, 6]);
+  expect(statusIds()).toEqual([0, 1, 2, 3, 4, 6]);
+  expect(storage.segments.list(5)).toMatchObject([{ firstId: 7, lastId: 7 }]);
+
+  // Back to its own unit: the first market goes on after its last trade.
+  expect(recorder.start(hyperliquid, ticker)).toEqual(own);
+  expect(events.slice(3)).toEqual(['close with 7 stored', 'open after 7']);
+  expect(ids()).toEqual([0, 1, 2, 3, 4, 5]);
+  recorder.close();
+});
+
+it('leaves a ticker stopped when its start fails, so that the others start again', () => {
+  const venues = ['Binance:usdm', 'OKX:usdm'];
+  const { exchanges, storage, recorder } = setup(venues);
+  const okx = venue('OKX', 'usdm');
+  recorder.start(okx, ticker); // in its own unit, recorded before the start that fails
+  const failure = new Error('refused');
+  exchanges[1]!.openStream = () => {
+    throw failure;
+  };
+  const closeFeed = vi.spyOn(Feed.prototype, 'close');
+  expect(() => recorder.start(okx, ticker, { base: '1000SOL', scale: 1000 })).toThrow(failure);
+  // The feed of the old unit and the one made for the new unit.
+  expect(closeFeed.mock.contexts.map((feed) => (feed as Feed).market.id)).toEqual([2, 3]);
+  expect(recorder.markets().map(({ id }) => id)).toEqual([0, 1]);
+  expect(recorder.status().map(({ market }) => market)).toEqual([0, 1]);
+  recorder.close();
+
+  const restarted = setup(venues, storage);
+  expect([...restarted.streams.keys()]).toEqual(['Binance:usdm:BTCUSDT', 'Binance:usdm:ETHUSDT']);
+  restarted.recorder.close();
+});
+
 it('keeps exchanges of the same type apart', async () => {
   const { streams, exchanges, recorder } = setup(['Binance:usdm', 'Bybit:usdm', 'Bybit:spot']);
   expect(recorder.venues()).toEqual([
@@ -135,23 +204,26 @@ it('skips a stored ticker whose exchange is not connected', async () => {
   const { recorder: first } = setup(['Binance:usdm', 'Bybit:usdm'], storage);
   await first.add(venue('Bybit', 'usdm'), 'SOLUSDC');
   first.close();
+  storage.markets.stop(1);
+  const { id, steps, ...eth } = { ...btc, symbol: 'ETHUSDT', base: '1000ETH', scale: 1000 };
+  storage.markets.add(eth);
 
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   const { streams, recorder } = setup(['Bybit:usdm'], storage);
   expect(log.mock.calls.map(([text]) => text)).toEqual([
-    'Binance usdm is not connected: BTCUSDT is not recorded',
-    'Binance usdm is not connected: ETHUSDT is not recorded',
+    'Binance usdm BTCUSDT is not recorded: its exchange is not connected',
+    'Binance usdm ETHUSDT ×1000 is not recorded: its exchange is not connected',
   ]);
   log.mockRestore();
   expect([...streams.keys()]).toEqual(['Bybit:usdm:SOLUSDC']);
   expect(recorder.status()).toEqual([
     expect.objectContaining({ market: 2, connected: false, error: null }),
     { ...idle(0), error: 'Binance usdm is not connected' },
-    { ...idle(1), error: 'Binance usdm is not connected' },
+    { ...idle(3), error: 'Binance usdm is not connected' },
   ]);
-  expect(recorder.markets().map((market) => market.id)).toEqual([0, 1, 2]);
+  expect(recorder.markets().map((market) => market.id)).toEqual([0, 2, 3]);
   recorder.stop(0);
-  expect(recorder.status().map((item) => item.market)).toEqual([2, 1]);
+  expect(recorder.status().map((item) => item.market)).toEqual([2, 3]);
 });
 
 it('asks for tickers again after a failure', async () => {
@@ -159,6 +231,46 @@ it('asks for tickers again after a failure', async () => {
   vi.mocked(exchanges[1]!.listTickers).mockRejectedValueOnce(new Error('no connection'));
   await expect(recorder.tickers(venue('Binance', 'spot'))).rejects.toThrow('no connection');
   expect(await recorder.tickers(venue('Binance', 'spot'))).toEqual([ticker]);
+});
+
+it('keeps a list of tickers for 10 min, but asks again after an empty one', async () => {
+  freezeClock();
+  const { exchanges, recorder } = setup();
+  const spot = venue('Binance', 'spot');
+  const { listTickers } = exchanges[1]!;
+  vi.mocked(listTickers).mockResolvedValueOnce([]);
+  expect(await recorder.tickers(spot)).toEqual([]);
+  expect(await recorder.tickers(spot)).toEqual([ticker]);
+  clock.passedMs += 10 * MINUTE - 1;
+  await recorder.tickers(spot);
+  expect(listTickers).toHaveBeenCalledTimes(2);
+  clock.passedMs += 1;
+  await recorder.tickers(spot);
+  expect(listTickers).toHaveBeenCalledTimes(3);
+  // A clock set back must not keep the list until it has caught up.
+  clock.passedMs -= DAY;
+  await recorder.tickers(spot);
+  expect(listTickers).toHaveBeenCalledTimes(4);
+});
+
+it('neither offers nor starts a ticker without a price, and asks again after a list with none', async () => {
+  const { exchanges, recorder } = setup();
+  const spot = venue('Binance', 'spot');
+  const { listTickers } = exchanges[1]!;
+  const unpriced = { ...ticker, symbol: 'NEWUSDT', price: null };
+  vi.mocked(listTickers).mockResolvedValueOnce([unpriced]);
+  expect(await recorder.tickers(spot)).toEqual([]);
+  vi.mocked(listTickers).mockResolvedValueOnce([
+    unpriced,
+    ticker,
+    { ...ticker, symbol: 'ODDUSDT', tickSize: null },
+    { ...ticker, symbol: 'LOSTUSDT', volumeUsd: null },
+  ]);
+  expect(await recorder.tickers(spot)).toEqual([ticker]);
+  expect(await recorder.add(spot, 'NEWUSDT')).toBeUndefined();
+  expect(listTickers).toHaveBeenCalledTimes(2);
+  // Who needs to tell it from a ticker that is not listed gets it too.
+  expect((await recorder.listed(spot)).map(({ symbol }) => symbol)).toContain('NEWUSDT');
 });
 
 it('starts a stream after the last stored trade of its market', async () => {
@@ -273,6 +385,56 @@ it('keeps the gap of a reconnection shorter than a flush', () => {
 async function finishWork() {
   for (let i = 0; i < 50; i++) await setImmediate();
 }
+
+it('records a ticker in the unit of another exchange, also after a restart', async () => {
+  freezeClock();
+  const venues = ['Binance:usdm', 'OKX:usdm'];
+  const { streams, storage, exchanges, recorder } = setup(venues);
+  const key = 'OKX:usdm:PEPE-USDT-SWAP';
+  const pepe: Ticker = {
+    ...{ symbol: 'PEPE-USDT-SWAP', base: 'PEPE', contractSize: 10_000_000 },
+    ...{ tickSize: 1e-10, price: 0.0000037161, volumeUsd: 1 },
+  };
+  const unit = { base: '1000PEPE', scale: 1000 };
+  const open = vi.spyOn(exchanges[1]!, 'openStream');
+  const market = recorder.start(venue('OKX', 'usdm'), pepe, unit);
+  // 0.02% of 0.0037161 is 7.4e-7. The round numbers around it are 5e-7 and 1e-6, and 1e-6 is closer by ratio.
+  expect(market).toMatchObject({
+    ...{ id: 2, exchange: 'OKX', type: 'usdm', symbol: 'PEPE-USDT-SWAP', contractSize: 10_000_000 },
+    ...{ base: '1000PEPE', scale: 1000, tickSize: 1e-7, baseStep: 0.000001 },
+  });
+  expect(recorder.start(venue('OKX', 'usdm'), pepe, unit)).toEqual(market);
+  expect(open).toHaveBeenCalledTimes(1);
+
+  // 2 000 000 coins at 0.0000037161 are 7.4322 dollars, and 0.0037161 lies in the level 3716 of 0.000001.
+  const trade = { id: 1, ts: CLOCK_START, price: 0.0000037161, qty: 2_000_000, side: 1 as const };
+  streams.get(key)!.onTrade(trade, false);
+  recorder.flush();
+  const closes = () =>
+    storage.bars.range(2, 0, CLOCK_START + HOUR).map(({ ts, close }) => [ts - CLOCK_START, close]);
+  expect(closes()).toEqual([[0, 0.0037161]]);
+  const [volume] = storage.bars.volumes(2, 0, CLOCK_START + HOUR, 1);
+  expect(volume).toMatchObject({ level: 3716, trades: 1 });
+  expect(volume!.buyUsd).toBeCloseTo(7.4322, 10);
+  recorder.close();
+
+  const restarted = setup(venues, storage);
+  expect(restarted.recorder.markets()[2]).toEqual(market);
+  // The trade of the hole between the two live ones is converted too.
+  restarted.exchanges[1]!.loadHole = async function* () {
+    yield [{ ...trade, id: 2, ts: CLOCK_START + SECOND, price: 0.0000037162 }];
+  };
+  const later = { ...trade, id: 3, ts: CLOCK_START + 2 * SECOND, price: 0.0000037163 };
+  restarted.streams.get(key)!.onTrade(later, false);
+  restarted.recorder.flush();
+  await finishWork();
+  expect(closes()).toEqual([
+    [0, 0.0037161],
+    [SECOND, 0.0037162],
+    [2 * SECOND, 0.0037163],
+  ]);
+  restarted.recorder.close();
+});
 
 /** What a cleaning at the start of the clock keeps begins here: 7 days and 1 hour before it. */
 const KEPT_FROM = 2 * DAY + 23 * HOUR;

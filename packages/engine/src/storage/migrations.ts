@@ -51,4 +51,20 @@ export const MIGRATIONS = [
   END`,
   // 5. Results of marks outlive the prices: a JSON list of three moves, unknown ones null. NULL while not kept.
   'ALTER TABLE marks ADD COLUMN moves TEXT',
+  // 6. A ticker can be stored in several units of its coin. A new table, as SQLite cannot change what is unique.
+  `ALTER TABLE markets RENAME TO oldMarkets;
+  CREATE TABLE markets (
+    id INTEGER PRIMARY KEY, exchange TEXT, type TEXT, symbol TEXT, scale REAL NOT NULL DEFAULT 1, base TEXT,
+    contractSize REAL, tickSize REAL, baseStep REAL, recorded INTEGER DEFAULT 1,
+    UNIQUE (exchange, type, symbol, scale)
+  );
+  INSERT INTO markets (id, exchange, type, symbol, base, contractSize, tickSize, baseStep, recorded)
+    SELECT id, exchange, type, symbol, base, contractSize, tickSize, baseStep, recorded FROM oldMarkets;
+  DROP TABLE oldMarkets`,
+  // 7. Coins recorded by their turnover. belowMs is NULL while a coin is not below the lower limit.
+  // USD-M tickers were chosen by hand before. Those of other exchanges than Binance can be another asset with the name
+  // of a coin, so they stop. They start again with the first check that can read the lists of Binance and of their
+  // exchange, when their coin is chosen and their price is near.
+  `CREATE TABLE coins (base TEXT PRIMARY KEY, belowMs INTEGER, checkedTs INTEGER NOT NULL) WITHOUT ROWID;
+  UPDATE markets SET recorded = 0 WHERE type = 'usdm' AND exchange <> 'Binance'`,
 ];

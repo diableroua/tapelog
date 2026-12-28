@@ -2,7 +2,7 @@ import { once } from 'node:events';
 import { registerHooks } from 'node:module';
 import { createServer, type AddressInfo } from 'node:net';
 import { setImmediate } from 'node:timers/promises';
-import type { Status } from '../../packages/contracts/src/index.ts';
+import type { CoinsView, Status } from '../../packages/contracts/src/index.ts';
 import { send, type History, type NewTrade } from './fakeExchanges.ts';
 
 // The terminal as src/start.ts of the service runs it, without the build and with other exchanges: started by
@@ -48,6 +48,12 @@ process.once('message', async ({ parts }: History) => {
     );
   };
   while (!(await isRecorded())) await setImmediate();
+  /** Whether the service has checked by itself which coins to record: a new database has none. */
+  const isChosen = async () => {
+    const { coins } = (await (await fetch(`${url}/api/coins`)).json()) as CoinsView;
+    return coins.some(({ base, volumeUsd }) => base === 'BTC' && volumeUsd === 200_000_000);
+  };
+  while (!(await isChosen())) await setImmediate();
 
   process.on('message', (trades: NewTrade[]) => send(trades));
   startInterface({

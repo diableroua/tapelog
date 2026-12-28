@@ -152,3 +152,33 @@ What the owner of the project decided, oldest first. A later entry wins over an 
 - What: the agent `change-review:task-reviewer` of the owner's plugin reviews each task right after it is built, in place of the project's agent `reviewer`. What only `reviewer` knew about this project now stands in the rules of `CLAUDE.md`, the rest stood in the guides already. `reviewer` stays in `.claude/agents/`, unused, until the new agent has reviewed two real tasks well. Then it is deleted, with its mention in `developer.md`.
 - Why: in a small trial on earlier tasks the new agent, after a rework, found the two defects that it had missed before, and on two new tasks more serious ones than `reviewer`. Checks that stand in the rules bind the builder too, not only the reviewer, and one agent is kept up to date for all projects.
 - Replaces: `reviewer` for the review of each task, from Development by the process of Superpowers
+
+## 2026-12-28 Only crypto is chosen by turnover
+
+- What: stocks, indices and commodities on Binance USD-M are not recorded by their turnover. The administrator can add one by hand.
+- Why: on a weekday they nearly double the number of tickers (72 besides 104), and the server is planned small.
+- Replaces: every coin above the limit, from Coins are chosen by turnover
+
+## 2026-12-28 The unit of Binance leads
+
+- What: a coin that another exchange counts in another unit is converted to the unit of Binance, for example PEPE on OKX to 1000PEPE.
+- Why: one coin then stands in one table on all exchanges. The price in that column differs from the one the exchange shows.
+- Replaces: `1000PEPE` and `PEPE` are different coins
+
+## 2026-12-28 The administrator has a page in the terminal
+
+- What: coins are added, switched off and cleared on a page of its own, until stage 6 brings the sign-in. A coin is switched off as a whole, on all exchanges. There is no limit on the coins added by hand.
+- Why: only the owner can open the terminal today, and a page is easy to close to others later. The owner alone adds coins, so a limit would only hold the owner back.
+- Replaces: a fixed number of places for coins below the limit
+
+## 2026-12-28 One connection per ticker stays
+
+- What: connections shared by many tickers are not built. Hyperliquid keeps its one, as it allows only 10.
+- Why: measured with 87 tickers, sharing saves about 22 MB and 1.6% of a core, while one lost connection would make a gap in every ticker of the exchange.
+- Replaces: connections that carry many tickers, planned for step 2 of stage 5
+
+## 2026-12-28 Spot and COIN-M go before the page of the administrator
+
+- What: after the choice of coins by turnover, spot and COIN-M leave the terminal first, then the page of the administrator is built, then the screen loses its analytics. Until then nothing is built for spot and COIN-M.
+- Why: only USD-M stays, so the page need not know markets that leave.
+- Replaces: the order in which all of step 3 came after the page of the administrator

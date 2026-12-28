@@ -10,7 +10,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const ALL = ['flush', 'server', 'levels', 'database', 'unlock', 'exit 0'];
+const ALL = ['chooser', 'flush', 'server', 'levels', 'database', 'unlock', 'exit 0'];
 const timer = () => setInterval(() => {}, 500);
 
 /** The parts of the service, each writing its step into `steps`; `failing` throws instead. */
@@ -22,6 +22,7 @@ function service(failing?: string) {
   };
   const handlers = new Map<string, (signal?: unknown) => void>();
   const parts = {
+    chooser: { close: step('chooser') },
     recorder: { close: step('flush') },
     server: { close: step('server') },
     levels: { close: step('levels') },

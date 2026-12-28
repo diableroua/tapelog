@@ -36,7 +36,21 @@ it('offers live USDT swaps with sizes in coins, the most traded first', () => {
   ]);
 });
 
-it('skips a swap without a price', () => {
+it('lists a live swap without a price as one whose price is unknown', () => {
   const instruments = data<RawInstrument>('instruments.json');
-  expect(toTickers(instruments, [])).toEqual([]);
+  const tickers = [{ instId: 'ETH-USDT-SWAP', last: '1500', volCcy24h: '' }];
+  const told = toTickers(instruments, tickers).map((item) => [
+    item.symbol,
+    item.price,
+    item.volumeUsd,
+  ]);
+  expect(told).toEqual([
+    ['BTC-USDT-SWAP', null, null],
+    ['ETH-USDT-SWAP', 1500, null],
+  ]);
+  const untold = toTickers(
+    instruments.map((item) => ({ ...item, tickSz: '' })),
+    tickers,
+  );
+  expect(untold.map((item) => item.tickSize)).toEqual([null, null]);
 });

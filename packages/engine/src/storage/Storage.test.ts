@@ -87,7 +87,161 @@ it('keeps the marks of a version 4 database, their results not kept yet', () => 
   expect(openStorage(db).marks.list(1)).toEqual([
     { id: 7, market: 1, ts: 500, price: 100.5, direction: -1, moves: null },
   ]);
-  expect(userVersion(db)).toBe(5);
+  expect(userVersion(db)).toBe(7);
+});
+
+it('keeps the tickers of a version 5 database with their data, each in the unit of its exchange', () => {
+  const db = new DatabaseSync(':memory:');
+  for (const migration of MIGRATIONS.slice(0, 5)) db.exec(migration);
+  // The two built-in tickers, and a stopped one whose id does not follow them.
+  db.exec(`INSERT INTO markets (id, exchange, type, symbol, base, contractSize, tickSize, baseStep, recorded)
+      VALUES (5, 'OKX', 'usdm', 'PEPE-USDT-SWAP', 'PEPE', 10000000, 1e-10, 1e-9, 0);
+    INSERT INTO segments (id, market, firstId, lastId, fromTs, toTs) VALUES (3, 0, 10, 20, 100, 200), (4, 5, 'a', 'b', 300, 400);
+    INSERT INTO marks (id, market, ts, price, direction, moves) VALUES (7, 0, 500, 100.5, -1, NULL), (8, 5, 600, 0.5, 1, '[1,null,2]');
+    PRAGMA user_version = 5`);
+  const storage = openStorage(db);
+  expect(userVersion(db)).toBe(7);
+
+  const row = { exchange: 'Binance', type: 'usdm', contractSize: null, recorded: 1, scale: 1 };
+  const btc = { ...row, id: 0, symbol: 'BTCUSDT', base: 'BTC', tickSize: 0.1, baseStep: 10 };
+  const eth = { ...row, id: 1, symbol: 'ETHUSDT', base: 'ETH', tickSize: 0.01, baseStep: 0.5 };
+  const pepe = {
+    ...{ id: 5, exchange: 'OKX', type: 'usdm', symbol: 'PEPE-USDT-SWAP', base: 'PEPE' },
+    ...{ contractSize: 10_000_000, tickSize: 1e-10, baseStep: 1e-9, recorded: 0, scale: 1 },
+  };
+  const rows = db.prepare('SELECT * FROM markets ORDER BY id').all();
+  expect(rows.map((stored) => ({ ...stored }))).toEqual([btc, eth, pepe]);
+  expect(storage.markets.list().map(({ id, scale }) => [id, scale])).toEqual([
+    [0, 1],
+    [1, 1],
+  ]);
+
+  expect(storage.segments.list(0)).toEqual([
+    { id: 3, firstId: 10, lastId: 20, fromTs: 100, toTs: 200 },
+  ]);
+  expect(storage.segments.list(5)).toEqual([
+    { id: 4, firstId: 'a', lastId: 'b', fromTs: 300, toTs: 400 },
+  ]);
+  expect(storage.marks.list(0).map(({ id }) => id)).toEqual([7]);
+  expect(storage.marks.list(5).map(({ id }) => id)).toEqual([8]);
+
+  // Added again, the stopped ticker is found by its new key.
+  const { id, recorded, ...ticker } = pepe;
+  expect(storage.markets.add({ ...ticker, type: 'usdm' })).toBe(5);
+  expect(storage.markets.list().map((market) => market.id)).toEqual([0, 1, 5]);
+});
+
+it('stops only the USD-M tickers outside Binance in a database of version 6, and keeps all data', () => {
+  const db = new DatabaseSync(':memory:');
+  for (const migration of MIGRATIONS.slice(0, 6)) db.exec(migration);
+  // Besides BTCUSDT and ETHUSDT of Binance USD-M, both recorded. The last value is whether it is recorded.
+  db.exec(`INSERT INTO markets (id, exchange, type, symbol, scale, base, contractSize, tickSize, baseStep, recorded) VALUES
+      (2, 'Binance', 'usdm', 'SOLUSDT', 1, 'SOL', NULL, 0.01, 0.01, 0),
+      (3, 'OKX', 'usdm', 'BTC-USDT-SWAP', 1, 'BTC', 0.01, 0.1, 10, 1),
+      (4, 'Bybit', 'usdm', 'BTCUSDT', 1, 'BTC', NULL, 0.1, 10, 1),
+      (5, 'Bybit', 'usdm', 'ETHUSDT', 1, 'ETH', NULL, 0.01, 0.5, 0),
+      (6, 'Hyperliquid', 'usdm', 'kPEPE', 1000, '1000PEPE', NULL, 1e-7, 1e-6, 1),
+      (7, 'Binance', 'spot', 'BTCUSDT', 1, 'BTC', NULL, 0.01, 10, 1),
+      (8, 'Binance', 'coinm', 'BTCUSD_PERP', 1, 'BTC', 100, 0.1, 10, 1),
+      (9, 'Binance', 'coinm', 'ETHUSD_PERP', 1, 'ETH', 10, 0.01, 0.5, 0),
+      (10, 'OKX', 'spot', 'BTC-USDT', 1, 'BTC', NULL, 0.1, 10, 1);
+    INSERT INTO segments (id, market, firstId, lastId, fromTs, toTs) VALUES (1, 3, 'a', 'b', 100, 200);
+    INSERT INTO bars (market, ts, open, high, low, close) VALUES (3, 0, 5, 7, 4, 6);
+    INSERT INTO marks (id, market, ts, price, direction) VALUES (7, 3, 150, 6, -1);
+    PRAGMA user_version = 6`);
+  const rowsOf = (table: string) =>
+    db
+      .prepare(`SELECT * FROM ${table}`)
+      .all()
+      .map((row) => ({ ...row }));
+  const tables = ['segments', 'bars', 'marks'];
+  const before = tables.map(rowsOf);
+  expect(before.map((rows) => rows.length)).toEqual([1, 1, 1]);
+  const markets = rowsOf('markets');
+
+  const { coins } = openStorage(db);
+  expect(userVersion(db)).toBe(7);
+  expect(coins.list()).toEqual([]);
+  expect(tables.map(rowsOf)).toEqual(before);
+  const stopped = [3, 4, 6];
+  expect(rowsOf('markets')).toEqual(
+    markets.map((row) => (stopped.includes(row.id as number) ? { ...row, recorded: 0 } : row)),
+  );
+});
+
+it('keeps every row of a version 5 database, those of tickers that the upgrade stops too', () => {
+  // Rule: no stored row is lost at the upgrade.
+  const db = new DatabaseSync(':memory:');
+  for (const migration of MIGRATIONS.slice(0, 5)) db.exec(migration);
+  // A row in each table for BTCUSDT, which goes on, for OKX, which stops, and for spot, stopped by the user.
+  db.exec(`INSERT INTO markets (id, exchange, type, symbol, base, contractSize, tickSize, baseStep, recorded) VALUES
+      (4, 'OKX', 'usdm', 'BTC-USDT-SWAP', 'BTC', 0.01, 0.1, 10, 1), (9, 'Binance', 'spot', 'BTCUSDT', 'BTC', NULL, 0.1, 10, 0)`);
+  for (const id of [0, 4, 9]) {
+    db.exec(`INSERT INTO segments (market, firstId, lastId, fromTs, toTs) VALUES (${id}, 'a', 'b', 100, 200);
+      INSERT INTO bars (market, ts, open, high, low, close) VALUES (${id}, 0, 5, 7, 4, 6);
+      INSERT INTO cells (market, minute, level, buyUsd, sellUsd, trades) VALUES (${id}, 0, 5, 10, 20, 3);
+      INSERT INTO series (market, knownTs, side, startTs, usd) VALUES (${id}, 150, 1, 100, 30);
+      INSERT INTO rankLog (market, knownTs, side, size, effect, sizeClass) VALUES (${id}, 150, 1, 2, 3, 0);
+      INSERT INTO marks (market, ts, price, direction) VALUES (${id}, 150, 6, -1)`);
+  }
+  db.exec('PRAGMA user_version = 5');
+  const tables = ['segments', 'bars', 'cells', 'series', 'rankLog', 'marks'];
+  const rows = () => tables.map((table) => db.prepare(`SELECT * FROM ${table}`).all());
+  const before = rows();
+  expect(before.map(({ length }) => length)).toEqual([3, 3, 3, 3, 3, 3]);
+
+  const { markets } = openStorage(db);
+  expect(rows()).toEqual(before);
+  expect(markets.ids()).toEqual([0, 1, 4, 9]);
+  expect(markets.list().map(({ id }) => id)).toEqual([0, 1]);
+});
+
+it('replaces the chosen coins, and tells a count of zero from none', () => {
+  const { coins, close } = openMemory();
+  coins.replace([
+    { base: 'BTC', belowMs: null, checkedTs: 1000 },
+    { base: 'OLD', belowMs: 500, checkedTs: 1000 },
+  ]);
+  const next = [
+    { base: 'BTC', belowMs: 0, checkedTs: 2000 },
+    { base: 'ETH', belowMs: null, checkedTs: 2000 },
+  ];
+  coins.replace(next);
+  expect(coins.list()).toEqual(next);
+  close();
+});
+
+it('keeps the chosen coins when they cannot be replaced', () => {
+  const { coins, close } = openMemory();
+  const kept = [{ base: 'BTC', belowMs: 5, checkedTs: 1000 }];
+  coins.replace(kept);
+  const coin = { base: 'ETH', belowMs: null, checkedTs: 2000 };
+  expect(() => coins.replace([coin, coin])).toThrow(/UNIQUE/);
+  expect(coins.list()).toEqual(kept);
+  close();
+});
+
+it('keeps a ticker in two units apart, each with its id and base step', () => {
+  const { markets, close } = openMemory();
+  const ticker = {
+    ...{ exchange: 'OKX', type: 'usdm' as const, symbol: 'PEPE-USDT-SWAP', contractSize: 10 },
+  };
+  const own = { ...ticker, base: 'PEPE', scale: 1, tickSize: 1e-10, baseStep: 1e-9 };
+  const inThousands = { ...ticker, base: '1000PEPE', scale: 1000, tickSize: 1e-7, baseStep: 1e-6 };
+  expect([markets.add(own), markets.add(inThousands)]).toEqual([2, 3]);
+  // The price has doubled since: another base step would be chosen now.
+  expect(markets.add({ ...own, baseStep: 2e-9 })).toBe(2);
+  expect(markets.add({ ...inThousands, baseStep: 2e-6 })).toBe(3);
+  expect(markets.list().slice(2)).toMatchObject([
+    { id: 2, ...own },
+    { id: 3, ...inThousands },
+  ]);
+  expect([2, 3, 9].map((id) => markets.nameOf(id))).toEqual([
+    'OKX usdm PEPE-USDT-SWAP',
+    'OKX usdm PEPE-USDT-SWAP ×1000',
+    undefined,
+  ]);
+  close();
 });
 
 it('updates the coin of a ticker added again', () => {
@@ -97,6 +251,7 @@ it('updates the coin of a ticker added again', () => {
     type: 'usdm' as const,
     symbol: 'BTCUSDT',
     contractSize: null,
+    scale: 1,
   };
   const id = markets.add({ ...ticker, base: 'XBT', tickSize: 0.5, baseStep: 50 });
   expect(id).toBe(0);

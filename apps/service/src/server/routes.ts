@@ -1,10 +1,11 @@
-import { marksView, type Recorder, type Storage } from '@tapelog/engine';
+import { marksView, type CoinChooser, type Recorder, type Storage } from '@tapelog/engine';
 import { parseLayout, type LayoutFile } from '../layout/index.ts';
 import type { LevelReader } from '../levels/index.ts';
 import { BadRequest } from './BadRequest.ts';
 import { readLevelQuery, readMarket, readMarkets, readNumber, readVenue } from './params.ts';
 
 const MAX_SERIES = 500;
+const CHOSEN_BY_TURNOVER = 'USD-M tickers are chosen by turnover';
 
 export interface Services {
   storage: Pick<Storage, 'series' | 'marks' | 'bars'>;
@@ -13,6 +14,7 @@ export interface Services {
     Recorder,
     'venues' | 'markets' | 'tickers' | 'add' | 'stop' | 'status' | 'offline'
   >;
+  chooser: Pick<CoinChooser, 'view'>;
   layout: Pick<LayoutFile, 'read' | 'write'>;
 }
 /** `signal` aborts when the client stops waiting for the answer. `body` is the parsed JSON body of a PUT. */
@@ -22,7 +24,7 @@ export type Routes = Record<
 >;
 
 /** API requests by method and path. */
-export const createRoutes = ({ storage, levels, recorder, layout }: Services): Routes => {
+export const createRoutes = ({ storage, levels, recorder, chooser, layout }: Services): Routes => {
   const marketOf = (params: URLSearchParams) => readMarket(params, recorder.markets());
   const venueOf = (params: URLSearchParams) => readVenue(params, recorder.venues());
   return {
@@ -34,16 +36,22 @@ export const createRoutes = ({ storage, levels, recorder, layout }: Services): R
 
     'GET /api/tickers': (params) => recorder.tickers(venueOf(params)),
 
+    'GET /api/coins': () => chooser.view(),
+
     'POST /api/markets': async (params) => {
-      const market = await recorder.add(venueOf(params), params.get('symbol') ?? '');
+      const venue = venueOf(params);
+      if (venue.type === 'usdm') throw new BadRequest(CHOSEN_BY_TURNOVER);
+      const market = await recorder.add(venue, params.get('symbol') ?? '');
       if (!market) throw new BadRequest('Unknown ticker');
       return market;
     },
 
     'DELETE /api/markets': (params) => {
+      const { id, type } = marketOf(params);
+      if (type === 'usdm') throw new BadRequest(CHOSEN_BY_TURNOVER);
       if (recorder.markets().length === 1)
         throw new BadRequest('The last ticker cannot be stopped');
-      recorder.stop(marketOf(params).id);
+      recorder.stop(id);
       return recorder.markets();
     },
 
