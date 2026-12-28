@@ -5,6 +5,7 @@ Takes trades, stores results in SQLite and reads them back for the screen. Path 
 ## Where to look
 
 - Starting and stopping tickers: `feed/Recorder.ts`. Trades of a ticker in another unit of its coin than Binance's are converted in `feed/inUnit.ts`, which wraps its exchange: everything behind it sees one unit
+- Which coins are recorded by their turnover: `coins/nextCoins.ts`; which tickers of other exchanges are such a coin: `coins/matchCoin.ts`
 - Live trades, retries, the order of filling holes and ranking: `feed/Feed.ts`
 - Finding and filling holes: `feed/findHole.ts`, `feed/HoleLoader.ts`, `feed/HoleWriter.ts`
 - Trades into rows: `feed/Ingest.ts`. Percentiles and labels: `feed/MarketRanker.ts`, `feed/rankPending.ts`

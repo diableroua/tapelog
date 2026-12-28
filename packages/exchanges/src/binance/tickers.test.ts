@@ -74,3 +74,26 @@ it('reads contracts of coin-settled futures', () => {
     },
   ]);
 });
+
+it('tells crypto from stocks by the underlying, when the exchange names it', () => {
+  const symbol = (name: string, underlyingType?: string) => ({
+    symbol: name,
+    baseAsset: name,
+    quoteAsset: 'USDT',
+    status: 'TRADING',
+    ...(underlyingType && { underlyingType }),
+    filters: price('0.01'),
+  });
+  const symbols = [symbol('COINUSDT', 'COIN'), symbol('STOCKUSDT', 'EQUITY'), symbol('SPOTUSDT')];
+  const stats = symbols.map(({ symbol: name }) => ({
+    symbol: name,
+    lastPrice: '10',
+    volume: '1',
+    quoteVolume: '10',
+  }));
+  expect(toTickers(symbols, stats).map(({ isCrypto }) => isCrypto)).toEqual([
+    true,
+    false,
+    undefined,
+  ]);
+});

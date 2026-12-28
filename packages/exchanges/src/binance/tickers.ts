@@ -11,6 +11,8 @@ export interface RawSymbol {
   status?: string;
   contractStatus?: string;
   contractType?: string;
+  /** What a futures contract is of: COIN for crypto, else a stock, index, commodity and so on. */
+  underlyingType?: string;
   contractSize?: number;
   filters: { filterType: string; tickSize?: string }[];
 }
@@ -33,7 +35,7 @@ export function toTickers(symbols: RawSymbol[], stats: RawStats[]): Ticker[] {
       (item) => (item.status ?? item.contractStatus) === 'TRADING' && DOLLARS.has(item.quoteAsset),
     )
     .filter(hasHistory)
-    .map(({ symbol, baseAsset, contractSize, filters }) => {
+    .map(({ symbol, baseAsset, contractSize, underlyingType, filters }) => {
       const { lastPrice, volume, quoteVolume } = statsOf.get(symbol) ?? {};
       return {
         symbol,
@@ -42,6 +44,7 @@ export function toTickers(symbols: RawSymbol[], stats: RawStats[]): Ticker[] {
         tickSize: Number(filters.find((filter) => filter.filterType === 'PRICE_FILTER')?.tickSize),
         price: Number(lastPrice ?? 0),
         volumeUsd: contractSize ? contractSize * Number(volume ?? 0) : Number(quoteVolume ?? 0),
+        ...(underlyingType !== undefined && { isCrypto: underlyingType === 'COIN' }),
       };
     })
     .filter(({ price, tickSize }) => price > 0 && tickSize > 0)

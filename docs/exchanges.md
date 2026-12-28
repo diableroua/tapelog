@@ -37,6 +37,15 @@ Archive paths:
 - `www.okx.com/cdn/okex/traderecords/trades/daily/YYYYMMDD/BTC-USDT-SWAP-trades-YYYY-MM-DD.zip`
 - `public.bybit.com/trading/BTCUSDT/BTCUSDTYYYY-MM-DD.csv.gz`
 
+## Names, units and connections (verified 2026-12-28)
+
+- **Binance USD-M `exchangeInfo`:** `underlyingType` is one of `COIN`, `INDEX`, `EQUITY`, `COMMODITY`, `PREMARKET`, `KR_EQUITY`, `HK_EQUITY`, `CN_EQUITY`, `TW_EQUITY`, `FX`; only `COIN` is crypto. `contractType` is `PERPETUAL`, `TRADIFI_PERPETUAL`, `CURRENT_QUARTER` or `NEXT_QUARTER`.
+- **Units differ between exchanges:** Binance has `1000PEPE`, `1000SHIB`, `1000BONK`, `1000FLOKI` and `1000SATS` where OKX has `PEPE`, `SHIB`, `BONK`, `FLOKI` and `SATS`. Binance has `TAG`, `TOSHI` and `TURBO` where Bybit has `1000TAG`, `1000TOSHI` and `1000TURBO`; Bybit has `10000SATS`. Hyperliquid has `1000NEIRO` (`kNEIRO`) where Binance and OKX have `NEIRO`.
+- **The same name can be another asset:** ON and BB on OKX and ON on Bybit (over 1000 times higher), QNT on OKX (59.1 against 113.27 on Binance). On Binance `CAT` is a stock (588 dollars) and `1000CAT` the coin. Prices of one coin can differ a lot too: INIT stood at 0.174 on Binance, 0.194 on Bybit and 0.240 on OKX.
+- **One wrong ticker in a request for several:** OKX answers each ticker on its own, Bybit refuses the whole request and names the wrong topic, Binance confirms a symbol that does not exist.
+- **Many connections at once:** 45 to Binance, 20 to OKX and 22 to Bybit were all accepted, twice, and ready within 2.7 s.
+- **Limits (per the docs):** Binance futures 1024 streams a connection, 10 incoming messages a second, a connection is closed after 24 h. OKX 3 new connections a second and IP, 480 subscription requests an hour and connection. Bybit 21,000 characters of `args` a connection, 500 connections in 5 min. Hyperliquid 10 connections, 30 new ones a minute, 1000 subscriptions per IP.
+
 ## Quirks
 
 - **Binance:** `m = true` means the aggressor sold. aggTrade merges trades by price and side over 100 ms (per the docs). Archive time is in ms. Trade ids are consecutive in the stream, REST and archive, so a jump means a gap. Minute volumes can differ from candles in neighbouring minutes because a merged trade can span the boundary; totals match. The archive had no missing ids for BTC and ETH from 2026-09-20 to 2026-11-21.

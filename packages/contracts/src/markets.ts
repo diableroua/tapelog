@@ -26,6 +26,8 @@ export type Ticker = Instrument & {
   tickSize: number;
   price: number;
   volumeUsd: number;
+  /** Told by Binance futures only: false for stocks, indices and commodities. Absent where the exchange does not say. */
+  isCrypto?: boolean;
 };
 
 /** A recorded ticker. GET /api/markets */
