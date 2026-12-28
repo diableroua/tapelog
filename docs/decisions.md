@@ -176,3 +176,9 @@ What the owner of the project decided, oldest first. A later entry wins over an 
 - What: connections shared by many tickers are not built. Hyperliquid keeps its one, as it allows only 10.
 - Why: measured with 87 tickers, sharing saves about 22 MB and 1.6% of a core, while one lost connection would make a gap in every ticker of the exchange.
 - Replaces: connections that carry many tickers, planned for step 2 of stage 5
+
+## 2026-12-28 Spot and COIN-M go before the page of the administrator
+
+- What: after the choice of coins by turnover, spot and COIN-M leave the terminal first, then the page of the administrator is built, then the screen loses its analytics. Until then nothing is built for spot and COIN-M.
+- Why: only USD-M stays, so the page need not know markets that leave.
+- Replaces: the order in which all of step 3 came after the page of the administrator
