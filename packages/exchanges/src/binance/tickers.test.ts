@@ -75,6 +75,31 @@ it('reads contracts of coin-settled futures', () => {
   ]);
 });
 
+it('offers quarterly futures settled in dollars, the next quarter too', () => {
+  // Only for coin-settled futures the next quarter has no history. The turnover of a coin counts these too.
+  const symbols = ['PERPETUAL', 'CURRENT_QUARTER', 'NEXT_QUARTER'].map((contractType) => ({
+    symbol: contractType,
+    baseAsset: 'BTC',
+    quoteAsset: 'USDT',
+    status: 'TRADING',
+    contractType,
+    underlyingType: 'COIN',
+    filters: price('0.1'),
+  }));
+  const stats = symbols.map(({ symbol }, i) => ({
+    symbol,
+    lastPrice: '50000',
+    volume: '1',
+    quoteVolume: String(300 - 100 * i),
+  }));
+  const tickers = toTickers(symbols, stats);
+  expect(tickers.map(({ base, volumeUsd, isCrypto }) => [base, volumeUsd, isCrypto])).toEqual([
+    ['BTC', 300, true],
+    ['BTC', 200, true],
+    ['BTC', 100, true],
+  ]);
+});
+
 it('tells crypto from stocks by the underlying, when the exchange names it', () => {
   const symbol = (name: string, underlyingType?: string) => ({
     symbol: name,

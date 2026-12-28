@@ -428,6 +428,21 @@ it('leaves an exchange as it is while its list fails, and brings the others up t
   expect(chooser.view().errors).toEqual([]);
 });
 
+it('shows the error of a check until another one has succeeded, not only begun', async () => {
+  const { lists, chooser } = setup([BINANCE]);
+  lists[BINANCE] = failing('timeout');
+  await chooser.run();
+  const { list, resolve, asked } = waiting();
+  lists[BINANCE] = list;
+  clock.passedMs += 5 * MINUTE;
+  const check = chooser.run();
+  await asked;
+  expect(chooser.view().errors).toEqual(['Binance: timeout']);
+  resolve([crypto('BTCUSDT', 'BTC', 100 * M)]);
+  await check;
+  expect(chooser.view().errors).toEqual([]);
+});
+
 it('stops a ticker that is no longer listed, and goes on with it when it is back', async () => {
   const { lists, recorded, chooser, nextHour, recorder } = setup([BINANCE, OKX]);
   lists[BINANCE] = [crypto('BTCUSDT', 'BTC', 200 * M)];
@@ -549,6 +564,22 @@ it('stops a ticker recorded in its own unit before it starts in that of Binance'
   expect(now.id).not.toBe(old.id);
   expect(storage.markets.nameOf(old.id)).toBe('Hyperliquid usdm kPEPE');
   expect(storage.markets.nameOf(now.id)).toBe('Hyperliquid usdm kPEPE ×1000');
+});
+
+it('stores a ticker apart when its exchange begins to count it in another unit', async () => {
+  // Rule: prices of two units never mix in one market.
+  const { lists, chooser, recorder, nextHour } = setup([BINANCE, OKX]);
+  lists[BINANCE] = [crypto('1000PEPEUSDT', '1000PEPE', 100 * M)];
+  const swap = 'PEPE-USDT-SWAP';
+  lists[OKX] = [ticker(swap, 'PEPE', { price: 0.1 })];
+  await chooser.run();
+  const onOkxNow = () => recorder.markets().filter(({ symbol }) => symbol === swap);
+  const [old] = onOkxNow();
+  expect(old).toMatchObject({ base: '1000PEPE', scale: 1000 });
+  lists[OKX] = [ticker(swap, '1000PEPE')];
+  await nextHour();
+  expect(onOkxNow()).toMatchObject([{ base: '1000PEPE', scale: 1 }]);
+  expect(onOkxNow()[0]!.id).not.toBe(old!.id);
 });
 
 it('gives a recorded ticker the name of its coin without a new stream', async () => {

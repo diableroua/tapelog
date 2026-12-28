@@ -169,6 +169,33 @@ it('stops only the USD-M tickers outside Binance in a database of version 6, and
   );
 });
 
+it('keeps every row of a version 5 database, those of tickers that the upgrade stops too', () => {
+  // Rule: no stored row is lost at the upgrade.
+  const db = new DatabaseSync(':memory:');
+  for (const migration of MIGRATIONS.slice(0, 5)) db.exec(migration);
+  // A row in each table for BTCUSDT, which goes on, for OKX, which stops, and for spot, stopped by the user.
+  db.exec(`INSERT INTO markets (id, exchange, type, symbol, base, contractSize, tickSize, baseStep, recorded) VALUES
+      (4, 'OKX', 'usdm', 'BTC-USDT-SWAP', 'BTC', 0.01, 0.1, 10, 1), (9, 'Binance', 'spot', 'BTCUSDT', 'BTC', NULL, 0.1, 10, 0)`);
+  for (const id of [0, 4, 9]) {
+    db.exec(`INSERT INTO segments (market, firstId, lastId, fromTs, toTs) VALUES (${id}, 'a', 'b', 100, 200);
+      INSERT INTO bars (market, ts, open, high, low, close) VALUES (${id}, 0, 5, 7, 4, 6);
+      INSERT INTO cells (market, minute, level, buyUsd, sellUsd, trades) VALUES (${id}, 0, 5, 10, 20, 3);
+      INSERT INTO series (market, knownTs, side, startTs, usd) VALUES (${id}, 150, 1, 100, 30);
+      INSERT INTO rankLog (market, knownTs, side, size, effect, sizeClass) VALUES (${id}, 150, 1, 2, 3, 0);
+      INSERT INTO marks (market, ts, price, direction) VALUES (${id}, 150, 6, -1)`);
+  }
+  db.exec('PRAGMA user_version = 5');
+  const tables = ['segments', 'bars', 'cells', 'series', 'rankLog', 'marks'];
+  const rows = () => tables.map((table) => db.prepare(`SELECT * FROM ${table}`).all());
+  const before = rows();
+  expect(before.map(({ length }) => length)).toEqual([3, 3, 3, 3, 3, 3]);
+
+  const { markets } = openStorage(db);
+  expect(rows()).toEqual(before);
+  expect(markets.ids()).toEqual([0, 1, 4, 9]);
+  expect(markets.list().map(({ id }) => id)).toEqual([0, 1]);
+});
+
 it('replaces the chosen coins, and tells a count of zero from none', () => {
   const { coins, close } = openMemory();
   coins.replace([
