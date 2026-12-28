@@ -22,5 +22,7 @@ export function scaleTo(base: string, ticker: Ticker): number | undefined {
 
 /** Whether two prices in the same unit can be of the same asset. */
 export function isSamePrice(price: number, reference: number): boolean {
-  return Math.max(price, reference) <= MAX_PRICE_RATIO * Math.min(price, reference);
+  const ratio = Math.max(price, reference) / Math.min(price, reference);
+  // Rounded so that 0.9 / 0.6 is 1.5, not 1.5000000000000002.
+  return Number(ratio.toPrecision(12)) <= MAX_PRICE_RATIO;
 }

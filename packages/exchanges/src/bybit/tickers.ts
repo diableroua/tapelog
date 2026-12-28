@@ -4,7 +4,7 @@ export interface RawInstrument {
   symbol: string;
   contractType: string;
   status: string;
-  /** With the multiplier prefix: 1000BONK for 1000BONKUSDT. */
+  /** With the multiplier, mostly in front: 1000BONK for 1000BONKUSDT, but SHIB1000 for SHIB1000USDT. */
   baseCoin: string;
   quoteCoin: string;
   /** A number as text with trailing zeros, such as "0.10". */
@@ -20,6 +20,9 @@ export interface RawTicker {
 const isOffered = ({ contractType, quoteCoin, status }: RawInstrument) =>
   contractType === 'LinearPerpetual' && quoteCoin === 'USDT' && status === 'Trading';
 
+/** SHIB1000 is priced per 1000 SHIB, which other exchanges call 1000SHIB. */
+const baseOf = (baseCoin: string) => baseCoin.replace(/^(.*\D)(10{3,})$/, '$2$1');
+
 /** Trading perpetuals settled in USDT, the most traded first. Sizes are in coins. */
 export function toTickers(instruments: RawInstrument[], tickers: RawTicker[]): Ticker[] {
   const bySymbol = new Map(tickers.map((ticker) => [ticker.symbol, ticker]));
@@ -33,7 +36,7 @@ export function toTickers(instruments: RawInstrument[], tickers: RawTicker[]): T
       return [
         {
           symbol,
-          base: baseCoin,
+          base: baseOf(baseCoin),
           contractSize: null,
           tickSize,
           price,

@@ -39,6 +39,9 @@ it.each([
   [0.24, 0.174, true], // INIT on OKX and Binance
   [59.1, 113.27, false], // QNT on OKX and Binance
   [150, 100, true],
+  [0.9, 0.6, true], // exactly 1.5, a little more in floating point
+  [1.8, 1.2, true],
+  [0.027, 0.018, true],
   [150.01, 100, false],
 ])('compares the prices %d and %d', (price, reference, same) => {
   expect(isSamePrice(price, reference)).toBe(same);

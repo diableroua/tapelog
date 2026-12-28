@@ -19,6 +19,14 @@ it('takes in a coin from the upper limit on', () => {
   expect(nextCoins([], found, limits, T)).toEqual([{ base: 'IN', belowMs: null, checkedTs: T }]);
 });
 
+it('keeps a chosen coin at the upper limit or above once', () => {
+  for (const usd of [100_000_000, 150_000_000]) {
+    expect(nextCoins(chosen(5 * HOUR), turnover(usd), limits, T + HOUR)).toEqual(
+      chosen(null, T + HOUR),
+    );
+  }
+});
+
 it('counts nothing for a chosen coin that is not below the lower limit', () => {
   for (const usd of [60_000_000, 50_000_000]) {
     expect(nextCoins(chosen(5 * HOUR), turnover(usd), limits, T + HOUR)).toEqual(

@@ -20,7 +20,8 @@ export type Ticker = Instrument & {
   /**
    * The priced unit of the coin, with any multiplier prefix: BTC for BTCUSDT and BTCUSD_PERP, 1000PEPE on Binance
    * and Bybit, kPEPE on Hyperliquid normalized to 1000PEPE by its connector, PEPE on OKX. The same base means the
-   * same priced unit on every exchange.
+   * same priced unit on every exchange, but not always the same asset: a name can be another one, so prices are
+   * compared too.
    */
   base: string;
   tickSize: number;

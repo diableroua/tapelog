@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { settle } from '../testing/fakeTime.ts';
 import { BybitExchange } from './BybitExchange.ts';
 import { readFixture } from './fixtures/readFixture.ts';
-import type { RawInstrument, RawTicker } from './tickers.ts';
+import { toTickers, type RawInstrument, type RawTicker } from './tickers.ts';
 
 // Fake time also drops what a test leaves waiting, so that its requests cannot reach the next test's fetch.
 beforeEach(() => {
@@ -61,6 +61,29 @@ it('offers trading USDT perpetuals, reading every page of instruments', async ()
       price: 0.00192,
       volumeUsd: 2581921.8474,
     },
+  ]);
+});
+
+it('puts a multiplier that follows the name of the coin in front of it', () => {
+  const names = ['SHIB1000', '1000BONK', 'US100', 'H100'];
+  const instruments = names.map((name) => ({
+    symbol: `${name}USDT`,
+    contractType: 'LinearPerpetual',
+    status: 'Trading',
+    baseCoin: name,
+    quoteCoin: 'USDT',
+    priceFilter: { tickSize: '0.000001' },
+  }));
+  const tickers = names.map((name, i) => ({
+    symbol: `${name}USDT`,
+    lastPrice: '0.003044',
+    turnover24h: String(names.length - i),
+  }));
+  expect(toTickers(instruments, tickers).map(({ symbol, base }) => [symbol, base])).toEqual([
+    ['SHIB1000USDT', '1000SHIB'],
+    ['1000BONKUSDT', '1000BONK'],
+    ['US100USDT', 'US100'],
+    ['H100USDT', 'H100'],
   ]);
 });
 
