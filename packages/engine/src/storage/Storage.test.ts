@@ -329,16 +329,16 @@ it('names a stored spot or COIN-M ticker with its type, so that it is not taken 
   ]);
 });
 
-it('stores a new ticker apart from a stopped spot one of the same symbol, which stays as it was', () => {
-  const { markets, rows } = storedMarkets(
-    `(2, 'Binance', 'spot', 'BTCUSDT', 1, 'BTC', NULL, 0.01, 10, 0)`,
-  );
-  const spot = rows();
+it('stores a new ticker apart from stopped spot and COIN-M ones of the same symbol, which stay as they were', () => {
+  const { markets, rows } = storedMarkets(`
+    (2, 'Binance', 'spot', 'BTCUSDT', 1, 'BTC', NULL, 0.01, 10, 0),
+    (3, 'Binance', 'coinm', 'BTCUSDT', 1, 'BTC', 100, 0.1, 10, 0)`);
+  const others = rows();
   const ticker = { exchange: 'Binance', symbol: 'BTCUSDT', base: 'BTC', contractSize: null };
   const id = markets.add({ ...ticker, scale: 1, tickSize: 0.1, baseStep: 10 });
-  expect(id).not.toBe(2);
+  expect([2, 3]).not.toContain(id);
   expect(rows()).toEqual([
-    ...spot,
+    ...others,
     expect.objectContaining({ id, type: 'usdm', symbol: 'BTCUSDT', recorded: 1 }),
   ]);
   // Only the storage knows the column.

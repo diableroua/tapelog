@@ -166,8 +166,55 @@ test('offers only the recorded coins, with their turnover', async ({ page }) => 
   ]);
 });
 
+test('does not offer a coin that is chosen but not recorded', async ({ page }) => {
+  await page.route(/\/api\/coins\?/, async (route) => {
+    const response = await route.fetch();
+    const view = (await response.json()) as { coins: object[] };
+    const coins = [{ base: 'SOL', volumeUsd: 300_000_000 }, ...view.coins];
+    await route.fulfill({ json: { ...view, coins } });
+  });
+  await Promise.all([page.waitForResponse(/\/api\/coins\?/), page.reload()]);
+  await page.getByRole('combobox', { name: 'Coin' }).click();
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
+    'BTC 200M / 24h · 1 exch.',
+  ]);
+});
+
+/** A message of the live stream, as the service sends it. */
+const message = (status: object[]) => `data: ${JSON.stringify({ status, series: [] })}\n\n`;
+
+test('asks for the tickers once when the live status names others than the list', async ({
+  page,
+  terminal,
+}) => {
+  const response = await page.request.get(`${terminal.url}/api/status`);
+  const [btc] = (await response.json()) as { market: number }[];
+  const other = { ...btc, market: 99 };
+  const priced = (price: number) => message([{ ...btc, price }, other]);
+  // First what the list has. Then the service has started 99, which the list never gets: the difference stays.
+  const messages = [message([btc!]), message([btc!]), ...[1, 2, 3, 4].map(priced)];
+  // The page that is open already would hear these messages too, and ask once itself.
+  await page.goto('about:blank');
+  await page.route(/\/api\/stream/, (route) =>
+    route.fulfill({
+      contentType: 'text/event-stream',
+      body: `retry: 600000\n\n${messages.join('')}`,
+    }),
+  );
+  let asked = 0;
+  page.on('request', (request) => {
+    if (request.url().includes('/api/markets?')) asked += 1;
+  });
+  await page.goto(terminal.url);
+  await expect(windowOf(page, 'Status').getByText('4.0', { exact: true })).toBeVisible();
+  // Whatever the page has asked for before this answer has been counted.
+  await page.evaluate(() => fetch('/api/layout'));
+  expect(asked).toBe(1);
+});
+
 test('says that a coin is not recorded, and offers no way to record it', async ({ page }) => {
   await expectTape(page, [SELL_300K, BUY_200K]);
+  await expect(recordingButtons(page)).toHaveCount(0);
   // As after the coin on the screen has left the recording. OTHER is listed by the other exchanges.
   await page.evaluate(() => localStorage.setItem('tapelog.filters', '{"view":{"base":"OTHER"}}'));
   await page.reload();
@@ -356,6 +403,8 @@ test('tells in the coin list what failed in the check, where it cannot be chosen
   // The tooltip keeps the same text while it is closed.
   const note = page.getByText(text, { exact: true }).and(page.locator(':not([role=tooltip])'));
   await expect(note).toBeInViewport({ ratio: 1 });
+  const coins = (await list.boundingBox())!;
+  expect((await note.boundingBox())!.y).toBeGreaterThanOrEqual(coins.y + coins.height);
   await expect(coin).toHaveAccessibleDescription(text);
   await expect(list).not.toContainText('No complete check');
   expect(await placesOfFilters()).toEqual(places);
@@ -431,11 +480,13 @@ test('keeps the filters in their places when the check of the coins fails', asyn
   await filled();
   const without = await placesByWidth();
 
-  errors = ['OKX: timeout'];
-  await page.reload();
-  await expect(filters.getByRole('img', { name: 'Warning' })).toBeVisible();
-  await filled();
-  expect(await placesByWidth()).toEqual(without);
+  for (const error of ['OKX: timeout', `OKX: ${'getaddrinfo ENOTFOUND www.okx.com '.repeat(20)}`]) {
+    errors = [error];
+    await page.reload();
+    await expect(filters.getByRole('img', { name: 'Warning' })).toBeVisible();
+    await filled();
+    expect(await placesByWidth()).toEqual(without);
+  }
 });
 
 test('keeps a long price apart from the name of its ticker', async ({ page, terminal }) => {
@@ -581,8 +632,11 @@ test.describe('after trades were lost', () => {
           ...(scale === 1 ? [] : [unit]),
           head.locator('label'),
           head.getByLabel('Min $K'),
-        ])
+        ]) {
           await expect(whole).toBeInViewport({ ratio: 1 });
+          // Nor is its text cut inside a box that has got smaller.
+          expect(await whole.evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
+        }
       }
       await head.getByText(exchange, { exact: true }).hover();
       await expect(page.getByRole('tooltip')).toHaveText(`${exchange} ${symbol}`);

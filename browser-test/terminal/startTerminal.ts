@@ -23,7 +23,8 @@ export async function startTerminal(dir: string, history: History) {
   const url = await Promise.race([
     once(child, 'message').then(([address]) => address as string),
     ended.then(([code]) => {
-      throw new Error(`The terminal did not start (${code}), see ${logFile}`);
+      const lastLines = readFileSync(logFile, 'utf8').slice(-1000);
+      throw new Error(`The terminal did not start (${code}), see ${logFile}\n${lastLines}`);
     }),
   ]);
   return {

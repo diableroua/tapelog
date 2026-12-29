@@ -166,6 +166,18 @@ it('compares prices with the coin of Binance, not with a stock of its name that 
   expect(recorded()).toEqual(['Binance ONUSDT', 'Bybit ONUSDT']);
 });
 
+it('takes no price of a stock for that of a coin of its name whose price Binance does not give', async () => {
+  const { lists, recorded, chooser } = setup([BINANCE, OKX]);
+  lists[BINANCE] = [
+    { ...crypto('ONUSDT', 'ON', 110 * M), price: null },
+    ticker('ONUSD1', 'ON', { price: 100, volumeUsd: 500 * M, isCrypto: false }),
+  ];
+  lists[OKX] = [ticker('ON-USDT-SWAP', 'ON', { price: 100 })];
+  await chooser.run();
+  expect(recorded()).toEqual([]);
+  expect(logged()).toContainEqual(expect.stringMatching(/^OKX ON-USDT-SWAP is not .* unknown$/));
+});
+
 it('records a ticker in another unit of the coin in that of Binance', async () => {
   const { lists, chooser, recorder } = setup();
   lists[BINANCE] = [crypto('1000PEPEUSDT', '1000PEPE', 100 * M, 0.004)];

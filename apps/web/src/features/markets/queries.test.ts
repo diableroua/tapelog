@@ -42,10 +42,32 @@ const watch = async () => {
   return {
     ids: () => markets.getCurrentResult().data?.map(({ id }) => id),
     markets: () => markets.getCurrentResult().data,
+    coins: () => coins.getCurrentResult().data,
     volume: () => coins.getCurrentResult().data?.coins[0]?.volumeUsd,
     stop: () => stops.forEach((stop) => stop()),
   };
 };
+
+const asked = (path: string) =>
+  vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes(`/api/${path}`)).length;
+
+it('asks for the tickers and the coins every minute, and keeps a list that did not change', async () => {
+  const screen = await watch();
+  const first = [screen.markets(), screen.coins()];
+  expect(first).toEqual([[market(1)], expect.objectContaining({ checkedTs: 1 })]);
+  const counts = () => [asked('markets'), asked('coins')];
+  expect(counts()).toEqual([1, 1]);
+  await vi.advanceTimersByTimeAsync(59_999);
+  expect(counts()).toEqual([1, 1]);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(counts()).toEqual([2, 2]);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(counts()).toEqual([3, 3]);
+  // The answers were new objects with the same values.
+  expect(screen.markets()).toBe(first[0]);
+  expect(screen.coins()).toBe(first[1]);
+  screen.stop();
+});
 
 it('asks again every minute for what the server records, keeping what did not change', async () => {
   const screen = await watch();
@@ -68,18 +90,16 @@ it('asks at once when the live status names other markets than the list', async 
   followLive(client, '1'); // the list is not there yet: the first request brings it
   expect(fetch).not.toHaveBeenCalled();
   const screen = await watch();
-  const asked = () =>
-    vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('markets'));
   followLive(client, null); // no message of the stream yet
   followLive(client, '1'); // the same markets
   await vi.advanceTimersByTimeAsync(0);
-  expect(asked()).toHaveLength(1);
+  expect(asked('markets')).toBe(1);
 
   recorded = [market(2), market(3)]; // the server stopped 1 and started two
   followLive(client, '2,3');
   await vi.advanceTimersByTimeAsync(0);
   expect(screen.ids()).toEqual([2, 3]);
-  expect(asked()).toHaveLength(2);
+  expect(asked('markets')).toBe(2);
 
   recorded = []; // the server stopped the last ones
   followLive(client, '');

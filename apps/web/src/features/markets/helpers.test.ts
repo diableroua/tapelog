@@ -127,6 +127,7 @@ it('names the first five errors of a check and counts the others', () => {
     });
   const start = 'No complete check of the coins since the start of the service: e1; e2; e3; e4; e5';
   expect(textOf(5)).toBe(start);
+  expect(textOf(6)).toBe(`${start}; and 1 more`);
   expect(textOf(7)).toBe(`${start}; and 2 more`);
 });
 

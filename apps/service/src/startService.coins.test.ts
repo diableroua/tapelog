@@ -91,6 +91,18 @@ it('connects the four exchanges, Binance first', async () => {
   }
 });
 
+it('knows the exchanges by the names of their real connectors', async () => {
+  // The fakes above only repeat these names.
+  const real = await vi.importActual<typeof import('@tapelog/exchanges')>('@tapelog/exchanges');
+  const connectors = [
+    new real.BinanceExchange({} as ConstructorParameters<typeof real.BinanceExchange>[0]),
+    new real.OkxExchange(),
+    new real.BybitExchange(),
+    new real.HyperliquidExchange(),
+  ];
+  expect(connectors.map(({ name }) => name)).toEqual(['Binance', 'OKX', 'Bybit', 'Hyperliquid']);
+});
+
 it('checks the coins at the start and every hour, by the limits of the environment', async () => {
   vi.stubEnv('TAPELOG_COIN_IN_USD', '300');
   vi.stubEnv('TAPELOG_COIN_OUT_USD', '200');

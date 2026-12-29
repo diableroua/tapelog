@@ -226,6 +226,14 @@ it('neither starts nor stops a ticker, and goes on after a page of an old versio
   const add = '/api/markets?exchange=Binance&type=usdm&symbol=BTCUSDT';
   expect(await call('POST', add, own)).toEqual(unknown);
   expect(await call('DELETE', '/api/markets?market=0', own)).toEqual(unknown);
+  // Only the marks and the layout can be changed through the API.
+  const paths = ['status', 'exchanges', 'markets', 'tickers', 'coins', 'levels', 'level', 'series'];
+  const query = 'exchange=Binance&symbol=BTCUSDT&market=0';
+  for (const path of paths)
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'])
+      expect(await call(method, `/api/${path}?${query}`, own), `${method} ${path}`).toEqual(
+        unknown,
+      );
   const { code, body } = await call('GET', '/api/markets');
   expect([code, JSON.parse(body)]).toEqual([200, [market]]);
 });
