@@ -81,7 +81,8 @@ export const liveIdsOf = ({
     : null;
 
 /** Why no window has data of the coin. Nobody starts a recording on the screen, so this asks for none. */
-export function absenceOfCoin(markets: Market[], base: string) {
+export function absenceOfCoin(markets: Market[], base: string, hasColumns: boolean) {
+  if (!hasColumns) return 'Every exchange is hidden. Tick one in the filters.';
   if (!base) return 'Choose a coin in the filters';
   const isRecorded = markets.some((market) => market.base === base);
   return isRecorded

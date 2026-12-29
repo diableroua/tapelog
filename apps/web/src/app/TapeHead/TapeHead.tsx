@@ -3,6 +3,7 @@ import { tip } from '../../components';
 import { MinSizeInput } from '../../features/filters';
 import { Connection, StatusMark } from '../../features/status';
 import { unitNote, type Period } from '../../lib';
+import styles from './TapeHead.module.css';
 
 interface Props {
   exchange: string;
@@ -24,7 +25,7 @@ export function TapeHead({ exchange, market, minUsd, period, onMinUsd, nameId }:
     <>
       <Connection market={market.id} />
       <StatusMark market={market.id} period={period} />
-      <span id={nameId}>
+      <span id={nameId} className={styles.name}>
         {exchange} {market.symbol}
       </span>
       {unit && <small {...tip(unit.hint)}>{unit.text}</small>}

@@ -181,19 +181,24 @@ test('says that a coin is not recorded, and offers no way to record it', async (
   await expect(recordingButtons(page)).toHaveCount(0);
 });
 
-test('says in the status that the coin is recorded only on hidden exchanges', async ({ page }) => {
+test('says in every window that the coin or all columns are hidden', async ({ page }) => {
   await expectTape(page, [SELL_300K, BUY_200K]);
+  const expectText = async (text: string) => {
+    for (const name of ['Levels', 'Status', 'Marks'])
+      await expect(windowOf(page, name)).toContainText(text);
+  };
   await windowOf(page, 'Filters').getByLabel('Binance').click();
-  await expect(windowOf(page, 'Status')).toContainText(
-    'BTC is not recorded on the exchanges shown',
-  );
+  await expectText('BTC is not recorded on the exchanges shown');
+  for (const name of ['OKX', 'Bybit', 'Hyperliquid'])
+    await windowOf(page, 'Filters').getByLabel(name).click();
+  await expectText('Every exchange is hidden. Tick one in the filters.');
 });
 
 /**
- * Opens the page with BTC and ETH in the coin list, BTC first, and a coin on the screen that is neither. ETH is known to
- * this page alone. The clock of the page is moved on to its next question for the lists, never waited for.
+ * Opens the page with BTC and ETH in the coin list, BTC first, then `more` coins without a turnover, and a coin on the
+ * screen that is none of them. BTC alone is known to the service. The clock of the page is moved on to its next question for the lists, never waited for.
  */
-async function openTwoCoins(page: Page) {
+async function openTwoCoins(page: Page, more: string[] = []) {
   const usd: Record<string, number> = { BTC: 200_000_000, ETH: 100_000_000 };
   await page.route(/\/api\/coins\?/, (route) =>
     route.fulfill({
@@ -208,7 +213,8 @@ async function openTwoCoins(page: Page) {
     const response = await route.fetch();
     const [btc] = (await response.json()) as { id: number }[];
     const eth = { ...btc, id: 99, symbol: 'ETHUSDT', base: 'ETH' };
-    await route.fulfill({ json: 'ETH' in usd ? [btc, eth] : [btc] });
+    const others = more.map((base, i) => ({ ...btc, id: 100 + i, symbol: `${base}USDT`, base }));
+    await route.fulfill({ json: [btc, ...('ETH' in usd ? [eth] : []), ...others] });
   });
   await page.evaluate(() => localStorage.setItem('tapelog.filters', '{"view":{"base":"OTHER"}}'));
   await page.clock.install();
@@ -219,7 +225,11 @@ async function openTwoCoins(page: Page) {
   await page.clock.fastForward(MINUTE);
   await coin.click();
   const options = page.getByRole('listbox').getByRole('option');
-  await expect(options).toHaveText([/^BTC 200M/, /^ETH 100M/]);
+  await expect(options).toHaveText([
+    /^BTC 200M/,
+    /^ETH 100M/,
+    ...more.map((base) => `${base} 1 exch.`),
+  ]);
   const highlighted = page.getByRole('listbox').getByRole('option', { selected: true });
   await expect(highlighted).toHaveText(/^BTC/);
   return { usd, coin, options, highlighted };
@@ -233,6 +243,32 @@ test('chooses the highlighted coin after new data has turned the list round', as
   await expect(highlighted).toHaveText(/^BTC/);
   await coin.press('Enter');
   await expect(coin).toHaveValue('BTC');
+});
+
+test('leaves the scrolled coin list where it is when new data comes, until an arrow key', async ({
+  page,
+}) => {
+  const more = Array.from({ length: 48 }, (_, i) => `C${i}`);
+  const { usd, coin, options, highlighted } = await openTwoCoins(page, more);
+  const list = page.getByRole('listbox');
+  await list.hover();
+  await page.mouse.wheel(0, 300);
+  /** The place on the screen of a coin in the middle of the list, where the pointer aims. */
+  const placeOf = async () => (await options.filter({ hasText: /^C20 / }).boundingBox())!.y;
+  await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBe(300);
+  const place = await placeOf();
+
+  usd.ETH = 300_000_000;
+  await page.clock.fastForward(MINUTE);
+  await expect(options.first()).toHaveText(/^ETH 300M/);
+  await expect(highlighted).toHaveText(/^BTC/);
+  // A scroll would have come right after the new order.
+  expect(await placeOf()).toBe(place);
+  await expect(highlighted).not.toBeInViewport();
+
+  await coin.press('ArrowDown');
+  await expect(highlighted).toHaveText(/^C0 /);
+  await expect(highlighted).toBeInViewport({ ratio: 1 });
 });
 
 test('highlights the first coin when the highlighted one leaves the list', async ({ page }) => {
@@ -352,6 +388,34 @@ test('marks a converted ticker in the title of its tape and in the status', asyn
     await expect(place.getByText('×1000', { exact: true })).toHaveAccessibleDescription(
       'Prices are converted to the unit of Binance: ×1000',
     );
+  }
+});
+
+test('keeps the field for the smallest size whole in a narrow title', async ({ page }) => {
+  let scale = 1;
+  // A long name, as OKX gives them.
+  await page.route(/\/api\/markets\?/, async (route) => {
+    const response = await route.fetch();
+    const markets = (await response.json()) as object[];
+    const okx = { exchange: 'OKX', symbol: 'PEPE-USDT-SWAP', scale };
+    await route.fulfill({ json: markets.map((market) => ({ ...market, ...okx })) });
+  });
+  await page.clock.install();
+  await page.reload();
+  // The name of the window stays whole for a screen reader.
+  const head = page
+    .getByRole('region', { name: 'OKX PEPE-USDT-SWAP', exact: true })
+    .locator('header');
+  for (scale of [1, 1000]) {
+    await page.clock.fastForward(MINUTE); // to the next question for the markets
+    await expect(head.getByText('×1000', { exact: true })).toHaveCount(scale === 1 ? 0 : 1);
+    for (const width of [1366, 1536]) {
+      await page.setViewportSize({ width, height: 768 });
+      await expect(head.locator('label')).toBeInViewport({ ratio: 1 });
+      await expect(head.getByLabel('Min $K')).toBeInViewport({ ratio: 1 });
+      if (scale !== 1)
+        await expect(head.getByText('×1000', { exact: true })).toBeInViewport({ ratio: 1 });
+    }
   }
 });
 

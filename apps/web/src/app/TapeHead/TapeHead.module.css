@@ -1,0 +1,6 @@
+/* Gives way in a narrow title, so that the signs and the field stay whole. */
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

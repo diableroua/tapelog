@@ -3,7 +3,6 @@ import type { Market } from '../../api';
 import { useStore, type Store } from '../../hooks';
 import type { Filters } from '../../features/filters';
 import { LevelsGrid, lineOf, type LevelChoice, type LevelQuery } from '../../features/levels';
-import { absenceOfCoin } from '../../features/markets';
 import { Ticker } from '../../features/status';
 import { ColumnHead } from '../ColumnHead';
 import type { LevelsState } from '../LevelsSource';
@@ -22,6 +21,8 @@ interface Props {
   filters: Filters;
   /** Undefined while the step is unknown: then no column has levels. */
   query: LevelQuery | undefined;
+  /** Said when there is nothing to show. */
+  absence: string;
   /** Market with levels of each column, null for a column without the shared step. */
   levelMarkets: (number | null)[];
   /** The first of them. */
@@ -41,6 +42,7 @@ export function LevelsBoard({
   base,
   filters,
   query,
+  absence,
   levelMarkets,
   reference,
   selected,
@@ -53,9 +55,6 @@ export function LevelsBoard({
   const { data: view, error } = useStore(levels, (value) => value);
   const primary = columns.find(({ market }) => market)?.market;
   const columnOf = (market: Market) => view?.columns.find((column) => column.market === market.id);
-  const nothing = columns.length
-    ? absenceOfCoin(markets, base)
-    : 'Every exchange is hidden. Tick one in the filters.';
 
   return (
     <div className={styles.board} style={{ '--columns': columns.length } as CSSProperties}>
@@ -77,7 +76,7 @@ export function LevelsBoard({
         />
       ))}
       {reference === undefined || !query ? (
-        <p className={styles.nothing}>{nothing}</p>
+        <p className={styles.nothing}>{absence}</p>
       ) : (
         <LevelsGrid
           // Levels of another step or reference are other prices: focus and highlight start over.

@@ -51,6 +51,8 @@ export function SearchSelect({
   const [text, setText] = useState<string | null>(null);
   /** The value of the highlighted option: new data can move it to another row. */
   const [highlighted, setHighlighted] = useState<string | null>(null);
+  /** Counts what the user did to the highlight. */
+  const [moves, setMoves] = useState(0);
   const listId = useId();
   const noteId = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -66,16 +68,21 @@ export function SearchSelect({
   useLayoutEffect(() => {
     popover.current?.showPopover();
   }, [isOpen]);
+  // Only after the user's own move: under new data the list stays where it was scrolled to.
   // In braces: some browsers return a promise here, and React takes what an effect returns for its cleanup.
   useEffect(() => {
-    list.current?.children[active]?.scrollIntoView({ block: 'nearest' });
-  }, [active]);
+    list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
+  }, [moves]);
 
+  const highlight = (next: string | null) => {
+    setHighlighted(next);
+    setMoves(moves + 1);
+  };
   const open = (next: string) => {
     setText(next);
-    setHighlighted(null);
+    highlight(null);
   };
-  const highlight = (row: number) => setHighlighted(options[row]?.value ?? null);
+  const highlightRow = (row: number) => highlight(options[row]?.value ?? null);
   const choose = (option: Option | undefined) => {
     if (!option) return;
     input.current?.blur();
@@ -84,8 +91,8 @@ export function SearchSelect({
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Enter') choose(options[active]);
     else if (event.key === 'Escape') input.current?.blur();
-    else if (event.key === 'ArrowDown') highlight(Math.min(active + 1, options.length - 1));
-    else if (event.key === 'ArrowUp') highlight(Math.max(active - 1, 0));
+    else if (event.key === 'ArrowDown') highlightRow(Math.min(active + 1, options.length - 1));
+    else if (event.key === 'ArrowUp') highlightRow(Math.max(active - 1, 0));
     else return;
     event.preventDefault();
   };

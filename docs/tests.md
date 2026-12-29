@@ -19,7 +19,7 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 | apps/web | 56 | 0 | 0 | 1 |
 | apps/research | 7 | 0 | 0 | 0 |
 | Root rules | 3 | 0 | 0 | 0 |
-| browser-test | 24 | 0 | 0 | 0 |
+| browser-test | 26 | 0 | 0 | 0 |
 
 Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of 87 mutants surviving. On the integrated branch, the mutants that survived in phase 1 and one or more for every test added in phase 2 ran again: 70 mutants, 65 killed by the tests they target, 5 surviving: C25, DL5 and FD3 equivalent (see below), S31b and S32 open. A proven row can still have a narrower open part; those are listed under "Open items".
 
@@ -240,7 +240,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | The coin list offers only recorded coins: from the start of the name first, then by turnover, an unknown one last and without a number; each exchange counted once | `features/markets/helpers.test.ts:67` | proven, mutations pending |
 | A failed check is named with the time of the last complete one, with its date and time, or the start of the service | `features/markets/helpers.test.ts:104` | proven, mutations pending |
 | The text of a failed check names the first five errors and counts the others | `features/markets/helpers.test.ts:121` | proven, mutations pending |
-| The hints for a coin that is not recorded ask for no recording | `features/markets/helpers.test.ts:150` | proven, mutations pending |
+| The hints for a coin that is not recorded ask for no recording; without a column they say that every exchange is hidden | `features/markets/helpers.test.ts:150` | proven, mutations pending |
 | A converted ticker is marked with its scale (`unitNote`) | `lib/unitNote.test.ts:4` | proven, mutations pending |
 | The highlight of an open list belongs to an option, not to a row; the first row when that option is gone (`highlightedIndex`) | `components/SearchSelect/helpers.test.ts:6,12` | proven, mutations pending |
 | Tickers and coins are asked for every minute, an unchanged list stays the same object; the server keeps the markets until the page is written | `features/markets/queries.test.ts:50,91` | proven, mutations pending |
@@ -279,25 +279,27 @@ The main scenario in Chromium, run by `pnpm test:browser` and not by `pnpm test`
 | The page opens with its windows and shows the ticker, the tape and the levels of the recorded trades, with visits held and broken | `terminal.browser.ts:83` | proven (B1–B3, B21) |
 | The coin list offers only the recorded coins, with their turnover | `terminal.browser.ts:160` | proven, mutations pending |
 | A coin that is not recorded is said to be so in the windows, and no button starts or stops a recording | `terminal.browser.ts:169` | proven, mutations pending |
-| In place of a saved spot view the first recorded coin opens with its levels, and there is no choice of the market type | `terminal.browser.ts:250` | proven (US29) |
-| A failed check is a warning sign with its text in the tooltip, and moves no filter, however long the text | `terminal.browser.ts:263` | proven, mutations pending |
-| The sign of a failed check moves no filter at any width from 1100 to 1220 px, where the last filters begin to fit the first line, nor at 1600 px | `terminal.browser.ts:358` | proven, mutations pending |
-| The text of a failed check stands below the coins of the open list, which a click on the sign opens; it describes the field, wraps, is never chosen, and moves no filter | `terminal.browser.ts:289` | proven, mutations pending |
-| New data that turns the coin list round leaves the highlight on its coin, which Enter chooses; when the coin leaves the list, the first one is highlighted and chosen | `terminal.browser.ts:228,238` | proven, mutations pending |
-| The status says that a coin is recorded only on hidden exchanges | `terminal.browser.ts:184` | proven, mutations pending |
-| `×1000` stands in the title of the tape, outside the name of the window, and in the status, with its tooltip | `terminal.browser.ts:338` | proven, mutations pending |
-| A long price does not touch the name of its ticker | `terminal.browser.ts:400` | proven, mutations pending |
+| In place of a saved spot view the first recorded coin opens with its levels, and there is no choice of the market type | `terminal.browser.ts:286` | proven (US29) |
+| A failed check is a warning sign with its text in the tooltip, and moves no filter, however long the text | `terminal.browser.ts:299` | proven, mutations pending |
+| The sign of a failed check moves no filter at any width from 1100 to 1220 px, where the last filters begin to fit the first line, nor at 1600 px | `terminal.browser.ts:422` | proven, mutations pending |
+| The text of a failed check stands below the coins of the open list, which a click on the sign opens; it describes the field, wraps, is never chosen, and moves no filter | `terminal.browser.ts:325` | proven, mutations pending |
+| New data that turns the coin list round leaves the highlight on its coin, which Enter chooses; when the coin leaves the list, the first one is highlighted and chosen | `terminal.browser.ts:238,274` | proven, mutations pending |
+| The levels, the status and the marks say with one text that a coin is recorded only on hidden exchanges, or that every exchange is hidden | `terminal.browser.ts:184` | proven, mutations pending |
+| New data never scrolls the open coin list, an arrow key does | `terminal.browser.ts:248` | proven, mutations pending |
+| In a narrow title of a tape the name gives way: `×1000` and the field for the smallest size stay whole at 1366 and 1536 px | `terminal.browser.ts:394` | proven, mutations pending |
+| `×1000` stands in the title of the tape, outside the name of the window, and in the status, with its tooltip | `terminal.browser.ts:374` | proven, mutations pending |
+| A long price does not touch the name of its ticker | `terminal.browser.ts:464` | proven, mutations pending |
 | The service checks the coins by itself at the start | `terminal/main.ts` (every test waits for the turnover of BTC) | proven, mutations pending |
 | A clicked level lists its visits with their results and its largest series, and the tape names it as the chosen one | `terminal.browser.ts:113` | proven (B22, B28) |
 | A live trade reaches the tape, the price and, at the next refresh, the levels without a reload | `terminal.browser.ts:129` | proven (B4, B5, B18, B19) |
 | The minimum size changes the rows of the tape and stays after a reload | `terminal.browser.ts:145` | proven (B6, B7) |
-| A window is a region named after its title | `terminal.browser.ts:414` | proven (B29) |
-| A close button names the window it closes | `terminal.browser.ts:420` | proven (B30) |
-| A splitter names the windows on both its sides and says how it lies | `terminal.browser.ts:427` | proven (B31) |
-| A marked row of the tape says why it is marked, not only by its colour | `terminal.browser.ts:451` | proven (B32) |
-| A window dropped at an edge splits the place of the other; windows moved, resized and closed keep their places after a reload | `terminal.browser.ts:468` | proven (B8–B12, B20) |
-| Lost trades show as a gap: its time in the status and on the warning of the tape, "≥" volumes, an exchange that confirms nothing, no price carried across it | `terminal.browser.ts:508` | proven (B13, B15, B23, B24) |
-| An unknown price is a dot; times are local | `terminal.browser.ts:83,508` | proven (B14, B25) |
+| A window is a region named after its title | `terminal.browser.ts:478` | proven (B29) |
+| A close button names the window it closes | `terminal.browser.ts:484` | proven (B30) |
+| A splitter names the windows on both its sides and says how it lies | `terminal.browser.ts:491` | proven (B31) |
+| A marked row of the tape says why it is marked, not only by its colour | `terminal.browser.ts:515` | proven (B32) |
+| A window dropped at an edge splits the place of the other; windows moved, resized and closed keep their places after a reload | `terminal.browser.ts:532` | proven (B8–B12, B20) |
+| Lost trades show as a gap: its time in the status and on the warning of the tape, "≥" volumes, an exchange that confirms nothing, no price carried across it | `terminal.browser.ts:572` | proven (B13, B15, B23, B24) |
+| An unknown price is a dot; times are local | `terminal.browser.ts:83,572` | proven (B14, B25) |
 | No errors in the browser, of hydration neither, and the page and its changes pass the guard | every test (`fixtures.ts`) | proven (B12, B16, B17) |
 | The terminal stops without an error, also one that is only logged | every test (`terminal/startTerminal.ts`) | proven (B26, B27) |
 

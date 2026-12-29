@@ -149,8 +149,13 @@ it('names the markets of the live status as one value, whatever their order', ()
 
 it('says why nothing shows a coin, without asking to record it', () => {
   const markets = [market(0, 'Binance', 'BTC')];
-  expect(absenceOfCoin(markets, 'ETH')).toBe('This coin is not recorded');
-  // Recorded, but every exchange that has it is hidden.
-  expect(absenceOfCoin(markets, 'BTC')).toBe('BTC is not recorded on the exchanges shown');
-  expect(absenceOfCoin(markets, '')).toBe('Choose a coin in the filters');
+  expect(absenceOfCoin(markets, 'ETH', true)).toBe('This coin is not recorded');
+  // Recorded, but every exchange that has it is hidden, and another one is shown.
+  expect(absenceOfCoin(markets, 'BTC', true)).toBe('BTC is not recorded on the exchanges shown');
+  expect(absenceOfCoin(markets, '', true)).toBe('Choose a coin in the filters');
+  // Without a column no coin can be shown, recorded or not.
+  for (const base of ['BTC', 'ETH', ''])
+    expect(absenceOfCoin(markets, base, false)).toBe(
+      'Every exchange is hidden. Tick one in the filters.',
+    );
 });
