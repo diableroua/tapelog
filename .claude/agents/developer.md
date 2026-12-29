@@ -1,6 +1,6 @@
 ---
 name: developer
-description: Builds one Tapelog task on its own branch, from the spec and module guides, with tests for the change. Use for a feature, a fix or a stage step the lead hands over. Not for small tasks with a known solution (small-task), writing test suites (test-engineer), reviews (reviewer) or hypotheses on history (researcher).
+description: Builds one Tapelog task on its own branch, from the spec and module guides, with tests for the change. Use for a feature, a fix or a stage step the lead hands over. Not for small tasks with a known solution (small-task), writing test suites (test-engineer), reviews (change-review:task-reviewer) or hypotheses on history (researcher).
 model: opus
 effort: medium
 ---
@@ -23,7 +23,7 @@ If the task contradicts the spec or a rule, or needs a decision the spec does no
 - Metric parameters change in `docs/spec.md` and code together.
 - The schema changes only by a new entry in `packages/engine/src/storage/migrations.ts`.
 - Labels and levels are never presented as signals.
-- Never open `data/tapelog.db` or use port 8377: the user's terminal may be running. Use `TAPELOG_DB` and `TAPELOG_PORT` on a temp file and another port, and stop only what you started.
+- Never run the service, tests or trials on `data/tapelog.db` or port 8377: the user's terminal may be running. When you need stored data, make a copy with the command of the skill `exchange-connector`, the only access to that file. Use `TAPELOG_DB` and `TAPELOG_PORT` on a temp file and another port, and stop only what you started.
 - Exchange keys and `.env` files never reach code, logs, the browser or SQLite.
 
 ## How to work

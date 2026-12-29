@@ -188,3 +188,9 @@ What the owner of the project decided, oldest first. A later entry wins over an 
 - What: the upgrade stops their tickers and deletes nothing. Their prices age out after 7 days, the results of their marks are kept first, and the marks stay in the statistics. A saved view of spot or COIN-M is forgotten: the first recorded coin opens.
 - Why: deleting at once would need code of its own for data that is gone within days anyway. Turning a saved view into the USD-M coin of the same name would need a rule for `PEPE` and `1000PEPE` that is used once.
 - Replaces: the start of spot and COIN-M tickers by hand
+
+## 2026-12-29 The agent reviewer is deleted
+
+- What: `.claude/agents/reviewer.md` is gone, `change-review:task-reviewer` reviews every task. `developer`, `small-task` and `test-engineer` may read stored data from a copy of the user's database, made with the command of the skill `exchange-connector`, which only reads the database. They open it for nothing else. `researcher` gets no copy: its scripts read the archives of Binance.
+- Why: the new agent has reviewed more than the two real tasks asked for, and found serious defects in most of them without a false one. What it missed, the review of the whole branch found. These three forbade the database without naming the copy that `CLAUDE.md` allows.
+- Replaces: `reviewer` stays unused until the new agent has proved itself, from Each task is reviewed by change-review:task-reviewer

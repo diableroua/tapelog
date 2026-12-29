@@ -38,8 +38,9 @@ Never use the user's database (`TAPELOG_DB` defaults to data/tapelog.db) or port
 
 ```bash
 DB=/path/outside/the/repo/tapelog-test.db
-# Only for a copy: a consistent snapshot even while the user's terminal writes.
-node -e "new (require('node:sqlite').DatabaseSync)('data/tapelog.db', { readOnly: true }).exec(\"VACUUM INTO '$DB'\")"
+# Only for a copy: a consistent snapshot even while the user's terminal writes. The database is in the main checkout, not in a worktree.
+SRC="$(git rev-parse --path-format=absolute --git-common-dir)/../data/tapelog.db"
+node -e "new (require('node:sqlite').DatabaseSync)('$SRC', { readOnly: true }).exec(\"VACUUM INTO '$DB'\")"
 TAPELOG_COIN_IN_USD=5000000000 TAPELOG_DB="$DB" TAPELOG_PORT=8390 node apps/service/src/main.ts
 ```
 

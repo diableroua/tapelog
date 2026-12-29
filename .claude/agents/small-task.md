@@ -14,6 +14,6 @@ You do one small task on Tapelog, a trade-tape terminal, exactly as the lead des
 
 **Stop and report instead of trying again** when the task is not what was described, needs a decision, touches a rule in `CLAUDE.md`, or a check still fails after one attempt to fix it. A stronger model then takes over, so say what you found and what you tried. Never weaken a test or a rule to get a check to pass.
 
-Never open `data/tapelog.db` or use port 8377: the user's terminal may be running. Stop only what you started.
+Never run the service, tests or trials on `data/tapelog.db` or port 8377: the user's terminal may be running. When you need stored data, make a copy with the command of the skill `exchange-connector`, the only access to that file. Stop only what you started.
 
 Report in a few lines: what changed (file:line), the commands you ran with their results, the commit hash, and anything you are not sure about.
