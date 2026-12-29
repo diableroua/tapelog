@@ -286,7 +286,7 @@ The main scenario in Chromium, run by `pnpm test:browser` and not by `pnpm test`
 | New data that turns the coin list round leaves the highlight on its coin, which Enter chooses; when the coin leaves the list, the first one is highlighted and chosen | `terminal.browser.ts:286,326` | proven (US127–US129) |
 | The levels, the status and the marks say with one text that a coin is recorded only on hidden exchanges, or that every exchange is hidden | `terminal.browser.ts:231` | proven (US133, US134) |
 | New data never scrolls the open coin list, neither by the highlight nor by the scroll anchoring of the browser; an arrow key does | `terminal.browser.ts:296` | proven (US130–US132) |
-| In a narrow title of a tape the ticker gives way: the exchange, the sign of a gap, `×1000` and the field for the smallest size stay whole at 1366 and 1536 px, and a tooltip has the whole name. One exception, not tested: at 1366 px a converted ticker of Hyperliquid cuts the name of the exchange | `terminal.browser.ts:600` | proven (US135–US137) |
+| In a narrow title of a tape the ticker gives way: the exchange, the sign of a gap, `×1000` and the field for the smallest size stay whole at 1366 and 1536 px, and a tooltip has the whole name. One exception, not tested: a converted ticker of Hyperliquid cuts the name of the exchange at 1366 px, with a wide system font also at 1536 | `terminal.browser.ts:600` | proven (US135–US137) |
 | `×1000` stands in the title of the tape, outside the name of the window, and in the status, with its tooltip | `terminal.browser.ts:428` | proven (US138–US142) |
 | A long price does not touch the name of its ticker | `terminal.browser.ts:492` | proven (US143, US144) |
 | The service checks the coins by itself at the start | `terminal/main.ts` (every test waits for the turnover of BTC, at most 20 s) | proven (US145, US146) |
@@ -298,8 +298,8 @@ The main scenario in Chromium, run by `pnpm test:browser` and not by `pnpm test`
 | A splitter names the windows on both its sides and says how it lies | `terminal.browser.ts:519` | proven (B31) |
 | A marked row of the tape says why it is marked, not only by its colour | `terminal.browser.ts:543` | proven (B32) |
 | A window dropped at an edge splits the place of the other; windows moved, resized and closed keep their places after a reload | `terminal.browser.ts:560` | proven (B8–B12, B20) |
-| Lost trades show as a gap: its time in the status and on the warning of the tape, "≥" volumes, an exchange that confirms nothing, no price carried across it | `terminal.browser.ts:646` | proven (B13, B15, B23, B24) |
-| An unknown price is a dot; times are local | `terminal.browser.ts:83,646` | proven (B14, B25) |
+| Lost trades show as a gap: its time in the status and on the warning of the tape, "≥" volumes, an exchange that confirms nothing, no price carried across it | `terminal.browser.ts:662` | proven (B13, B15, B23, B24) |
+| An unknown price is a dot; times are local | `terminal.browser.ts:83,662` | proven (B14, B25) |
 | No errors in the browser, of hydration neither, and the page and its changes pass the guard | every test (`fixtures.ts`) | proven (B12, B16, B17) |
 | The terminal stops without an error, also one that is only logged | every test (`terminal/startTerminal.ts`) | proven (B26, B27) |
 

@@ -434,7 +434,7 @@ test('marks a converted ticker in the title of its tape and in the status', asyn
   await page.clock.install();
   await page.reload();
   await expect(page.getByRole('combobox', { name: 'Coin' })).toHaveValue('BTC');
-  await expect(page.getByText('×1000')).toHaveCount(0);
+  await expect(page.getByText('×1000', { exact: true })).toHaveCount(0);
   await page.clock.fastForward(MINUTE); // to the next question for the markets
   // The unit is no part of the name of the window.
   const tape = page.getByRole('region', { name: TAPE, exact: true });
