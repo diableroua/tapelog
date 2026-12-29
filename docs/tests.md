@@ -207,7 +207,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | The marks window is empty only when no ticker has a result and this one has no marks (`hasNothing`) | `features/marks/helpers.test.ts:10` | proven (MK12–MK14) |
 | Tiling: split, swap, remove, resize, hidden kept | `components/Tiling/helpers.test.ts` | proven (W7) |
 | Default layout, hidden tape back in place, reopened levels above tapes | `features/layout/helpers.test.ts:32-168` | proven (W11, W12, W13) |
-| Layout not saved before the service answered; saved 0.5 s after a change, at once on hide (`createSaver`) | `features/layout/helpers.test.ts:226,234,247` | proven (W14) |
+| Layout not saved before the service answered; saved 0.5 s after a change, at once on hide (`createSaver`) | `features/layout/helpers.test.ts:227,235,248` | proven (W14) |
 | The layout that came with the page is shown, but cannot be changed before the service has answered the page, which asks whatever its clock says (`layoutStateOf`, `layoutQuery`) | `features/layout/helpers.test.ts:181` | proven (W72–W74) |
 | Only our own pages get the page, its files and the API; the API is passed on to the service with its parameters | `proxy.test.ts:22,32,37` | proven (W57–W59) |
 | The interface tells the service that it listens, and ends when the service is gone, also a killed one | `instrumentation.test.ts:15` | proven (IF12, IF13) |
@@ -220,7 +220,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | The tape is read again after a new connection and after loading; its rows stay meanwhile, those of another tape do not (`seriesQuery`) | `features/tape/queries.test.ts:40` | proven (W84–W86) |
 | Series that arrive while the stored rows are loading stay in the tape, if they belong to it; each request stops listening after its answer (`seriesQuery`) | `features/tape/queries.test.ts:64` | proven (W89–W92) |
 | "Try again" does not act by itself while its button has the focus (`repeatUnless`) | `components/Failure/repeatUnless.test.ts:11` | proven (W75) |
-| Windows drawn by the server stand where the browser puts them (`fluidBoxesOf`) | `components/Tiling/helpers.test.ts:232` | proven (W76) |
+| Windows drawn by the server stand where the browser puts them (`fluidBoxesOf`) | `components/Tiling/helpers.test.ts:237` | proven (W76) |
 | The page opens with nothing recorded, without a coin | `features/filters/helpers.test.ts:63` | proven (W77) |
 | A USD-M view saved with its type keeps its coin, recorded or not, its hidden columns and its chosen tickers | `features/filters/helpers.test.ts:92,131` | proven (US17–US20, US23, US26) |
 | A saved view of spot, COIN-M or an unknown type is forgotten whole; the other filters stay | `features/filters/helpers.test.ts:116` | proven (US13–US15) |
@@ -286,7 +286,7 @@ The main scenario in Chromium, run by `pnpm test:browser` and not by `pnpm test`
 | New data that turns the coin list round leaves the highlight on its coin, which Enter chooses; when the coin leaves the list, the first one is highlighted and chosen | `terminal.browser.ts:239,279` | proven, mutations pending |
 | The levels, the status and the marks say with one text that a coin is recorded only on hidden exchanges, or that every exchange is hidden | `terminal.browser.ts:184` | proven, mutations pending |
 | New data never scrolls the open coin list, neither by the highlight nor by the scroll anchoring of the browser; an arrow key does | `terminal.browser.ts:249` | proven, mutations pending |
-| In a narrow title of a tape the ticker gives way: the exchange, the sign of a gap, `×1000` and the field for the smallest size stay whole at 1366 and 1536 px, and a tooltip has the whole name. One exception, not tested: at 1366 px a converted ticker of Hyperliquid with a gap cuts the name of the exchange | `terminal.browser.ts:549` | proven, mutations pending |
+| In a narrow title of a tape the ticker gives way: the exchange, the sign of a gap, `×1000` and the field for the smallest size stay whole at 1366 and 1536 px, and a tooltip has the whole name. One exception, not tested: at 1366 px a converted ticker of Hyperliquid cuts the name of the exchange | `terminal.browser.ts:549` | proven, mutations pending |
 | `×1000` stands in the title of the tape, outside the name of the window, and in the status, with its tooltip | `terminal.browser.ts:379` | proven, mutations pending |
 | A long price does not touch the name of its ticker | `terminal.browser.ts:441` | proven, mutations pending |
 | The service checks the coins by itself at the start | `terminal/main.ts` (every test waits for the turnover of BTC) | proven, mutations pending |
