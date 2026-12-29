@@ -191,6 +191,6 @@ What the owner of the project decided, oldest first. A later entry wins over an 
 
 ## 2026-12-29 The agent reviewer is deleted
 
-- What: `.claude/agents/reviewer.md` is gone, `change-review:task-reviewer` reviews every task. `developer`, `small-task` and `test-engineer` may read stored data from a copy of the user's database, made as the skill `exchange-connector` says; the database itself stays closed to them.
-- Why: the new agent has reviewed more than the two real tasks asked for, and found serious defects in most of them without a false one. What it missed, the review of the whole branch found. The three agents forbade the database without naming the copy that `CLAUDE.md` allows.
+- What: `.claude/agents/reviewer.md` is gone, `change-review:task-reviewer` reviews every task. `developer`, `small-task` and `test-engineer` may read stored data from a copy of the user's database, made with the command of the skill `exchange-connector`, which only reads the database. They open it for nothing else. `researcher` gets no copy: its scripts read the archives of Binance.
+- Why: the new agent has reviewed more than the two real tasks asked for, and found serious defects in most of them without a false one. What it missed, the review of the whole branch found. These three forbade the database without naming the copy that `CLAUDE.md` allows.
 - Replaces: `reviewer` stays unused until the new agent has proved itself, from Each task is reviewed by change-review:task-reviewer

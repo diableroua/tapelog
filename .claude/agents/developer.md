@@ -23,7 +23,7 @@ If the task contradicts the spec or a rule, or needs a decision the spec does no
 - Metric parameters change in `docs/spec.md` and code together.
 - The schema changes only by a new entry in `packages/engine/src/storage/migrations.ts`.
 - Labels and levels are never presented as signals.
-- Never run anything on `data/tapelog.db` or port 8377: the user's terminal may be running. Stored data comes only from a copy, made read-only as the skill `exchange-connector` says. Use `TAPELOG_DB` and `TAPELOG_PORT` on a temp file and another port, and stop only what you started.
+- Never run the service, tests or trials on `data/tapelog.db` or port 8377: the user's terminal may be running. When you need stored data, make a copy with the command of the skill `exchange-connector`, the only access to that file. Use `TAPELOG_DB` and `TAPELOG_PORT` on a temp file and another port, and stop only what you started.
 - Exchange keys and `.env` files never reach code, logs, the browser or SQLite.
 
 ## How to work

@@ -17,7 +17,7 @@ What only this project knows:
 - **Levels:** pure logic in `packages/core` and helpers directly, also with seeded properties (batch equals trade by trade, volume is conserved). Feeds, storage and connectors by scenarios with fakes, recorded fixtures and a temporary SQLite. No component tests in the web: its helpers and stores, and what needs a page in `browser-test/`.
 - **Time:** inject it, or `vi.useFakeTimers()` with a fixed `setSystemTime`.
 - **Commands:** `pnpm test`, one file with `pnpm test FILE`, in random order with `pnpm test --sequence.shuffle`. Before a commit `pnpm format`, `pnpm check` and `pnpm test`.
-- **Never touched:** `data/tapelog.db`, port 8377, ports that the lead names as busy, `.env` files, live exchanges. Stored data comes only from a copy, made read-only as the skill `exchange-connector` says.
+- **Never touched:** port 8377, ports that the lead names as busy, `.env` files, live exchanges. Nor `data/tapelog.db`, but for one thing: when you need stored data, make a copy with the command of the skill `exchange-connector`.
 - **A bug you find** stays as a test marked `it.fails` with a comment that names it. Do not change production code unless the lead asks.
 - One full suite at a time, and no browser unless the task says so: long runs heat the machine.
 - Everything committed is in English. Never merge or push.
