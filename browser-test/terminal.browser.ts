@@ -607,6 +607,8 @@ test.describe('after trades were lost', () => {
       { exchange: 'Bybit', symbol: 'SHIB1000USDT', scale: 1000 },
       { exchange: 'Hyperliquid', symbol: 'FARTCOIN', scale: 1 },
     ];
+    // The system's own, and a wide one: that of many Linux systems, or one nearly as wide on Windows and macOS.
+    const fonts = ['', '"DejaVu Sans", Verdana'];
     let shown = tickers[0]!;
     await page.route(/\/api\/markets\?/, async (route) => {
       const response = await route.fetch();
@@ -624,18 +626,32 @@ test.describe('after trades were lost', () => {
         .locator('header');
       const unit = head.getByText('×1000', { exact: true });
       await expect(unit).toHaveCount(scale === 1 ? 0 : 1);
-      for (const width of [1366, 1536]) {
-        await page.setViewportSize({ width, height: 768 });
-        for (const whole of [
-          head.getByRole('img', { name: 'Warning' }),
-          head.getByText(exchange, { exact: true }),
-          ...(scale === 1 ? [] : [unit]),
-          head.locator('label'),
-          head.getByLabel('Min $K'),
-        ]) {
-          await expect(whole).toBeInViewport({ ratio: 1 });
-          // Nor is its text cut inside a box that has got smaller.
-          expect(await whole.evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
+      for (const font of fonts) {
+        await page.locator('body').evaluate((body, family) => {
+          body.style.fontFamily = family;
+        }, font);
+        for (const width of [1366, 1536]) {
+          await page.setViewportSize({ width, height: 768 });
+          for (const whole of [
+            head.getByRole('img', { name: 'Warning' }),
+            head.getByText(exchange, { exact: true }),
+            ...(scale === 1 ? [] : [unit]),
+            head.locator('label'),
+            head.getByLabel('Min $K'),
+          ]) {
+            await expect(whole).toBeInViewport({ ratio: 1 });
+            // Nor is its text cut inside a box that has got smaller.
+            expect(await whole.evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
+          }
+          // An input does not tell that its placeholder is cut, so it is made as wide as that for a moment.
+          const spare = await head.getByLabel('Min $K').evaluate((input) => {
+            const given = input.getBoundingClientRect().width;
+            input.style.cssText = 'width: auto; flex: none; field-sizing: content';
+            const needed = input.getBoundingClientRect().width;
+            input.style.cssText = '';
+            return given - needed;
+          });
+          expect(spare).toBeGreaterThanOrEqual(0);
         }
       }
       await head.getByText(exchange, { exact: true }).hover();

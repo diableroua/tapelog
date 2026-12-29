@@ -16,7 +16,7 @@ export function MinSizeInput({ value, onChange }: Props) {
     if (minUsd !== undefined) onChange(minUsd);
   };
   return (
-    <label {...tip(HINT)}>
+    <label className={styles.label} {...tip(HINT)}>
       Min $K
       <DraftInput
         className={styles.input}

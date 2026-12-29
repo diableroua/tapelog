@@ -1,3 +1,10 @@
+/* Takes little room: beside it a narrow title has to keep the name of the exchange whole, in a wide font too. */
+.label {
+  gap: 4px;
+  font-weight: 400;
+}
+/* As wide as its placeholder in a wide font. */
 .input {
-  width: 70px;
+  width: 60px;
+  padding-inline: 2px;
 }
