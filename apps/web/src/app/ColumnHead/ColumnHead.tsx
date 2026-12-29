@@ -1,11 +1,11 @@
 import type { LevelColumn, Market } from '../../api';
 import { ColumnOffset } from '../../features/levels';
-import { ColumnPicker, type Coin } from '../../features/markets';
+import { ColumnPicker } from '../../features/markets';
 import styles from './ColumnHead.module.css';
 
 interface Props {
   exchange: string;
-  coin: Coin;
+  base: string;
   markets: Market[];
   market: Market | undefined;
   /** Levels of the market, undefined while they load. */

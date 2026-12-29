@@ -1,170 +1,78 @@
 import { expect, it } from 'vitest';
-import type { Market, MarketType, Ticker, Venue } from '../../api';
+import type { Market, Ticker } from '../../api';
 import {
   absenceOfCoin,
   checkTexts,
-  defaultTicker,
   exchangesOf,
-  findCoins,
   findRecordedCoins,
   findTickers,
-  isChosenByTurnover,
   liveIdsOf,
   noCoinText,
   marketOf,
   recordedOf,
-  unionOfBases,
-  unitNote,
-  stopTexts,
 } from './helpers';
 
 const ticker = (symbol: string, base: string, volumeUsd: number) =>
   ({ symbol, base, volumeUsd, tickSize: 1, price: 1, contractSize: null }) as Ticker;
-const market = (
-  id: number,
-  exchange: string,
-  type: MarketType,
-  base: string,
-  symbol = `${base}USDT`,
-) => ({ id, exchange, type, base, symbol }) as Market;
+const market = (id: number, exchange: string, base: string, symbol = `${base}USDT`) =>
+  ({ id, exchange, base, symbol }) as Market;
 
-it('puts recorded tickers first, then matches from the start, then by volume', () => {
-  const tickers = [
-    ticker('WBTCUSDT', 'WBTC', 900),
-    ticker('BTCUSDC', 'BTC', 500),
-    ticker('BTCUSDT', 'BTC', 800),
-    ticker('BTCUSD1', 'BTC', 1000),
-    ticker('ETHUSDT', 'ETH', 9000),
-  ];
-  const found = findTickers(tickers, ['BTCUSDC'], ' btc');
-  expect(found.map((option) => option.value)).toEqual([
-    'BTCUSDC',
-    'BTCUSD1',
-    'BTCUSDT',
-    'WBTCUSDT',
-  ]);
-  expect(found[0]!.note).toBe('recording · 500 / 24h');
-  expect(findTickers([], ['BTCUSDC'], '')).toEqual([{ value: 'BTCUSDC', note: 'recording' }]);
-});
-
-it('offers the ticker of the coin that trades most', () => {
+it('offers the tickers that contain the text by their volume, also those not listed, at most 50', () => {
   const tickers = [
     ticker('BTCUSDC', 'BTC', 500),
     ticker('BTCUSDT', 'BTC', 800),
-    ticker('ETHUSDT', 'ETH', 9000),
+    ticker('ETHUSDT', 'ETH', 9000), // of another coin
   ];
-  expect(defaultTicker(tickers, 'BTC')?.symbol).toBe('BTCUSDT');
-  expect(defaultTicker(tickers, 'SOL')).toBeUndefined();
-  expect(defaultTicker([], 'BTC')).toBeUndefined();
-});
-
-it('joins the coins of all venues, counting each exchange once', () => {
-  const binance = [
-    ticker('BTCUSDT', 'BTC', 800),
-    ticker('BTCUSDC', 'BTC', 200),
-    ticker('ETHUSDT', 'ETH', 300),
-  ];
-  const bybit = [ticker('BTCUSDT', 'BTC', 500), ticker('1000PEPEUSDT', '1000PEPE', 50)];
-  const coins = unionOfBases([binance, undefined, bybit], ['SOL', 'ETH']);
-  expect(coins).toEqual([
-    { name: 'BTC', volumeUsd: 1500, isRecorded: false, exchanges: 2 },
-    { name: 'ETH', volumeUsd: 300, isRecorded: true, exchanges: 1 },
-    { name: '1000PEPE', volumeUsd: 50, isRecorded: false, exchanges: 1 },
-    { name: 'SOL', volumeUsd: 0, isRecorded: true, exchanges: 0 },
+  // The exchange does not list BTCUSD1, or has not answered yet.
+  const recorded = ['BTCUSD1', 'BTCUSDC', 'BTCUSDT'];
+  expect(findTickers(tickers, recorded, ' btc')).toEqual([
+    { value: 'BTCUSDT', note: '800 / 24h' },
+    { value: 'BTCUSDC', note: '500 / 24h' },
+    { value: 'BTCUSD1', note: '' },
   ]);
-  expect(findCoins(coins, 'e').map((option) => option.value)).toEqual(['ETH', '1000PEPE']);
-  expect(findCoins(coins, '')[0]).toEqual({
-    value: 'ETH',
-    note: 'recording · 300 / 24h · 1 exch.',
-  });
+  expect(findTickers(tickers, recorded, 'usdc').map(({ value }) => value)).toEqual(['BTCUSDC']);
+  const many = Array.from({ length: 60 }, (_, i) => `C${i}`);
+  expect(findTickers([], many, 'c')).toHaveLength(50);
 });
 
 it('shows the chosen ticker of a coin, else the first recorded one', () => {
   const markets = [
-    market(0, 'Binance', 'usdm', 'BTC'),
-    market(1, 'Binance', 'usdm', 'BTC', 'BTCUSDC'),
-    market(2, 'Binance', 'spot', 'BTC'),
-    market(3, 'Bybit', 'usdm', 'BTC'),
+    market(0, 'Binance', 'BTC'),
+    market(1, 'Binance', 'BTC', 'BTCUSDC'),
+    market(3, 'Bybit', 'BTC'),
   ];
-  const coin = { type: 'usdm', base: 'BTC' } as const;
-  expect(marketOf(markets, 'Binance', coin, 1)).toBe(markets[1]);
-  expect(marketOf(markets, 'Binance', coin, 3)).toBe(markets[0]);
-  expect(marketOf(markets, 'Binance', coin, undefined)).toBe(markets[0]);
-  expect(marketOf(markets, 'OKX', coin, undefined)).toBeUndefined();
+  expect(marketOf(markets, 'Binance', 'BTC', 1)).toBe(markets[1]);
+  expect(marketOf(markets, 'Binance', 'BTC', 3)).toBe(markets[0]);
+  expect(marketOf(markets, 'Binance', 'BTC', undefined)).toBe(markets[0]);
+  expect(marketOf(markets, 'OKX', 'BTC', undefined)).toBeUndefined();
 });
 
-it('lists the exchanges of a type and those with recorded tickers of it', () => {
-  const venues: Venue[] = [
-    { exchange: 'Binance', type: 'usdm' },
-    { exchange: 'Bybit', type: 'usdm' },
-    { exchange: 'Binance', type: 'spot' },
-  ];
-  const markets = [
-    market(0, 'OKX', 'usdm', 'BTC'),
-    market(1, 'Bybit', 'usdm', 'ETH'),
-    market(2, 'OKX', 'spot', 'BTC'),
-  ];
-  expect(exchangesOf(venues, markets, 'usdm')).toEqual(['Binance', 'Bybit', 'OKX']);
-  expect(exchangesOf(venues, [], 'coinm')).toEqual([]);
-});
-
-it('finds coins: recorded first, then matches from the start, then by volume, at most 50', () => {
-  const coin = (name: string, volumeUsd: number, isRecorded = false) => ({
-    name,
-    volumeUsd,
-    isRecorded,
-    exchanges: 2,
-  });
-  const coins = [
-    coin('WBTC', 900),
-    coin('BTCDOM', 100),
-    coin('BTC', 800),
-    coin('SBTC', 1, true),
-    coin('ETH', 5000),
-  ];
-  expect(findCoins(coins, ' btc ').map((option) => option.value)).toEqual([
-    'SBTC',
-    'BTC',
-    'BTCDOM',
-    'WBTC',
-  ]);
-  expect(findCoins(coins, 'wbtc')).toEqual([{ value: 'WBTC', note: '900 / 24h · 2 exch.' }]);
-  expect(findCoins(coins, 'xyz')).toEqual([]);
-  const many = Array.from({ length: 60 }, (_, i) => coin(`C${i}`, i));
-  expect(findCoins(many, 'c')).toHaveLength(50);
+it('lists the connected exchanges and then the others with recorded tickers', () => {
+  const markets = [market(0, 'OKX', 'BTC'), market(1, 'Bybit', 'ETH')];
+  expect(exchangesOf(['Binance', 'Bybit'], markets)).toEqual(['Binance', 'Bybit', 'OKX']);
+  expect(exchangesOf([], [])).toEqual([]);
 });
 
 it('lists the recorded tickers of a coin on an exchange', () => {
   const markets = [
-    market(0, 'Binance', 'usdm', 'BTC'),
-    market(1, 'Binance', 'usdm', 'BTC', 'BTCUSDC'),
-    market(2, 'Binance', 'spot', 'BTC'),
-    market(3, 'Bybit', 'usdm', 'BTC'),
-    market(4, 'Binance', 'usdm', 'ETH'),
+    market(0, 'Binance', 'BTC'),
+    market(1, 'Binance', 'BTC', 'BTCUSDC'),
+    market(3, 'Bybit', 'BTC'),
+    market(4, 'Binance', 'ETH'),
   ];
-  const coin = { type: 'usdm', base: 'BTC' } as const;
-  expect(recordedOf(markets, 'Binance', coin).map(({ id }) => id)).toEqual([0, 1]);
-  expect(recordedOf(markets, 'OKX', coin)).toEqual([]);
+  expect(recordedOf(markets, 'Binance', 'BTC').map(({ id }) => id)).toEqual([0, 1]);
+  expect(recordedOf(markets, 'OKX', 'BTC')).toEqual([]);
 });
 
-it('says how long the data of a stopped ticker stays', () => {
-  expect(stopTexts('BTCUSDT', 'Binance')).toEqual({
-    question:
-      'Stop recording BTCUSDT on Binance? Stored data is deleted as it gets older than 7 days, marks stay.',
-    hint: 'Stop recording BTCUSDT. Stored data is deleted as it gets older than 7 days, marks stay',
-  });
-});
-
-it('offers the recorded USD-M coins: from the start of the name first, then by turnover', () => {
+it('offers the recorded coins: from the start of the name first, then by turnover, at most 50', () => {
   const markets = [
-    market(0, 'Binance', 'usdm', 'BTC'),
-    market(1, 'Binance', 'usdm', 'BTC', 'BTCUSDC'),
-    market(2, 'OKX', 'usdm', 'BTC'),
-    market(3, 'Binance', 'usdm', 'WBTC'),
-    market(6, 'Bybit', 'usdm', 'BTCX'), // the turnover of this one is not known
-    market(4, 'Binance', 'usdm', 'BTCDOM'),
-    market(5, 'Binance', 'usdm', 'ETH'),
-    market(7, 'Binance', 'spot', 'BTCS'), // not a USD-M coin
+    market(0, 'Binance', 'BTC'),
+    market(1, 'Binance', 'BTC', 'BTCUSDC'),
+    market(2, 'OKX', 'BTC'),
+    market(3, 'Binance', 'WBTC'),
+    market(6, 'Bybit', 'BTCX'), // the turnover of this one is not known
+    market(4, 'Binance', 'BTCDOM'),
+    market(5, 'Binance', 'ETH'),
   ];
   const coins = [
     { base: 'BTC', volumeUsd: 152_000_000 },
@@ -189,6 +97,8 @@ it('offers the recorded USD-M coins: from the start of the name first, then by t
   ]);
   expect(findRecordedCoins(markets, [], 'eth')).toEqual([{ value: 'ETH', note: '1 exch.' }]);
   expect(findRecordedCoins(markets, coins, 'sol')).toEqual([]);
+  const many = Array.from({ length: 60 }, (_, i) => market(i, 'Binance', `C${i}`));
+  expect(findRecordedCoins(many, [], 'c')).toHaveLength(50);
 });
 
 it('says what failed in the last check of the coins, and since when no check was complete', () => {
@@ -217,14 +127,15 @@ it('names the first five errors of a check and counts the others', () => {
     });
   const start = 'No complete check of the coins since the start of the service: e1; e2; e3; e4; e5';
   expect(textOf(5)).toBe(start);
+  expect(textOf(6)).toBe(`${start}; and 1 more`);
   expect(textOf(7)).toBe(`${start}; and 2 more`);
 });
 
 it('tells why no recorded coin is offered', () => {
-  const markets = [market(0, 'Binance', 'usdm', 'BTC')];
+  const markets = [market(0, 'Binance', 'BTC')];
   expect(noCoinText(markets, undefined)).toBe('Loading…');
   expect(noCoinText(markets, [])).toBe('No such coin');
-  expect(noCoinText([market(1, 'Binance', 'spot', 'BTC')], [])).toBe('Nothing is recorded yet');
+  expect(noCoinText([], [])).toBe('Nothing is recorded yet');
 });
 
 it('names the markets of the live status as one value, whatever their order', () => {
@@ -237,29 +148,15 @@ it('names the markets of the live status as one value, whatever their order', ()
   expect(idsOf()).toBe('');
 });
 
-it('chooses only the USD-M tickers by turnover', () => {
-  expect((['spot', 'usdm', 'coinm'] as const).map(isChosenByTurnover)).toEqual([
-    false,
-    true,
-    false,
-  ]);
-});
-
-it('says why nothing shows a USD-M coin, without asking to record it', () => {
-  const markets = [market(0, 'Binance', 'usdm', 'BTC'), market(1, 'Binance', 'spot', 'ETH')];
-  expect(absenceOfCoin(markets, { type: 'usdm', base: 'ETH' })).toBe('This coin is not recorded');
-  // Recorded, but every exchange that has it is hidden.
-  expect(absenceOfCoin(markets, { type: 'usdm', base: 'BTC' })).toBe(
-    'BTC is not recorded on the exchanges shown',
-  );
-  expect(absenceOfCoin(markets, { type: 'usdm', base: '' })).toBe('Choose a coin in the filters');
-});
-
-it('marks a column whose prices are converted to the unit of Binance', () => {
-  expect(unitNote(1)).toBeNull();
-  expect(unitNote(1000)).toEqual({
-    text: '×1000',
-    hint: 'Prices are converted to the unit of Binance: ×1000',
-  });
-  expect(unitNote(0.001)?.text).toBe('×0.001');
+it('says why nothing shows a coin, without asking to record it', () => {
+  const markets = [market(0, 'Binance', 'BTC')];
+  expect(absenceOfCoin(markets, 'ETH', true)).toBe('This coin is not recorded');
+  // Recorded, but every exchange that has it is hidden, and another one is shown.
+  expect(absenceOfCoin(markets, 'BTC', true)).toBe('BTC is not recorded on the exchanges shown');
+  expect(absenceOfCoin(markets, '', true)).toBe('Choose a coin in the filters');
+  // Without a column no coin can be shown, recorded or not.
+  for (const base of ['BTC', 'ETH', ''])
+    expect(absenceOfCoin(markets, base, false)).toBe(
+      'Every exchange is hidden. Tick one in the filters.',
+    );
 });

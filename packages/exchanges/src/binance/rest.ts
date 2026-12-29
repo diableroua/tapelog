@@ -2,7 +2,6 @@ import type { Instrument } from '@tapelog/contracts';
 import { fetchJson } from '../fetchJson.ts';
 import { RateLimiter } from '../RateLimiter.ts';
 import type { SequentialTrade } from '../sequential/loadHole.ts';
-import { toCoins } from './types.ts';
 
 const LIMIT = 1000;
 
@@ -15,12 +14,8 @@ export interface RawTrade {
 }
 
 /** m: the buyer was the maker, so the aggressor sold. */
-export function parseTrade(
-  { a, p, q, T, m }: RawTrade,
-  contractUsd: number | null,
-): SequentialTrade {
-  const price = Number(p);
-  return { id: a, ts: T, price, qty: toCoins(Number(q), price, contractUsd), side: m ? -1 : 1 };
+export function parseTrade({ a, p, q, T, m }: RawTrade): SequentialTrade {
+  return { id: a, ts: T, price: Number(p), qty: Number(q), side: m ? -1 : 1 };
 }
 
 export class BinanceRest {
@@ -34,10 +29,10 @@ export class BinanceRest {
   }
 
   /** Up to 1000 trades starting from an id. */
-  async tradesFrom({ symbol, contractSize }: Instrument, fromId: number) {
+  async tradesFrom({ symbol }: Instrument, fromId: number) {
     const params = { symbol, limit: String(LIMIT), fromId: String(fromId) };
     const rows = await this.get<RawTrade[]>(`aggTrades?${new URLSearchParams(params)}`);
-    return rows.map((row) => parseTrade(row, contractSize));
+    return rows.map(parseTrade);
   }
 
   /** Binance answers an error with an error status, so the answer has no error code to check. */

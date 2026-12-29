@@ -67,4 +67,7 @@ export const MIGRATIONS = [
   // exchange, when their coin is chosen and their price is near.
   `CREATE TABLE coins (base TEXT PRIMARY KEY, belowMs INTEGER, checkedTs INTEGER NOT NULL) WITHOUT ROWID;
   UPDATE markets SET recorded = 0 WHERE type = 'usdm' AND exchange <> 'Binance'`,
+  // 8. Only USD-M is recorded. Nothing is deleted: the prices of the stopped tickers age out as those of any stopped
+  // ticker, and the cleaning keeps the results of their marks first. The marks are the user's own history and stay.
+  `UPDATE markets SET recorded = 0 WHERE type <> 'usdm'`,
 ];

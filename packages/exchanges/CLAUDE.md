@@ -4,11 +4,11 @@ Everything that differs between exchanges: addresses, limits, formats, units of 
 
 ## Where to look
 
-- What a connector must do: `src/types.ts`
+- What a connector must do: `src/types.ts`. One connector per exchange, for its futures quoted in dollars or dollar stablecoins, named by its exchange alone
 - Shared by all connectors: reconnecting, subscribing, pings, a restart when a handler throws and the log of outages (one line at the start, one at the end) in `openSocket.ts`, request rate in `RateLimiter.ts`, retries in `fetchJson.ts` and `retry.ts`, Binance's daily archives in `archive/` (two read at once per process). Only the research reads them, through `BinanceExchange.readDay`, and they are kept. Where their files are kept is given by who creates the connector (`archive/ArchiveFiles.ts`): in Node a folder, `node/archiveFolder.ts`, imported from `@tapelog/exchanges/node`
 - Consecutive ids (Binance, OKX): holes and the check for missing trades in `sequential/loadHole.ts`, live trades in `sequential/passNew.ts`
 - Unordered ids (Bybit, Hyperliquid): duplicates and `isNext` in `RecentIds.ts`, holes from a list of latest trades in `tradesOfHole.ts`
-- Addresses and limits: `binance/endpoints.ts` (by market type), `okx/OkxExchange.ts` with paging in `okx/rest.ts`, `bybit/rest.ts`, `hyperliquid/info.ts`
+- Addresses and limits: `binance/endpoints.ts`, `okx/OkxExchange.ts` with paging in `okx/rest.ts`, `bybit/rest.ts`, `hyperliquid/info.ts`
 - Which tickers are offered: `binance/tickers.ts`, `okx/tickers.ts`, `bybit/tickers.ts`, `hyperliquid/tickers.ts` (also the tick rule). A trading ticker whose price or turnover the answer lacks is listed with null, read by `readNumber.ts`: left out, it would count as delisted
 - Formats: `binance/rest.ts` (also used for the stream), `binance/archive/`, `okx/trades.ts`, `bybit/trades.ts`, `hyperliquid/trades.ts`
 
@@ -31,7 +31,6 @@ Everything that differs between exchanges: addresses, limits, formats, units of 
 - Bybit sends no past trades on subscribe, so every connection starts with the last 1000 trades from REST (`bybit/BybitExchange.ts`); they reach back 20-60 s for BTC. A hole that they do not reach is a `HistoryLimit`, which the service never tries again; a list that is empty, ends before the hole does, or reaches back past its start without the trade there is wrong or late and an ordinary error (on Hyperliquid too).
 - Hyperliquid keeps only the last 10 trades: its holes are almost never filled and become permanent at the first attempt (`packages/engine/src/feed/HoleLoader.ts`). Only its subscription snapshot of the last 30 trades bridges a reconnection or restart, and for BTC it reaches back only seconds. All coins share one WebSocket (`hyperliquid/TradeSocket.ts`): 10 are allowed per IP. An unknown coin can close it, so only listed coins are subscribed; one that is not stays not connected and is checked every minute.
 - All requests of one connector share one rate limit, and the limit counts per IP: a second running copy uses it too.
-- Spot and futures share symbols, so each market type needs its own archive folder.
 
 ## After a change
 

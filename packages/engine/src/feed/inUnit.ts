@@ -14,7 +14,6 @@ export function inUnit(exchange: Exchange, scale: number): Exchange {
   });
   return {
     name: exchange.name,
-    type: exchange.type,
     listTickers: () => exchange.listTickers(),
     openStream: (instrument, handlers, after) =>
       exchange.openStream(

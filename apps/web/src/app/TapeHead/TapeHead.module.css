@@ -1,0 +1,14 @@
+/* Gives way in a narrow title, so that the signs and the field stay whole. */
+.name {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+.exchange {
+  flex: none;
+}
+.ticker {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Market, Venue } from '../../api';
+import type { Market } from '../../api';
 import { Tiling, WindowMenu, type TileWindow } from '../../components';
 import { createStore, useEscape } from '../../hooks';
 import {
@@ -25,7 +25,6 @@ import {
   absenceOfCoin,
   CoinPicker,
   exchangesOf,
-  isChosenByTurnover,
   marketOf,
   useFollowMarkets,
 } from '../../features/markets';
@@ -39,13 +38,14 @@ import styles from './Terminal.module.css';
 
 interface Props {
   markets: Market[];
-  venues: Venue[];
+  /** Names of the connected exchanges. */
+  connected: string[];
 }
 
 const note = (text: string) => <p className={`${styles.note} dim`}>{text}</p>;
 
 /** Puts independent features together in windows. Features do not know about each other. */
-export function Terminal({ markets, venues }: Props) {
+export function Terminal({ markets, connected }: Props) {
   const { filters, update, updateView, updateMarket } = useFilters(markets);
   useFollowMarkets();
   const [choice, setChoice] = useState<LevelChoice | null>(null);
@@ -57,12 +57,17 @@ export function Terminal({ markets, venues }: Props) {
   const [levels] = useState(() => createStore<LevelsState>({ data: undefined, error: undefined }));
   const { view, period, horizonMin } = filters;
 
-  const exchanges = exchangesOf(venues, markets, view.type);
+  const exchanges = exchangesOf(connected, markets);
   const columns: Column[] = exchanges
     .filter((exchange) => !view.hidden.includes(exchange))
     .map((exchange) => ({
       exchange,
-      market: marketOf(markets, exchange, view, view.chosen[chosenKey({ exchange, ...view })]),
+      market: marketOf(
+        markets,
+        exchange,
+        view.base,
+        view.chosen[chosenKey({ exchange, base: view.base })],
+      ),
     }));
   const shown = columns.flatMap(({ market }) => (market ? [market] : []));
   /** Marks, the remembered step and the reference of the alignment belong to the first market shown. */
@@ -112,11 +117,7 @@ export function Terminal({ markets, venues }: Props) {
   };
   const setMinUsd = (market: number, minUsd: number) => updateMarket(market, { minUsd });
 
-  let noMarks = view.base
-    ? 'Record a ticker of this coin to add marks.'
-    : 'Choose a coin and record its ticker to add marks.';
-  if (isChosenByTurnover(view.type)) noMarks = absenceOfCoin(markets, view);
-
+  const absence = absenceOfCoin(markets, view.base, columns.length > 0);
   const windows: Record<string, TileWindow> = {
     filters: {
       name: windowName('filters'),
@@ -130,7 +131,11 @@ export function Terminal({ markets, venues }: Props) {
             onChange={change}
             onStep={changeStep}
           >
-            <CoinPicker venues={venues} markets={markets} coin={view} onChange={updateView} />
+            <CoinPicker
+              markets={markets}
+              base={view.base}
+              onChange={(base) => updateView({ base })}
+            />
             <ColumnToggles
               exchanges={exchanges}
               hidden={view.hidden}
@@ -145,11 +150,11 @@ export function Terminal({ markets, venues }: Props) {
       content: (
         <LevelsBoard
           columns={columns}
-          hasExchanges={exchanges.length > 0}
           markets={markets}
-          coin={view}
+          base={view.base}
           filters={filters}
           query={query}
+          absence={absence}
           levelMarkets={levelMarkets}
           reference={reference}
           selected={selected}
@@ -163,7 +168,7 @@ export function Terminal({ markets, venues }: Props) {
     },
     status: {
       name: windowName('status'),
-      content: <StatusPanel markets={shown} period={period} hasCoin={view.base !== ''} />,
+      content: <StatusPanel markets={shown} period={period} empty={absence} />,
     },
     detail: {
       name: windowName('detail'),
@@ -184,7 +189,7 @@ export function Terminal({ markets, venues }: Props) {
     },
     marks: {
       name: windowName('marks'),
-      content: primary ? <MarksPanel market={primary} /> : note(noMarks),
+      content: primary ? <MarksPanel market={primary} /> : note(absence),
     },
   };
   for (const { exchange, market } of columns) {

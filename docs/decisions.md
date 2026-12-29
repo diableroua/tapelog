@@ -182,3 +182,9 @@ What the owner of the project decided, oldest first. A later entry wins over an 
 - What: after the choice of coins by turnover, spot and COIN-M leave the terminal first, then the page of the administrator is built, then the screen loses its analytics. Until then nothing is built for spot and COIN-M.
 - Why: only USD-M stays, so the page need not know markets that leave.
 - Replaces: the order in which all of step 3 came after the page of the administrator
+
+## 2026-12-29 What spot and COIN-M leave behind
+
+- What: the upgrade stops their tickers and deletes nothing. Their prices age out after 7 days, the results of their marks are kept first, and the marks stay in the statistics. A saved view of spot or COIN-M is forgotten: the first recorded coin opens.
+- Why: deleting at once would need code of its own for data that is gone within days anyway. Turning a saved view into the USD-M coin of the same name would need a rule for `PEPE` and `1000PEPE` that is used once.
+- Replaces: the start of spot and COIN-M tickers by hand

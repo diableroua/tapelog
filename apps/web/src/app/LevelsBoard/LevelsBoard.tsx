@@ -1,10 +1,8 @@
 import type { CSSProperties } from 'react';
 import type { Market } from '../../api';
 import { useStore, type Store } from '../../hooks';
-import { TYPE_NAMES } from '../../lib';
 import type { Filters } from '../../features/filters';
 import { LevelsGrid, lineOf, type LevelChoice, type LevelQuery } from '../../features/levels';
-import { absenceOfCoin, isChosenByTurnover, type Coin } from '../../features/markets';
 import { Ticker } from '../../features/status';
 import { ColumnHead } from '../ColumnHead';
 import type { LevelsState } from '../LevelsSource';
@@ -18,13 +16,13 @@ export interface Column {
 
 interface Props {
   columns: Column[];
-  /** False when no connected exchange offers the type and none of it is recorded. */
-  hasExchanges: boolean;
   markets: Market[];
-  coin: Coin;
+  base: string;
   filters: Filters;
   /** Undefined while the step is unknown: then no column has levels. */
   query: LevelQuery | undefined;
+  /** Said when there is nothing to show. */
+  absence: string;
   /** Market with levels of each column, null for a column without the shared step. */
   levelMarkets: (number | null)[];
   /** The first of them. */
@@ -40,11 +38,11 @@ interface Props {
 /** The levels window: the summary on the left, then a column per exchange, its header over its levels. */
 export function LevelsBoard({
   columns,
-  hasExchanges,
   markets,
-  coin,
+  base,
   filters,
   query,
+  absence,
   levelMarkets,
   reference,
   selected,
@@ -57,28 +55,18 @@ export function LevelsBoard({
   const { data: view, error } = useStore(levels, (value) => value);
   const primary = columns.find(({ market }) => market)?.market;
   const columnOf = (market: Market) => view?.columns.find((column) => column.market === market.id);
-  let nothing = `No connected exchange offers ${TYPE_NAMES[coin.type]} markets. Choose another type.`;
-  if (columns.length && isChosenByTurnover(coin.type)) {
-    nothing = absenceOfCoin(markets, coin);
-  } else if (columns.length && !coin.base) {
-    nothing =
-      'Nothing is recorded yet. Choose a coin in the filters, then start recording it in a column above.';
-  } else if (columns.length) {
-    nothing = `${coin.base} is not recorded on the exchanges shown. Start recording it in a column above.`;
-  } else if (hasExchanges) nothing = 'Every exchange is hidden. Tick one in the filters.';
 
   return (
     <div className={styles.board} style={{ '--columns': columns.length } as CSSProperties}>
       <div className={styles.head}>
-        {primary ? <Ticker market={primary} /> : <strong>{coin.base}</strong>}
+        {primary ? <Ticker market={primary} /> : <strong>{base}</strong>}
         <small>Summary: aligned exchanges added up</small>
       </div>
       {columns.map(({ exchange, market }, i) => (
         <ColumnHead
-          // A new coin starts the column over: a pending start or a failure belongs to the old one.
-          key={`${exchange}:${coin.type}:${coin.base}`}
+          key={exchange}
           exchange={exchange}
-          coin={coin}
+          base={base}
           markets={markets}
           market={market}
           column={market && columnOf(market)}
@@ -88,7 +76,7 @@ export function LevelsBoard({
         />
       ))}
       {reference === undefined || !query ? (
-        <p className={styles.nothing}>{nothing}</p>
+        <p className={styles.nothing}>{absence}</p>
       ) : (
         <LevelsGrid
           // Levels of another step or reference are other prices: focus and highlight start over.

@@ -7,18 +7,13 @@ import styles from './StatusPanel.module.css';
 interface Props {
   markets: Market[];
   period: Period;
-  /** False until a coin is chosen or recorded. */
-  hasCoin: boolean;
+  /** Said when there is no market. */
+  empty: string;
 }
 
 /** Price, connection, loading and missing data of every market shown. */
-export function StatusPanel({ markets, period, hasCoin }: Props) {
-  if (!markets.length)
-    return (
-      <p className={`${styles.empty} dim`}>
-        {hasCoin ? 'No ticker of this coin is recorded' : 'No coin chosen'}
-      </p>
-    );
+export function StatusPanel({ markets, period, empty }: Props) {
+  if (!markets.length) return <p className={`${styles.empty} dim`}>{empty}</p>;
   return (
     <div className={styles.list}>
       {markets.map((market) => (

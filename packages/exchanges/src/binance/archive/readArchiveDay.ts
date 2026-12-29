@@ -13,7 +13,7 @@ import { parseAggTrades } from './parseAggTrades.ts';
 export async function readArchiveDay(
   files: ArchiveFiles,
   base: string,
-  { symbol, contractSize }: Instrument,
+  { symbol }: Instrument,
   day: string,
 ): Promise<AsyncIterable<SequentialTrade[]> | undefined> {
   const name = `${symbol}-aggTrades-${day}.zip`;
@@ -22,6 +22,6 @@ export async function readArchiveDay(
     files,
     name,
     () => downloadFile(url, files, name, { name: 'Binance archive', sha256Url: `${url}.CHECKSUM` }),
-    (zip) => unzipRows(zip, (lines) => parseAggTrades(lines, contractSize)),
+    (zip) => unzipRows(zip, parseAggTrades),
   );
 }

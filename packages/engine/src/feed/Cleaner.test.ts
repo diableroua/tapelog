@@ -1,8 +1,10 @@
+import { DatabaseSync } from 'node:sqlite';
 import { setImmediate } from 'node:timers/promises';
 import { DAY, HOUR, MINUTE, type Trade } from '@tapelog/core';
 import type { Exchange } from '@tapelog/exchanges';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Storage } from '../storage/index.ts';
+import { openStorage, type Storage } from '../storage/index.ts';
+import { MIGRATIONS } from '../storage/migrations.ts';
 import { CLOCK_START, clock, freezeClock } from '../testing/clock.ts';
 import { market } from '../testing/market.ts';
 import { openMemory } from '../testing/openMemory.ts';
@@ -128,7 +130,6 @@ it('lets live trades in between two portions', async () => {
   store(storage, 0, hoursBefore(20));
   const exchange: Exchange = {
     name: 'Binance',
-    type: 'usdm',
     listTickers: async () => [],
     openStream: () => () => {},
     async *loadHole() {
@@ -172,7 +173,7 @@ it('goes on with the next ticker when one fails, and tries again an hour later',
   });
   await cleaner.run();
   expect(vi.mocked(console.error).mock.calls).toEqual([
-    ['Binance usdm BTCUSDT', 'Cannot delete old data', error],
+    ['Binance BTCUSDT', 'Cannot delete old data', error],
   ]);
   expect([0, 1].map((id) => countTrades(storage, id))).toEqual([3, 1]);
 
@@ -195,6 +196,49 @@ it('keeps the results of marks before it deletes their prices', async () => {
   expect(keptMoves(storage, 1)).toEqual(MARK_MOVES);
 });
 
+it('keeps the mark of a stopped ticker with its result when its prices go', async () => {
+  // What the upgrade to version 8 leaves behind: nothing is deleted at once, the prices age out.
+  const { storage, cleaner } = setup();
+  const id = storage.markets.add({ ...market, symbol: 'SOLUSDT' });
+  storage.markets.stop(id);
+  storeMark(storage, id, CUT - 2 * HOUR); // its last price is 1 h and 1 s later
+  await cleaner.run();
+  expect(countTrades(storage, id)).toBe(0);
+  expect(storage.marks.list(id)).toMatchObject([{ ts: CUT - 2 * HOUR, moves: MARK_MOVES }]);
+});
+
+it.each(['spot', 'coinm'])(
+  'keeps the mark of a %s ticker stopped by the upgrade with its result, and names it with its type when a cleaning fails',
+  async (type) => {
+    // The database of version 7 that recorded it, with a mark whose prices are 8 days old.
+    const db = new DatabaseSync(':memory:');
+    for (const migration of MIGRATIONS.slice(0, 7)) db.exec(migration);
+    db.exec(`INSERT INTO markets (id, exchange, type, symbol, base, tickSize, baseStep, recorded)
+        VALUES (2, 'Binance', '${type}', 'BTCUSDT', 'BTC', 0.1, 10, 1);
+      INSERT INTO marks (id, market, ts, price, direction) VALUES (5, 2, ${2 * DAY}, 50000, 1);
+      PRAGMA user_version = 7`);
+    const storage = openStorage(db);
+    storePrices(storage, 2, 2 * DAY);
+    const cleaner = new Cleaner({ storage, onCut: () => {} });
+    const error = new Error('disk is full');
+    vi.spyOn(storage.bars, 'deleteRange').mockImplementationOnce(() => {
+      throw error;
+    });
+    await cleaner.run();
+    expect(vi.mocked(console.error).mock.calls).toEqual([
+      [`Binance ${type} BTCUSDT`, 'Cannot delete old data', error],
+    ]);
+    expect(countTrades(storage, 2)).toBe(4);
+
+    clock.passedMs += HOUR;
+    await cleaner.run();
+    expect(countTrades(storage, 2)).toBe(0);
+    expect(storage.marks.list(2)).toEqual([
+      { id: 5, market: 2, ts: 2 * DAY, price: 50_000, direction: 1, moves: MARK_MOVES },
+    ]);
+  },
+);
+
 it('deletes no prices of a ticker whose results cannot be kept, goes on with the next one and tries again an hour later', async () => {
   const { storage, cuts, cleaner } = setup();
   for (const id of [0, 1]) storeMark(storage, id);
@@ -204,7 +248,7 @@ it('deletes no prices of a ticker whose results cannot be kept, goes on with the
   });
   await cleaner.run();
   expect(vi.mocked(console.error).mock.calls).toEqual([
-    ['Binance usdm BTCUSDT', 'Cannot delete old data', error],
+    ['Binance BTCUSDT', 'Cannot delete old data', error],
   ]);
   expect(cuts).toEqual([1]);
   expect([0, 1].map((id) => countTrades(storage, id))).toEqual([4, 0]);

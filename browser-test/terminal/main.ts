@@ -16,6 +16,9 @@ registerHooks({
 const { startService } = await import('../../apps/service/src/startService.ts');
 const { startInterface } = await import('../../apps/service/src/startInterface.ts');
 
+/** Only a limit for a service that never checks the coins: long enough for a busy computer. */
+const CHECK_MS = 20_000;
+
 async function anyFreePort() {
   const probe = createServer().listen(0, '127.0.0.1');
   await once(probe, 'listening');
@@ -53,7 +56,12 @@ process.once('message', async ({ parts }: History) => {
     const { coins } = (await (await fetch(`${url}/api/coins`)).json()) as CoinsView;
     return coins.some(({ base, volumeUsd }) => base === 'BTC' && volumeUsd === 200_000_000);
   };
-  while (!(await isChosen())) await setImmediate();
+  // The first check is due at once, and the lists of these exchanges wait for nothing.
+  const deadline = Date.now() + CHECK_MS;
+  while (!(await isChosen())) {
+    if (Date.now() > deadline) throw new Error('The service did not check the coins by itself');
+    await setImmediate();
+  }
 
   process.on('message', (trades: NewTrade[]) => send(trades));
   startInterface({

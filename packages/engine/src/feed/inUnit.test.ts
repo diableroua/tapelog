@@ -15,7 +15,6 @@ function fakeExchange(batches: Trade[][] = [], error?: Error) {
   return {
     closeStream,
     name: 'OKX',
-    type: 'usdm' as const,
     listTickers: vi.fn(async () => []),
     openStream: vi.fn<Exchange['openStream']>(() => closeStream),
     loadHole: vi.fn<Exchange['loadHole']>(async function* () {
@@ -96,7 +95,7 @@ it('passes everything but the trades as it is', async () => {
   const exchange = fakeExchange();
   const handlers = makeHandlers();
   const converted = inUnit(exchange, 1000);
-  expect([converted.name, converted.type]).toEqual(['OKX', 'usdm']);
+  expect(converted.name).toBe('OKX');
   expect(converted.listTickers()).toBe(exchange.listTickers.mock.results[0]!.value);
 
   const close = converted.openStream(PEPE, handlers, HOLE.after);

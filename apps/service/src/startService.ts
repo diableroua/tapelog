@@ -45,9 +45,7 @@ export async function startService({ port, origins }: Options) {
   const recorder = new Recorder({
     storage,
     exchanges: [
-      new BinanceExchange('spot', archiveFolder('data/binance/spot')),
-      new BinanceExchange('usdm', archiveFolder('data/binance')),
-      new BinanceExchange('coinm', archiveFolder('data/binance/coinm')),
+      new BinanceExchange(archiveFolder('data/binance')),
       new OkxExchange(),
       new BybitExchange(),
       new HyperliquidExchange(),

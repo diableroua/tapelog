@@ -3,7 +3,7 @@ import { connection } from 'next/server';
 // The queries alone: the index of a feature also has components, which run in the browser.
 import { createQueryClient } from '../api/createQueryClient';
 import { layoutQuery } from '../features/layout/queries';
-import { marketsQuery, venuesQuery } from '../features/markets/queries';
+import { exchangesQuery, marketsQuery } from '../features/markets/queries';
 import { App } from './App';
 import { Providers } from './Providers';
 
@@ -18,7 +18,7 @@ export default async function Page() {
   const client = createQueryClient();
   await Promise.all([
     client.prefetchQuery(marketsQuery),
-    client.prefetchQuery(venuesQuery),
+    client.prefetchQuery(exchangesQuery),
     client.prefetchQuery(layoutQuery),
   ]);
   return (

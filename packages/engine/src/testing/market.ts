@@ -4,7 +4,6 @@ import type { Market } from '@tapelog/contracts';
 export const market: Market = {
   id: 0,
   exchange: 'Binance',
-  type: 'usdm',
   symbol: 'BTCUSDT',
   base: 'BTC',
   contractSize: null,

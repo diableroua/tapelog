@@ -1,6 +1,5 @@
 export {
   LAYOUT_VERSION,
-  MARKET_TYPES,
   type CoinsView,
   type Layout,
   type Interval,
@@ -10,12 +9,10 @@ export {
   type Mark,
   type MarksView,
   type Market,
-  type MarketType,
   type SeriesRow,
   type Status,
   type SummaryRow,
   type Ticker,
-  type Venue,
   type VisitRow,
 } from '@tapelog/contracts';
 export { request } from './client';

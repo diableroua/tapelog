@@ -2,18 +2,14 @@ import { marksView, type CoinChooser, type Recorder, type Storage } from '@tapel
 import { parseLayout, type LayoutFile } from '../layout/index.ts';
 import type { LevelReader } from '../levels/index.ts';
 import { BadRequest } from './BadRequest.ts';
-import { readLevelQuery, readMarket, readMarkets, readNumber, readVenue } from './params.ts';
+import { readExchange, readLevelQuery, readMarket, readMarkets, readNumber } from './params.ts';
 
 const MAX_SERIES = 500;
-const CHOSEN_BY_TURNOVER = 'USD-M tickers are chosen by turnover';
 
 export interface Services {
   storage: Pick<Storage, 'series' | 'marks' | 'bars'>;
   levels: Pick<LevelReader, 'view' | 'detail'>;
-  recorder: Pick<
-    Recorder,
-    'venues' | 'markets' | 'tickers' | 'add' | 'stop' | 'status' | 'offline'
-  >;
+  recorder: Pick<Recorder, 'exchanges' | 'markets' | 'tickers' | 'status' | 'offline'>;
   chooser: Pick<CoinChooser, 'view'>;
   layout: Pick<LayoutFile, 'read' | 'write'>;
 }
@@ -26,34 +22,17 @@ export type Routes = Record<
 /** API requests by method and path. */
 export const createRoutes = ({ storage, levels, recorder, chooser, layout }: Services): Routes => {
   const marketOf = (params: URLSearchParams) => readMarket(params, recorder.markets());
-  const venueOf = (params: URLSearchParams) => readVenue(params, recorder.venues());
+  const exchangeOf = (params: URLSearchParams) => readExchange(params, recorder.exchanges());
   return {
     'GET /api/status': () => recorder.status(),
 
-    'GET /api/venues': () => recorder.venues(),
+    'GET /api/exchanges': () => recorder.exchanges(),
 
     'GET /api/markets': () => recorder.markets(),
 
-    'GET /api/tickers': (params) => recorder.tickers(venueOf(params)),
+    'GET /api/tickers': (params) => recorder.tickers(exchangeOf(params)),
 
     'GET /api/coins': () => chooser.view(),
-
-    'POST /api/markets': async (params) => {
-      const venue = venueOf(params);
-      if (venue.type === 'usdm') throw new BadRequest(CHOSEN_BY_TURNOVER);
-      const market = await recorder.add(venue, params.get('symbol') ?? '');
-      if (!market) throw new BadRequest('Unknown ticker');
-      return market;
-    },
-
-    'DELETE /api/markets': (params) => {
-      const { id, type } = marketOf(params);
-      if (type === 'usdm') throw new BadRequest(CHOSEN_BY_TURNOVER);
-      if (recorder.markets().length === 1)
-        throw new BadRequest('The last ticker cannot be stopped');
-      recorder.stop(id);
-      return recorder.markets();
-    },
 
     'GET /api/levels': (params, signal) => {
       const markets = readMarkets(params, recorder.markets());

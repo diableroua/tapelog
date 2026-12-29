@@ -35,7 +35,7 @@ const aggTrade = (id: number) =>
 
 function openStream(after?: { id: number; ts: number }) {
   const got: [number | string, boolean][] = [];
-  const close = new BinanceExchange('usdm', noArchives).openStream(
+  const close = new BinanceExchange(noArchives).openStream(
     BTC,
     {
       onTrade: (trade, isNext) => got.push([trade.id, isNext]),

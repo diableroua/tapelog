@@ -35,7 +35,6 @@ export function recorded() {
 /** Gives every hole, in batches small enough that a hole of a few minutes takes several. */
 export const exchange: Exchange = {
   name: 'Binance',
-  type: 'usdm',
   listTickers: async () => [],
   openStream: () => () => {},
   async *loadHole(_, { after, before }) {

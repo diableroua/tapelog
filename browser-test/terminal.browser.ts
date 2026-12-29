@@ -84,7 +84,7 @@ test('shows the recorded ticker with its tape and levels', async ({ page }) => {
   for (const name of WINDOWS) await expect(title(page, name)).toBeVisible();
   const status = windowOf(page, 'Status');
   await expect(status).toContainText('100000.0');
-  await expect(status).toContainText('BTCUSDT, Binance USD-M');
+  await expect(status.getByText('BTCUSDT, Binance', { exact: true })).toBeVisible();
   await expect(status).toContainText('Live');
 
   await expectTape(page, [SELL_300K, BUY_200K]);
@@ -157,7 +157,7 @@ test('keeps the smallest size of the tape after a reload', async ({ page }) => {
 /** Buttons that start or stop a recording. */
 const recordingButtons = (page: Page) => page.getByRole('button', { name: /^(Record|Stop rec)/ });
 
-test('offers only the recorded coins for USD-M, with their turnover', async ({ page }) => {
+test('offers only the recorded coins, with their turnover', async ({ page }) => {
   await expectTape(page, [SELL_300K, BUY_200K]);
   // The other exchanges list OTHER, which is not recorded, so it is not offered.
   await page.getByRole('combobox', { name: 'Coin' }).click();
@@ -166,20 +166,186 @@ test('offers only the recorded coins for USD-M, with their turnover', async ({ p
   ]);
 });
 
+test('does not offer a coin that is chosen but not recorded', async ({ page }) => {
+  await page.route(/\/api\/coins\?/, async (route) => {
+    const response = await route.fetch();
+    const view = (await response.json()) as { coins: object[] };
+    const coins = [{ base: 'SOL', volumeUsd: 300_000_000 }, ...view.coins];
+    await route.fulfill({ json: { ...view, coins } });
+  });
+  await Promise.all([page.waitForResponse(/\/api\/coins\?/), page.reload()]);
+  await page.getByRole('combobox', { name: 'Coin' }).click();
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
+    'BTC 200M / 24h · 1 exch.',
+  ]);
+});
+
+/** A message of the live stream, as the service sends it. */
+const message = (status: object[]) => `data: ${JSON.stringify({ status, series: [] })}\n\n`;
+
+test('asks for the tickers once when the live status names others than the list', async ({
+  page,
+  terminal,
+}) => {
+  const response = await page.request.get(`${terminal.url}/api/status`);
+  const [btc] = (await response.json()) as { market: number }[];
+  const other = { ...btc, market: 99 };
+  const priced = (price: number) => message([{ ...btc, price }, other]);
+  // First what the list has. Then the service has started 99, which the list never gets: the difference stays.
+  const messages = [message([btc!]), message([btc!]), ...[1, 2, 3, 4].map(priced)];
+  // The page that is open already would hear these messages too, and ask once itself.
+  await page.goto('about:blank');
+  await page.route(/\/api\/stream/, (route) =>
+    route.fulfill({
+      contentType: 'text/event-stream',
+      body: `retry: 600000\n\n${messages.join('')}`,
+    }),
+  );
+  let asked = 0;
+  page.on('request', (request) => {
+    if (request.url().includes('/api/markets?')) asked += 1;
+  });
+  await page.goto(terminal.url);
+  await expect(windowOf(page, 'Status').getByText('4.0', { exact: true })).toBeVisible();
+  // Whatever the page has asked for before this answer has been counted.
+  await page.evaluate(() => fetch('/api/layout'));
+  expect(asked).toBe(1);
+});
+
 test('says that a coin is not recorded, and offers no way to record it', async ({ page }) => {
   await expectTape(page, [SELL_300K, BUY_200K]);
+  await expect(recordingButtons(page)).toHaveCount(0);
   // As after the coin on the screen has left the recording. OTHER is listed by the other exchanges.
-  await page.evaluate(() =>
-    localStorage.setItem('tapelog.filters', '{"view":{"type":"usdm","base":"OTHER"}}'),
-  );
+  await page.evaluate(() => localStorage.setItem('tapelog.filters', '{"view":{"base":"OTHER"}}'));
   await page.reload();
   await expect(windowOf(page, 'Levels')).toContainText('This coin is not recorded');
   await expect(windowOf(page, 'Marks')).toContainText('This coin is not recorded');
+  await expect(windowOf(page, 'Status')).toContainText('This coin is not recorded');
   await expect(windowOf(page, 'Levels').getByText('Not recorded', { exact: true })).toHaveCount(4);
   await expect(page.getByRole('region', { name: 'OKX', exact: true })).toContainText(
     'Not recorded',
   );
   await expect(recordingButtons(page)).toHaveCount(0);
+});
+
+test('says in every window that the coin or all columns are hidden', async ({ page }) => {
+  await expectTape(page, [SELL_300K, BUY_200K]);
+  const expectText = async (text: string) => {
+    for (const name of ['Levels', 'Status', 'Marks'])
+      await expect(windowOf(page, name)).toContainText(text);
+  };
+  await windowOf(page, 'Filters').getByLabel('Binance').click();
+  await expectText('BTC is not recorded on the exchanges shown');
+  for (const name of ['OKX', 'Bybit', 'Hyperliquid'])
+    await windowOf(page, 'Filters').getByLabel(name).click();
+  await expectText('Every exchange is hidden. Tick one in the filters.');
+});
+
+/**
+ * Opens the page with BTC and ETH in the coin list, BTC first, then `more` coins without a turnover, and a coin on the
+ * screen that is none of them. BTC alone is known to the service. The clock of the page is moved on to its next question
+ * for the lists, never waited for.
+ */
+async function openTwoCoins(page: Page, more: string[] = []) {
+  const usd: Record<string, number> = { BTC: 200_000_000, ETH: 100_000_000 };
+  await page.route(/\/api\/coins\?/, (route) =>
+    route.fulfill({
+      json: {
+        coins: Object.entries(usd).map(([base, volumeUsd]) => ({ base, volumeUsd })),
+        checkedTs: START,
+        errors: [],
+      },
+    }),
+  );
+  await page.route(/\/api\/markets\?/, async (route) => {
+    const response = await route.fetch();
+    const [btc] = (await response.json()) as { id: number }[];
+    const eth = { ...btc, id: 99, symbol: 'ETHUSDT', base: 'ETH' };
+    const others = more.map((base, i) => ({ ...btc, id: 100 + i, symbol: `${base}USDT`, base }));
+    await route.fulfill({ json: [btc, ...('ETH' in usd ? [eth] : []), ...others] });
+  });
+  await page.evaluate(() => localStorage.setItem('tapelog.filters', '{"view":{"base":"OTHER"}}'));
+  await page.clock.install();
+  await page.reload();
+  const coin = page.getByRole('combobox', { name: 'Coin' });
+  await expect(coin).toHaveValue('OTHER');
+  // The server put its own list of markets into the page: both coins come with the next one.
+  await page.clock.fastForward(MINUTE);
+  await coin.click();
+  const options = page.getByRole('listbox').getByRole('option');
+  await expect(options).toHaveText([
+    /^BTC 200M/,
+    /^ETH 100M/,
+    ...more.map((base) => `${base} 1 exch.`),
+  ]);
+  const highlighted = page.getByRole('listbox').getByRole('option', { selected: true });
+  await expect(highlighted).toHaveText(/^BTC/);
+  return { usd, coin, options, highlighted };
+}
+
+test('chooses the highlighted coin after new data has turned the list round', async ({ page }) => {
+  const { usd, coin, options, highlighted } = await openTwoCoins(page);
+  usd.ETH = 300_000_000;
+  await page.clock.fastForward(MINUTE);
+  await expect(options).toHaveText([/^ETH 300M/, /^BTC 200M/]);
+  await expect(highlighted).toHaveText(/^BTC/);
+  await coin.press('Enter');
+  await expect(coin).toHaveValue('BTC');
+});
+
+test('leaves the scrolled coin list where it is when new data comes, until an arrow key', async ({
+  page,
+}) => {
+  const more = Array.from({ length: 48 }, (_, i) => `C${i}`);
+  const { usd, coin, options, highlighted } = await openTwoCoins(page, more);
+  const list = page.getByRole('listbox');
+  await list.hover();
+  await page.mouse.wheel(0, 300);
+  const scrolled = () => list.evaluate((element) => element.scrollTop);
+  await expect.poll(scrolled).toBe(300);
+
+  usd.ETH = 300_000_000;
+  await page.clock.fastForward(MINUTE);
+  await expect(options.first()).toHaveText(/^ETH 300M/);
+  await expect(highlighted).toHaveText(/^BTC/);
+  // A scroll would have come right after the new order.
+  expect(await scrolled()).toBe(300);
+  await expect(highlighted).not.toBeInViewport();
+  // A coin in view goes to the top of the list. A browser by itself scrolls after it, not after one that was out of view.
+  await expect(options.filter({ hasText: /^C20 / })).toBeInViewport();
+  usd.C20 = 400_000_000;
+  await page.clock.fastForward(MINUTE);
+  await expect(options.first()).toHaveText(/^C20 400M/);
+  expect(await scrolled()).toBe(300);
+
+  await coin.press('ArrowDown');
+  await expect(highlighted).toHaveText(/^C0 /);
+  await expect(highlighted).toBeInViewport({ ratio: 1 });
+});
+
+test('highlights the first coin when the highlighted one leaves the list', async ({ page }) => {
+  const { usd, coin, options, highlighted } = await openTwoCoins(page);
+  await coin.press('ArrowDown');
+  await expect(highlighted).toHaveText(/^ETH/);
+  delete usd.ETH;
+  await page.clock.fastForward(MINUTE);
+  await expect(options).toHaveText([/^BTC/]);
+  await expect(highlighted).toHaveText(/^BTC/);
+  await coin.press('Enter');
+  await expect(coin).toHaveValue('BTC');
+});
+
+test('opens the first recorded coin in place of a saved spot view, and offers no market type', async ({
+  page,
+}) => {
+  await expectTape(page, [SELL_300K, BUY_200K]);
+  await page.evaluate(() =>
+    localStorage.setItem('tapelog.filters', '{"view":{"type":"spot","base":"SOL"}}'),
+  );
+  await page.reload();
+  await expect(page.getByRole('combobox', { name: 'Coin' })).toHaveValue('BTC');
+  await expect(levelRow(page, LEVEL_100000)).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(Spot|USD-M|COIN-M)$/ })).toHaveCount(0);
 });
 
 test('keeps every filter in reach while the check of the coins fails', async ({ page }) => {
@@ -208,14 +374,85 @@ test('keeps every filter in reach while the check of the coins fails', async ({ 
   await filters.getByLabel('Labels').check();
 });
 
+test('tells in the coin list what failed in the check, where it cannot be chosen', async ({
+  page,
+}) => {
+  const error = `OKX: fetch failed: ${'getaddrinfo ENOTFOUND www.okx.com '.repeat(10).trim()}`;
+  const text = `No complete check of the coins since the start of the service: ${error}`;
+  await page.route(/\/api\/coins\?/, (route) =>
+    route.fulfill({ json: { coins: [], checkedTs: null, errors: [error] } }),
+  );
+  await page.reload();
+  const filters = windowOf(page, 'Filters');
+  const coin = filters.getByRole('combobox', { name: 'Coin' });
+  await expect(coin).toHaveValue('BTC');
+  const placesOfFilters = () =>
+    filters
+      .locator('header, button, input, select')
+      .evaluateAll((controls) =>
+        controls.map((control) => JSON.stringify(control.getBoundingClientRect())),
+      );
+  const sign = filters.getByRole('img', { name: 'Warning' });
+  await expect(sign).toBeVisible();
+  await expect(filters.getByLabel('Reaction').locator('option')).toHaveCount(4);
+  const places = await placesOfFilters();
+  await expect(coin).toHaveAccessibleDescription('');
+
+  await sign.click();
+  const list = page.getByRole('listbox');
+  // The tooltip keeps the same text while it is closed.
+  const note = page.getByText(text, { exact: true }).and(page.locator(':not([role=tooltip])'));
+  await expect(note).toBeInViewport({ ratio: 1 });
+  const coins = (await list.boundingBox())!;
+  expect((await note.boundingBox())!.y).toBeGreaterThanOrEqual(coins.y + coins.height);
+  await expect(coin).toHaveAccessibleDescription(text);
+  await expect(list).not.toContainText('No complete check');
+  expect(await placesOfFilters()).toEqual(places);
+  // Long texts wrap: they scroll nothing sideways.
+  expect(await note.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  expect((await note.boundingBox())!.width).toBeLessThan(400);
+
+  // Neither a click on the text nor one on the sign closes the list, and the keys never reach the text.
+  await note.click();
+  await sign.click();
+  const highlighted = list.getByRole('option', { selected: true });
+  for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowDown']) {
+    await coin.press(key);
+    await expect(highlighted).toHaveText(/^BTC/);
+  }
+  await coin.press('Enter');
+  await expect(list).toBeHidden();
+  await expect(coin).toHaveValue('BTC');
+});
+
+test('marks a converted ticker in the title of its tape and in the status', async ({ page }) => {
+  await page.route(/\/api\/markets\?/, async (route) => {
+    const response = await route.fetch();
+    const markets = (await response.json()) as object[];
+    await route.fulfill({ json: markets.map((market) => ({ ...market, scale: 1000 })) });
+  });
+  await page.clock.install();
+  await page.reload();
+  await expect(page.getByRole('combobox', { name: 'Coin' })).toHaveValue('BTC');
+  await expect(page.getByText('×1000', { exact: true })).toHaveCount(0);
+  await page.clock.fastForward(MINUTE); // to the next question for the markets
+  // The unit is no part of the name of the window.
+  const tape = page.getByRole('region', { name: TAPE, exact: true });
+  for (const place of [tape.locator('header'), windowOf(page, 'Status')]) {
+    await expect(place.getByText('×1000', { exact: true })).toHaveAccessibleDescription(
+      'Prices are converted to the unit of Binance: ×1000',
+    );
+  }
+});
+
 test('keeps the filters in their places when the check of the coins fails', async ({ page }) => {
   let errors: string[] = [];
   await page.route(/\/api\/coins\?/, (route) =>
     route.fulfill({ json: { coins: [], checkedTs: null, errors } }),
   );
   const filters = windowOf(page, 'Filters');
-  // Around the widths at which a filter is the last to fit its line, and a wide screen.
-  const widths = [...Array.from({ length: 31 }, (_, i) => 1280 + 4 * i), 1600];
+  // Around the widths at which the last filters begin to fit the first line, 1124 and 1196 px, and a wide screen.
+  const widths = [...Array.from({ length: 31 }, (_, i) => 1100 + 4 * i), 1600];
   const placesByWidth = async () => {
     const places: Record<number, string[]> = {};
     for (const width of widths) {
@@ -243,11 +480,13 @@ test('keeps the filters in their places when the check of the coins fails', asyn
   await filled();
   const without = await placesByWidth();
 
-  errors = ['OKX: timeout'];
-  await page.reload();
-  await expect(filters.getByRole('img', { name: 'Warning' })).toBeVisible();
-  await filled();
-  expect(await placesByWidth()).toEqual(without);
+  for (const error of ['OKX: timeout', `OKX: ${'getaddrinfo ENOTFOUND www.okx.com '.repeat(20)}`]) {
+    errors = [error];
+    await page.reload();
+    await expect(filters.getByRole('img', { name: 'Warning' })).toBeVisible();
+    await filled();
+    expect(await placesByWidth()).toEqual(without);
+  }
 });
 
 test('keeps a long price apart from the name of its ticker', async ({ page, terminal }) => {
@@ -256,7 +495,7 @@ test('keeps a long price apart from the name of its ticker', async ({ page, term
   const levels = windowOf(page, 'Levels');
   const price = levels.getByText('123456789.0', { exact: true });
   await expect(price).toBeVisible();
-  const name = levels.getByText('BTCUSDT, Binance USD-M');
+  const name = levels.getByText('BTCUSDT, Binance', { exact: true });
   // The end of the digits, also when they spill out of their box.
   const end = await price.evaluate(
     (element) => element.getBoundingClientRect().left + element.scrollWidth,
@@ -357,6 +596,68 @@ test('keeps windows moved, resized and closed after a reload', async ({ page }) 
 
 test.describe('after trades were lost', () => {
   test.use({ history: { parts: [MORNING, LATER] } });
+
+  test('keeps the exchange and the field for the smallest size whole in a narrow title', async ({
+    page,
+  }) => {
+    // Long names, the widest exchange among them, and what is shown beside them.
+    const tickers = [
+      { exchange: 'OKX', symbol: 'PEPE-USDT-SWAP', scale: 1 },
+      { exchange: 'OKX', symbol: 'PEPE-USDT-SWAP', scale: 1000 },
+      { exchange: 'Bybit', symbol: 'SHIB1000USDT', scale: 1000 },
+      { exchange: 'Hyperliquid', symbol: 'FARTCOIN', scale: 1 },
+    ];
+    // The system's own, and a wide one: that of many Linux systems, or one nearly as wide on Windows and macOS.
+    const fonts = ['', '"DejaVu Sans", Verdana'];
+    let shown = tickers[0]!;
+    await page.route(/\/api\/markets\?/, async (route) => {
+      const response = await route.fetch();
+      const markets = (await response.json()) as object[];
+      await route.fulfill({ json: markets.map((market) => ({ ...market, ...shown })) });
+    });
+    await page.clock.install();
+    await page.reload();
+    for (shown of tickers) {
+      const { exchange, symbol, scale } = shown;
+      await page.clock.fastForward(MINUTE); // to the next question for the markets
+      // The name of the window stays whole for a screen reader.
+      const head = page
+        .getByRole('region', { name: `${exchange} ${symbol}`, exact: true })
+        .locator('header');
+      const unit = head.getByText('×1000', { exact: true });
+      await expect(unit).toHaveCount(scale === 1 ? 0 : 1);
+      for (const font of fonts) {
+        await page.locator('body').evaluate((body, family) => {
+          body.style.fontFamily = family;
+        }, font);
+        for (const width of [1366, 1536]) {
+          await page.setViewportSize({ width, height: 768 });
+          for (const whole of [
+            head.getByRole('img', { name: 'Warning' }),
+            head.getByText(exchange, { exact: true }),
+            ...(scale === 1 ? [] : [unit]),
+            head.locator('label'),
+            head.getByLabel('Min $K'),
+          ]) {
+            await expect(whole).toBeInViewport({ ratio: 1 });
+            // Nor is its text cut inside a box that has got smaller.
+            expect(await whole.evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
+          }
+          // An input does not tell that its placeholder is cut, so it is made as wide as that for a moment.
+          const spare = await head.getByLabel('Min $K').evaluate((input) => {
+            const given = input.getBoundingClientRect().width;
+            input.style.cssText = 'width: auto; flex: none; field-sizing: content';
+            const needed = input.getBoundingClientRect().width;
+            input.style.cssText = '';
+            return given - needed;
+          });
+          expect(spare).toBeGreaterThanOrEqual(0);
+        }
+      }
+      await head.getByText(exchange, { exact: true }).hover();
+      await expect(page.getByRole('tooltip')).toHaveText(`${exchange} ${symbol}`);
+    }
+  });
 
   test('shows the gap as a gap', async ({ page }) => {
     const gap = new RegExp(

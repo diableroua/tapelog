@@ -429,7 +429,7 @@ it('settles series again when trades after them are loaded late', { timeout: 60_
   // A short hole is not shown as an error, but it is logged when the attempt ends.
   await idle(feed);
   expect(console.error).toHaveBeenCalledWith(
-    'Binance usdm BTCUSDT',
+    'Binance BTCUSDT',
     'Cannot fill a gap',
     expect.anything(),
   );

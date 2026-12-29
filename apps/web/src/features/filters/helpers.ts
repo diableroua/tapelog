@@ -1,4 +1,4 @@
-import { MARKET_TYPES, type Market } from '../../api';
+import type { Market } from '../../api';
 import { PERIODS, type Period } from '../../lib';
 import {
   DEFAULT_FILTERS,
@@ -27,8 +27,8 @@ const pick = <T>(options: readonly T[], value: unknown, fallback: T) =>
 const isSize = (value: unknown): value is number => Number.isFinite(value) && Number(value) >= 0;
 
 /** Key of View.chosen. */
-export const chosenKey = ({ exchange, type, base }: Pick<Market, 'exchange' | 'type' | 'base'>) =>
-  `${exchange}:${type}:${base}`;
+export const chosenKey = ({ exchange, base }: Pick<Market, 'exchange' | 'base'>) =>
+  `${exchange}:${base}`;
 
 /** Steps that every shown market offers. Without any in common, the steps of the first market. */
 export function stepOptions(markets: Pick<Market, 'steps'>[]): number[] {
@@ -89,7 +89,6 @@ function fromOldFilters(saved: Saved, markets: Market[]): Saved {
   return {
     ...saved,
     view: {
-      type: market.type,
       base: market.base,
       hidden: [],
       chosen: { [chosenKey(market)]: market.id },
@@ -98,15 +97,26 @@ function fromOldFilters(saved: Saved, markets: Market[]): Saved {
   };
 }
 
-/** The saved view, or the coin of the first recorded market. No coin while nothing is recorded: the user chooses. */
-function parseView(saved: unknown, fallback: Pick<Market, 'type' | 'base'>): View {
-  const view = isRecord(saved) ? saved : {};
-  const type = MARKET_TYPES.find((item) => item === view.type);
-  const hasCoin = type !== undefined && typeof view.base === 'string' && view.base !== '';
+/**
+ * A view saved while there were several market types, in the present form. Of spot and COIN-M nothing is kept: the same
+ * name can be another coin there, and their tickers must not take the place of USD-M ones.
+ */
+function withoutType({ type, ...view }: Saved): Saved {
+  if (type !== 'usdm') return {};
+  const chosen = Object.entries(isRecord(view.chosen) ? view.chosen : {}).flatMap(([key, id]) => {
+    const [, exchange, base] = /^([^:]+):usdm:(.+)$/.exec(key) ?? [];
+    return exchange && base ? [[chosenKey({ exchange, base }), id]] : [];
+  });
+  return { ...view, chosen: Object.fromEntries(chosen) };
+}
+
+/** The saved view, or the first recorded coin. No coin while nothing is recorded: the user chooses. */
+function parseView(saved: unknown, firstBase: string): View {
+  const known = isRecord(saved) ? saved : {};
+  const view = 'type' in known ? withoutType(known) : known;
   const chosen = isRecord(view.chosen) ? view.chosen : {};
   return {
-    type: hasCoin ? type : fallback.type,
-    base: hasCoin ? (view.base as string) : fallback.base,
+    base: typeof view.base === 'string' && view.base !== '' ? view.base : firstBase,
     hidden: Array.isArray(view.hidden)
       ? view.hidden.filter((name) => typeof name === 'string')
       : [],
@@ -131,7 +141,7 @@ export function parseFilters(json: string | null, markets: Market[]): Filters {
   const saved =
     'market' in parsed && !('view' in parsed) ? fromOldFilters(parsed, markets) : parsed;
   return {
-    view: parseView(saved.view, markets[0] ?? { type: 'usdm', base: '' }),
+    view: parseView(saved.view, markets[0]?.base ?? ''),
     markets: isRecord(saved.markets) ? (saved.markets as Filters['markets']) : {},
     period: isPeriod(saved.period) ? saved.period : DEFAULT_FILTERS.period,
     rangePct: pick(RANGES_PCT, saved.rangePct, DEFAULT_FILTERS.rangePct),
@@ -142,9 +152,6 @@ export function parseFilters(json: string | null, markets: Market[]): Filters {
     labels: typeof saved.labels === 'boolean' ? saved.labels : DEFAULT_FILTERS.labels,
   };
 }
-
-/** The view of a new user: the coin of the first recorded market. */
-export const firstView = (markets: Market[]): View => parseFilters(null, markets).view;
 
 /** Reads thousands of dollars. Empty means no limit, undefined means the text is not a size. */
 export function parseMinSize(text: string): number | undefined {

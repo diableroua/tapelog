@@ -36,7 +36,7 @@ afterEach(() => {
 
 /** The ids of the day. */
 const read = async () => {
-  const exchange = new BinanceExchange('usdm', archiveFolder(dir));
+  const exchange = new BinanceExchange(archiveFolder(dir));
   const batches = await exchange.readDay({ symbol: 'BTCUSDT', contractSize: null }, DAY);
   return (await Array.fromAsync(batches!)).flat().map((trade) => trade.id);
 };

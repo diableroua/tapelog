@@ -1,4 +1,4 @@
-import type { Instrument, MarketType } from '@tapelog/contracts';
+import type { Instrument } from '@tapelog/contracts';
 import type { ArchiveFiles } from '../archive/ArchiveFiles.ts';
 import type { Exchange, Hole, StreamHandlers, TradePoint } from '../types.ts';
 import { openSocket } from '../openSocket.ts';
@@ -9,20 +9,16 @@ import { ENDPOINTS } from './endpoints.ts';
 import { BinanceRest, parseTrade, type RawTrade } from './rest.ts';
 import { toTickers, type RawStats, type RawSymbol } from './tickers.ts';
 
-/** One type of Binance market. Types share symbols, so each needs its own place for daily archives. */
+/** Binance USD-M. */
 export class BinanceExchange implements Exchange {
   readonly name = 'Binance';
 
-  readonly type: MarketType;
-
   #archives: ArchiveFiles;
 
-  #rest: BinanceRest;
+  #rest = new BinanceRest(ENDPOINTS.rest, ENDPOINTS.intervalMs);
 
-  constructor(type: MarketType, archives: ArchiveFiles) {
-    this.type = type;
+  constructor(archives: ArchiveFiles) {
     this.#archives = archives;
-    this.#rest = new BinanceRest(ENDPOINTS[type].rest, ENDPOINTS[type].intervalMs);
   }
 
   async listTickers() {
@@ -33,20 +29,16 @@ export class BinanceExchange implements Exchange {
     return toTickers(symbols, stats);
   }
 
-  openStream(
-    { symbol, contractSize }: Instrument,
-    { onTrade, onState }: StreamHandlers,
-    after?: TradePoint,
-  ) {
-    const { stream, heartbeat } = ENDPOINTS[this.type];
+  openStream({ symbol }: Instrument, { onTrade, onState }: StreamHandlers, after?: TradePoint) {
+    const { stream, heartbeat } = ENDPOINTS;
     const trades = `${symbol.toLowerCase()}@aggTrade`;
     const pass = passNew(onTrade, after);
     return openSocket(`${stream}?streams=${encodeURIComponent(trades)}/${heartbeat}`, {
-      name: `Binance ${this.type} ${symbol}`,
+      name: `Binance ${symbol}`,
       onState,
       onMessage: (text) => {
         const message = JSON.parse(text) as { stream: string; data: RawTrade };
-        if (message.stream === trades) pass(parseTrade(message.data, contractSize));
+        if (message.stream === trades) pass(parseTrade(message.data));
       },
     });
   }
@@ -57,6 +49,6 @@ export class BinanceExchange implements Exchange {
 
   /** Trades of a closed UTC day, undefined when Binance has not published it. Research reads archives with it. */
   readDay(instrument: Instrument, day: string) {
-    return readArchiveDay(this.#archives, ENDPOINTS[this.type].archive, instrument, day);
+    return readArchiveDay(this.#archives, ENDPOINTS.archive, instrument, day);
   }
 }

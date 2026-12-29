@@ -6,15 +6,15 @@ import { useIsHydrated } from '../hooks';
 import { Terminal } from './Terminal';
 import { TerminalShell } from './TerminalShell';
 
-/** Waits for the recorded tickers and the venues: everything else depends on them. */
+/** Waits for the recorded tickers and the exchanges: everything else depends on them. */
 export function App() {
-  const { markets, venues } = useMarkets();
+  const { markets, exchanges } = useMarkets();
   const isHydrated = useIsHydrated();
-  if (!markets || !venues) return <p>Connecting to the local service…</p>;
-  if (!isHydrated) return <TerminalShell markets={markets} venues={venues} />;
+  if (!markets || !exchanges) return <p>Connecting to the local service…</p>;
+  if (!isHydrated) return <TerminalShell markets={markets} connected={exchanges} />;
   return (
     <>
-      <Terminal markets={markets} venues={venues} />
+      <Terminal markets={markets} connected={exchanges} />
       <Tooltip />
     </>
   );

@@ -1,5 +1,5 @@
 import { setImmediate } from 'node:timers/promises';
-import type { MarketType, Ticker } from '@tapelog/contracts';
+import type { Ticker } from '@tapelog/contracts';
 import type { Exchange, StreamHandlers, TradePoint } from '@tapelog/exchanges';
 import { DAY, HOUR, MINUTE, SECOND } from '@tapelog/core';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -18,63 +18,49 @@ const ticker: Ticker = {
   price: 60,
   volumeUsd: 1,
 };
-const venue = (exchange: string, type: MarketType) => ({ exchange, type });
 afterEach(() => vi.restoreAllMocks());
 
-/** Exchanges named by `name:type`. Open streams and the stored trade each started after are kept by `name:type:symbol`. */
-function setup(venues = ['Binance:usdm', 'Binance:spot', 'Binance:coinm'], storage = openMemory()) {
+/** Exchanges of the given names. Open streams and the stored trade each started after are kept by `name:symbol`. */
+function setup(names = ['Binance', 'OKX', 'Bybit'], storage = openMemory()) {
   const streams = new Map<string, StreamHandlers>();
   const afters = new Map<string, TradePoint | undefined>();
-  const exchangeOf = (key: string): Exchange => {
-    const [name, type] = key.split(':') as [string, MarketType];
-    return {
-      name,
-      type,
-      listTickers: vi.fn(async () => [ticker]),
-      openStream(instrument, handlers, after) {
-        const stream = `${key}:${instrument.symbol}`;
-        streams.set(stream, handlers);
-        afters.set(stream, after);
-        return () => {
-          streams.delete(stream);
-        };
-      },
-      async *loadHole() {
-        // no trades
-      },
-    };
-  };
-  const exchanges = venues.map(exchangeOf);
+  const exchangeOf = (name: string): Exchange => ({
+    name,
+    listTickers: vi.fn(async () => [ticker]),
+    openStream(instrument, handlers, after) {
+      const stream = `${name}:${instrument.symbol}`;
+      streams.set(stream, handlers);
+      afters.set(stream, after);
+      return () => {
+        streams.delete(stream);
+      };
+    },
+    async *loadHole() {
+      // no trades
+    },
+  });
+  const exchanges = names.map(exchangeOf);
   return { streams, afters, exchanges, storage, recorder: new Recorder({ storage, exchanges }) };
 }
 
-it('records added tickers until they are stopped', async () => {
+it('records started tickers until they are stopped', () => {
   const { streams, storage, exchanges, recorder } = setup();
-  expect([...streams.keys()]).toEqual(['Binance:usdm:BTCUSDT', 'Binance:usdm:ETHUSDT']);
+  expect([...streams.keys()]).toEqual(['Binance:BTCUSDT', 'Binance:ETHUSDT']);
 
-  const spotVenue = venue('Binance', 'spot');
-  const [spot, again] = await Promise.all([
-    recorder.add(spotVenue, 'SOLUSDC'),
-    recorder.add(spotVenue, 'SOLUSDC'),
-  ]);
-  expect(spot).toMatchObject({
+  const okx = recorder.start('OKX', ticker);
+  expect(okx).toMatchObject({
     id: 2,
-    exchange: 'Binance',
-    type: 'spot',
+    exchange: 'OKX',
     base: 'SOL',
     baseStep: 0.01,
     steps: [0.01, 0.02, 0.05, 0.1, 0.2],
   });
-  expect(again).toEqual(spot);
-  const coinm = await recorder.add(venue('Binance', 'coinm'), 'SOLUSDC');
-  expect(coinm!.id).toBe(3);
-  expect(await recorder.add(spotVenue, 'NONE')).toBeUndefined();
-  expect(exchanges[1]!.listTickers).toHaveBeenCalledTimes(1);
+  expect(recorder.start('OKX', ticker)).toEqual(okx);
+  expect(recorder.start('Bybit', ticker).id).toBe(3);
 
-  streams.get('Binance:spot:SOLUSDC')!.onState(true);
-  streams
-    .get('Binance:spot:SOLUSDC')!
-    .onTrade({ id: 1, ts: 1000, price: 60, qty: 1, side: 1 }, false);
+  const stream = streams.get('OKX:SOLUSDC')!;
+  stream.onState(true);
+  stream.onTrade({ id: 1, ts: 1000, price: 60, qty: 1, side: 1 }, false);
   recorder.flush();
   const statusOf = (id: number) => recorder.status().find((item) => item.market === id);
   expect(statusOf(2)).toMatchObject({ connected: true, price: 60 });
@@ -82,10 +68,10 @@ it('records added tickers until they are stopped', async () => {
 
   recorder.stop(2);
   expect(statusOf(2)).toBeUndefined();
-  expect(streams.has('Binance:spot:SOLUSDC')).toBe(false);
+  expect(streams.has('OKX:SOLUSDC')).toBe(false);
   expect(storage.segments.list(2)).toHaveLength(1);
   expect(recorder.markets().map((market) => market.id)).toEqual([0, 1, 3]);
-  expect(await recorder.add(spotVenue, 'SOLUSDC')).toEqual(spot);
+  expect(recorder.start('OKX', ticker)).toEqual(okx);
 
   recorder.close();
   expect(streams.size).toBe(0);
@@ -94,19 +80,31 @@ it('records added tickers until they are stopped', async () => {
   expect(streams.size).toBe(4);
 });
 
+it('records nothing when every stored ticker is stopped', () => {
+  // The upgrade to version 8 leaves this of a database that recorded only COIN-M.
+  const storage = openMemory();
+  for (const stopped of [0, 1]) storage.markets.stop(stopped);
+  const { streams, recorder } = setup(undefined, storage);
+  expect(recorder.markets()).toEqual([]);
+  expect(recorder.status()).toEqual([]);
+  expect(recorder.flush()).toEqual([]);
+  expect(streams.size).toBe(0);
+  recorder.close();
+});
+
 it('records a ticker in one unit at a time, the old one stopped before the new one starts', async () => {
-  const venues = ['Binance:usdm', 'Hyperliquid:usdm', 'Hyperliquid:spot', 'Bybit:usdm'];
-  const { streams, exchanges, storage, recorder } = setup(venues);
-  const hyperliquid = venue('Hyperliquid', 'usdm');
+  const names = ['Binance', 'Hyperliquid', 'OKX', 'Bybit'];
+  const { streams, exchanges, storage, recorder } = setup(names);
+  const hyperliquid = 'Hyperliquid';
   // Other tickers, two of them with the same symbol: they go on.
   const others = [
-    recorder.start(venue('Hyperliquid', 'spot'), ticker),
-    recorder.start(venue('Bybit', 'usdm'), ticker),
+    recorder.start('OKX', ticker),
+    recorder.start('Bybit', ticker),
     recorder.start(hyperliquid, { ...ticker, symbol: 'ETH' }),
   ];
   expect(others.map(({ id }) => id)).toEqual([2, 3, 4]);
 
-  const key = 'Hyperliquid:usdm:SOLUSDC';
+  const key = 'Hyperliquid:SOLUSDC';
   const events: string[] = [];
   const { openStream } = exchanges[1]!;
   exchanges[1]!.openStream = (instrument, handlers, after) => {
@@ -140,9 +138,9 @@ it('records a ticker in one unit at a time, the old one stopped before the new o
 });
 
 it('leaves a ticker stopped when its start fails, so that the others start again', () => {
-  const venues = ['Binance:usdm', 'OKX:usdm'];
-  const { exchanges, storage, recorder } = setup(venues);
-  const okx = venue('OKX', 'usdm');
+  const names = ['Binance', 'OKX'];
+  const { exchanges, storage, recorder } = setup(names);
+  const okx = 'OKX';
   recorder.start(okx, ticker); // in its own unit, recorded before the start that fails
   const failure = new Error('refused');
   exchanges[1]!.openStream = () => {
@@ -156,35 +154,31 @@ it('leaves a ticker stopped when its start fails, so that the others start again
   expect(recorder.status().map(({ market }) => market)).toEqual([0, 1]);
   recorder.close();
 
-  const restarted = setup(venues, storage);
-  expect([...restarted.streams.keys()]).toEqual(['Binance:usdm:BTCUSDT', 'Binance:usdm:ETHUSDT']);
+  const restarted = setup(names, storage);
+  expect([...restarted.streams.keys()]).toEqual(['Binance:BTCUSDT', 'Binance:ETHUSDT']);
   restarted.recorder.close();
 });
 
-it('keeps exchanges of the same type apart', async () => {
-  const { streams, exchanges, recorder } = setup(['Binance:usdm', 'Bybit:usdm', 'Bybit:spot']);
-  expect(recorder.venues()).toEqual([
-    venue('Binance', 'usdm'),
-    venue('Bybit', 'usdm'),
-    venue('Bybit', 'spot'),
-  ]);
+it('keeps exchanges apart', async () => {
+  const { streams, exchanges, recorder } = setup(['Binance', 'Bybit', 'Hyperliquid']);
+  expect(recorder.exchanges()).toEqual(['Binance', 'Bybit', 'Hyperliquid']);
 
-  const bybit = await recorder.add(venue('Bybit', 'usdm'), 'SOLUSDC');
-  const binance = await recorder.add(venue('Binance', 'usdm'), 'SOLUSDC');
-  expect(bybit).toMatchObject({ id: 2, exchange: 'Bybit', type: 'usdm' });
-  expect(binance).toMatchObject({ id: 3, exchange: 'Binance', type: 'usdm' });
+  const [offered] = await recorder.tickers('Bybit');
+  const bybit = recorder.start('Bybit', offered!);
+  await recorder.tickers('Binance');
+  const binance = recorder.start('Binance', ticker);
+  expect(bybit).toMatchObject({ id: 2, exchange: 'Bybit' });
+  expect(binance).toMatchObject({ id: 3, exchange: 'Binance' });
   expect(exchanges.map((exchange) => vi.mocked(exchange.listTickers).mock.calls.length)).toEqual([
     1, 1, 0,
   ]);
-  expect(streams.has('Bybit:usdm:SOLUSDC') && streams.has('Binance:usdm:SOLUSDC')).toBe(true);
+  expect(streams.has('Bybit:SOLUSDC') && streams.has('Binance:SOLUSDC')).toBe(true);
 
-  streams
-    .get('Bybit:usdm:SOLUSDC')!
-    .onTrade({ id: 'x', ts: 1000, price: 61, qty: 1, side: 1 }, false);
+  streams.get('Bybit:SOLUSDC')!.onTrade({ id: 'x', ts: 1000, price: 61, qty: 1, side: 1 }, false);
   recorder.flush();
   const priceOf = (id: number) => recorder.status().find((item) => item.market === id)?.price;
   expect([priceOf(2), priceOf(3)]).toEqual([61, null]);
-  await expect(recorder.tickers(venue('OKX', 'usdm'))).rejects.toThrow('OKX usdm is not connected');
+  await expect(recorder.tickers('OKX')).rejects.toThrow('OKX is not connected');
 });
 
 /** Nothing stored, and no connection. */
@@ -198,28 +192,28 @@ const idle = (market: number) => ({
   gaps: [],
 });
 
-it('skips a stored ticker whose exchange is not connected', async () => {
+it('skips a stored ticker whose exchange is not connected', () => {
   freezeClock();
   const storage = openMemory();
-  const { recorder: first } = setup(['Binance:usdm', 'Bybit:usdm'], storage);
-  await first.add(venue('Bybit', 'usdm'), 'SOLUSDC');
+  const { recorder: first } = setup(['Binance', 'Bybit'], storage);
+  first.start('Bybit', ticker);
   first.close();
   storage.markets.stop(1);
   const { id, steps, ...eth } = { ...btc, symbol: 'ETHUSDT', base: '1000ETH', scale: 1000 };
   storage.markets.add(eth);
 
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-  const { streams, recorder } = setup(['Bybit:usdm'], storage);
+  const { streams, recorder } = setup(['Bybit'], storage);
   expect(log.mock.calls.map(([text]) => text)).toEqual([
-    'Binance usdm BTCUSDT is not recorded: its exchange is not connected',
-    'Binance usdm ETHUSDT ×1000 is not recorded: its exchange is not connected',
+    'Binance BTCUSDT is not recorded: its exchange is not connected',
+    'Binance ETHUSDT ×1000 is not recorded: its exchange is not connected',
   ]);
   log.mockRestore();
-  expect([...streams.keys()]).toEqual(['Bybit:usdm:SOLUSDC']);
+  expect([...streams.keys()]).toEqual(['Bybit:SOLUSDC']);
   expect(recorder.status()).toEqual([
     expect.objectContaining({ market: 2, connected: false, error: null }),
-    { ...idle(0), error: 'Binance usdm is not connected' },
-    { ...idle(3), error: 'Binance usdm is not connected' },
+    { ...idle(0), error: 'Binance is not connected' },
+    { ...idle(3), error: 'Binance is not connected' },
   ]);
   expect(recorder.markets().map((market) => market.id)).toEqual([0, 2, 3]);
   recorder.stop(0);
@@ -229,64 +223,67 @@ it('skips a stored ticker whose exchange is not connected', async () => {
 it('asks for tickers again after a failure', async () => {
   const { exchanges, recorder } = setup();
   vi.mocked(exchanges[1]!.listTickers).mockRejectedValueOnce(new Error('no connection'));
-  await expect(recorder.tickers(venue('Binance', 'spot'))).rejects.toThrow('no connection');
-  expect(await recorder.tickers(venue('Binance', 'spot'))).toEqual([ticker]);
+  await expect(recorder.tickers('OKX')).rejects.toThrow('no connection');
+  expect(await recorder.tickers('OKX')).toEqual([ticker]);
 });
 
 it('keeps a list of tickers for 10 min, but asks again after an empty one', async () => {
   freezeClock();
   const { exchanges, recorder } = setup();
-  const spot = venue('Binance', 'spot');
+  const okx = 'OKX';
   const { listTickers } = exchanges[1]!;
   vi.mocked(listTickers).mockResolvedValueOnce([]);
-  expect(await recorder.tickers(spot)).toEqual([]);
-  expect(await recorder.tickers(spot)).toEqual([ticker]);
+  expect(await recorder.tickers(okx)).toEqual([]);
+  // Asked for by two at once: one request.
+  expect(await Promise.all([recorder.tickers(okx), recorder.tickers(okx)])).toEqual([
+    [ticker],
+    [ticker],
+  ]);
   clock.passedMs += 10 * MINUTE - 1;
-  await recorder.tickers(spot);
+  await recorder.tickers(okx);
   expect(listTickers).toHaveBeenCalledTimes(2);
   clock.passedMs += 1;
-  await recorder.tickers(spot);
+  await recorder.tickers(okx);
   expect(listTickers).toHaveBeenCalledTimes(3);
   // A clock set back must not keep the list until it has caught up.
   clock.passedMs -= DAY;
-  await recorder.tickers(spot);
+  await recorder.tickers(okx);
   expect(listTickers).toHaveBeenCalledTimes(4);
 });
 
-it('neither offers nor starts a ticker without a price, and asks again after a list with none', async () => {
+it('does not offer a ticker without a price, and asks again after a list with none', async () => {
   const { exchanges, recorder } = setup();
-  const spot = venue('Binance', 'spot');
+  const okx = 'OKX';
   const { listTickers } = exchanges[1]!;
   const unpriced = { ...ticker, symbol: 'NEWUSDT', price: null };
   vi.mocked(listTickers).mockResolvedValueOnce([unpriced]);
-  expect(await recorder.tickers(spot)).toEqual([]);
+  expect(await recorder.tickers(okx)).toEqual([]);
   vi.mocked(listTickers).mockResolvedValueOnce([
     unpriced,
     ticker,
     { ...ticker, symbol: 'ODDUSDT', tickSize: null },
     { ...ticker, symbol: 'LOSTUSDT', volumeUsd: null },
   ]);
-  expect(await recorder.tickers(spot)).toEqual([ticker]);
-  expect(await recorder.add(spot, 'NEWUSDT')).toBeUndefined();
+  expect(await recorder.tickers(okx)).toEqual([ticker]);
   expect(listTickers).toHaveBeenCalledTimes(2);
   // Who needs to tell it from a ticker that is not listed gets it too.
-  expect((await recorder.listed(spot)).map(({ symbol }) => symbol)).toContain('NEWUSDT');
+  expect((await recorder.listed(okx)).map(({ symbol }) => symbol)).toContain('NEWUSDT');
 });
 
-it('starts a stream after the last stored trade of its market', async () => {
-  const { streams, afters, storage, recorder } = setup(['Bybit:usdm']);
-  await recorder.add(venue('Bybit', 'usdm'), 'SOLUSDC');
-  expect(afters.get('Bybit:usdm:SOLUSDC')).toBeUndefined();
-  const stream = streams.get('Bybit:usdm:SOLUSDC')!;
+it('starts a stream after the last stored trade of its market', () => {
+  const { streams, afters, storage, recorder } = setup(['Bybit']);
+  recorder.start('Bybit', ticker);
+  expect(afters.get('Bybit:SOLUSDC')).toBeUndefined();
+  const stream = streams.get('Bybit:SOLUSDC')!;
   stream.onTrade({ id: 'x', ts: 1000, price: 61, qty: 1, side: 1 }, false);
   stream.onTrade({ id: 'y', ts: 2000, price: 61, qty: 1, side: 1 }, true);
   recorder.stop(2);
 
-  await recorder.add(venue('Bybit', 'usdm'), 'SOLUSDC');
-  expect(afters.get('Bybit:usdm:SOLUSDC')).toEqual({ id: 'y', ts: 2000 });
+  recorder.start('Bybit', ticker);
+  expect(afters.get('Bybit:SOLUSDC')).toEqual({ id: 'y', ts: 2000 });
   recorder.close();
-  const restarted = setup(['Bybit:usdm'], storage);
-  expect(restarted.afters.get('Bybit:usdm:SOLUSDC')).toEqual({ id: 'y', ts: 2000 });
+  const restarted = setup(['Bybit'], storage);
+  expect(restarted.afters.get('Bybit:SOLUSDC')).toEqual({ id: 'y', ts: 2000 });
 });
 
 it('gives all gaps without reading stored segments at every status', () => {
@@ -295,7 +292,7 @@ it('gives all gaps without reading stored segments at every status', () => {
   storage.segments.add(0, { firstId: 1, lastId: 2, fromTs: 0, toTs: DAY });
   storage.segments.add(0, { firstId: 3, lastId: 4, fromTs: 5 * DAY, toTs: 6 * DAY });
   storage.segments.add(1, { firstId: 1, lastId: 2, fromTs: 5 * DAY, toTs: 6 * DAY });
-  const { recorder } = setup(['Binance:spot'], storage); // markets 0 and 1 are of usdm
+  const { recorder } = setup(['Bybit'], storage); // markets 0 and 1 are of Binance
   const list = vi.spyOn(storage.segments, 'list');
   const gapsOf = (id: number) => recorder.status().find((item) => item.market === id)!.gaps;
   // The exchange is not connected: the time since its last trade is missing too.
@@ -313,8 +310,8 @@ it('counts the time without a connection since the last trade as missing, but no
   freezeClock();
   const storage = openMemory();
   storage.segments.add(1, { firstId: 1, lastId: 2, fromTs: 5 * DAY, toTs: 6 * DAY });
-  const { streams, recorder } = setup(['Binance:usdm'], storage);
-  const stream = streams.get('Binance:usdm:ETHUSDT')!;
+  const { streams, recorder } = setup(['Binance'], storage);
+  const stream = streams.get('Binance:ETHUSDT')!;
   const gaps = () => recorder.status().find((item) => item.market === 1)!.gaps;
   const now = () => Date.now();
   // A restart after downtime: the downtime is missing until the first trade comes.
@@ -358,8 +355,8 @@ it('counts the time without a connection since the last trade as missing, but no
 it('keeps the gap of a reconnection shorter than a flush', () => {
   freezeClock();
   const storage = openMemory();
-  const { streams, recorder } = setup(['Binance:usdm'], storage);
-  const stream = streams.get('Binance:usdm:ETHUSDT')!;
+  const { streams, recorder } = setup(['Binance'], storage);
+  const stream = streams.get('Binance:ETHUSDT')!;
   stream.onState(true);
   stream.onTrade({ id: 1, ts: Date.now(), price: 60, qty: 1, side: 1 }, false);
   recorder.flush();
@@ -388,22 +385,22 @@ async function finishWork() {
 
 it('records a ticker in the unit of another exchange, also after a restart', async () => {
   freezeClock();
-  const venues = ['Binance:usdm', 'OKX:usdm'];
-  const { streams, storage, exchanges, recorder } = setup(venues);
-  const key = 'OKX:usdm:PEPE-USDT-SWAP';
+  const names = ['Binance', 'OKX'];
+  const { streams, storage, exchanges, recorder } = setup(names);
+  const key = 'OKX:PEPE-USDT-SWAP';
   const pepe: Ticker = {
     ...{ symbol: 'PEPE-USDT-SWAP', base: 'PEPE', contractSize: 10_000_000 },
     ...{ tickSize: 1e-10, price: 0.0000037161, volumeUsd: 1 },
   };
   const unit = { base: '1000PEPE', scale: 1000 };
   const open = vi.spyOn(exchanges[1]!, 'openStream');
-  const market = recorder.start(venue('OKX', 'usdm'), pepe, unit);
+  const market = recorder.start('OKX', pepe, unit);
   // 0.02% of 0.0037161 is 7.4e-7. The round numbers around it are 5e-7 and 1e-6, and 1e-6 is closer by ratio.
   expect(market).toMatchObject({
-    ...{ id: 2, exchange: 'OKX', type: 'usdm', symbol: 'PEPE-USDT-SWAP', contractSize: 10_000_000 },
+    ...{ id: 2, exchange: 'OKX', symbol: 'PEPE-USDT-SWAP', contractSize: 10_000_000 },
     ...{ base: '1000PEPE', scale: 1000, tickSize: 1e-7, baseStep: 0.000001 },
   });
-  expect(recorder.start(venue('OKX', 'usdm'), pepe, unit)).toEqual(market);
+  expect(recorder.start('OKX', pepe, unit)).toEqual(market);
   expect(open).toHaveBeenCalledTimes(1);
 
   // 2 000 000 coins at 0.0000037161 are 7.4322 dollars, and 0.0037161 lies in the level 3716 of 0.000001.
@@ -418,7 +415,7 @@ it('records a ticker in the unit of another exchange, also after a restart', asy
   expect(volume!.buyUsd).toBeCloseTo(7.4322, 10);
   recorder.close();
 
-  const restarted = setup(venues, storage);
+  const restarted = setup(names, storage);
   expect(restarted.recorder.markets()[2]).toEqual(market);
   // The trade of the hole between the two live ones is converted too.
   restarted.exchanges[1]!.loadHole = async function* () {
@@ -456,8 +453,8 @@ it('a ticker silent for 8 days continues its segment', async () => {
   const storage = openMemory();
   const old = { firstId: 1, lastId: 2, fromTs: 8 * DAY, toTs: 9 * DAY };
   storage.segments.add(1, old);
-  const { streams, recorder } = setup(['Binance:usdm'], storage);
-  const stream = streams.get('Binance:usdm:ETHUSDT')!;
+  const { streams, recorder } = setup(['Binance'], storage);
+  const stream = streams.get('Binance:ETHUSDT')!;
   const status = () => recorder.status().find((item) => item.market === 1)!;
   stream.onState(true);
   stream.onTrade({ id: 5, ts: CLOCK_START, price: 60, qty: 1, side: 1 }, false);
@@ -490,8 +487,8 @@ it('a ticker silent for 8 days goes on after its last trade when it is recorded 
   // Design, Deleting: the stream continues after the last trade of the last segment, so that nothing passes twice.
   freezeClock();
   const storage = openMemory();
-  const key = 'Binance:usdm:ETHUSDT';
-  const before = setup(['Binance:usdm'], storage);
+  const key = 'Binance:ETHUSDT';
+  const before = setup(['Binance'], storage);
   before.streams.get(key)!.onTrade({ id: 5, ts: CLOCK_START, price: 60, qty: 1, side: 1 }, false);
   before.recorder.flush();
   await finishWork();
@@ -501,7 +498,7 @@ it('a ticker silent for 8 days goes on after its last trade when it is recorded 
   expect(storage.bars.firstTs(1)).toBeUndefined(); // cleaned
   before.recorder.close();
 
-  const { afters, streams, recorder } = setup(['Binance:usdm'], storage);
+  const { afters, streams, recorder } = setup(['Binance'], storage);
   expect(afters.get(key)).toEqual({ id: 5, ts: CLOCK_START });
   const ts = Date.now();
   streams.get(key)!.onTrade({ id: 6, ts, price: 60, qty: 1, side: 1 }, true);
@@ -518,7 +515,7 @@ it('cleans a ticker whose exchange is not connected, and shows its new start', a
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const storage = openMemory();
   storeOld(storage);
-  const { recorder } = setup(['Binance:spot'], storage);
+  const { recorder } = setup(['Bybit'], storage);
   recorder.flush();
   await finishWork();
   expect(storage.bars.firstTs(1)).toBe(KEPT_FROM);
@@ -529,17 +526,15 @@ it('cleans a ticker whose exchange is not connected, and shows its new start', a
   recorder.close();
 });
 
-it('cleans a ticker that is stopped and added again meanwhile', async () => {
+it('cleans a ticker that is stopped and started again meanwhile', async () => {
   freezeClock();
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   const storage = openMemory();
   storeOld(storage);
-  const { exchanges, recorder } = setup(['Binance:usdm'], storage);
-  vi.mocked(exchanges[0]!.listTickers).mockResolvedValue([{ ...ticker, symbol: 'ETHUSDT' }]);
-  await recorder.tickers(venue('Binance', 'usdm'));
+  const { recorder } = setup(['Binance'], storage);
   recorder.flush();
   recorder.stop(1);
-  await recorder.add(venue('Binance', 'usdm'), 'ETHUSDT');
+  recorder.start('Binance', { ...ticker, symbol: 'ETHUSDT' });
   expect(storage.bars.firstTs(1)).toBeLessThan(KEPT_FROM); // still being cleaned
   await finishWork();
   expect(storage.bars.firstTs(1)).toBe(KEPT_FROM);
@@ -553,7 +548,7 @@ it('does not touch the storage after it is closed in the middle of a cleaning', 
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   const storage = openMemory();
   storeOld(storage);
-  const { recorder } = setup(['Binance:usdm'], storage);
+  const { recorder } = setup(['Binance'], storage);
   recorder.flush();
   recorder.close();
   expect(storage.bars.firstTs(1)).toBeLessThan(KEPT_FROM);

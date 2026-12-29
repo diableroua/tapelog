@@ -6,7 +6,7 @@ Today it runs on your own computer. A hosted version with sign-in is planned.
 
 ## What it does
 
-- Records every trade of the USD-M coins with a large turnover on Binance, there and on OKX, Bybit and Hyperliquid, and of the spot and COIN-M tickers you choose on Binance.
+- Records every trade of the USD-M coins with a large turnover on Binance, there and on OKX, Bybit and Hyperliquid.
 - Merges trades into series of market orders and compares their size with their effect on the price.
 - Keeps the history of each price level: volume, visits, and whether the price held or broke through.
 - Lines up one coin across exchanges and adds up the volume by level.

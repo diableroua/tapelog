@@ -26,14 +26,8 @@ vi.mock('@tapelog/exchanges', async (original) => {
     class {
       name = name;
 
-      type: string;
-
-      constructor(type = 'usdm') {
-        this.type = type;
-      }
-
       listTickers = async () => {
-        if (name !== 'Binance' || this.type !== 'usdm') return [{ symbol: 'OTHER', base: 'OTHER' }];
+        if (name !== 'Binance') return [{ symbol: 'OTHER', base: 'OTHER' }];
         fake.asked += 1;
         return fake.list();
       };
@@ -83,9 +77,31 @@ async function tick() {
 async function start() {
   const storage = openStorage(new DatabaseSync(':memory:'));
   vi.mocked(openDatabase).mockReturnValue(storage);
-  const { stop } = await startService({ port: 0, origins: [] });
-  return { stop, storage };
+  const { url, stop } = await startService({ port: 0, origins: [] });
+  return { url, stop, storage };
 }
+
+it('connects the four exchanges, Binance first', async () => {
+  const { url, stop } = await start();
+  try {
+    const names = ['Binance', 'OKX', 'Bybit', 'Hyperliquid'];
+    expect(await (await fetch(`${url}/api/exchanges`)).json()).toEqual(names);
+  } finally {
+    stop();
+  }
+});
+
+it('knows the exchanges by the names of their real connectors', async () => {
+  // The fakes above only repeat these names.
+  const real = await vi.importActual<typeof import('@tapelog/exchanges')>('@tapelog/exchanges');
+  const connectors = [
+    new real.BinanceExchange({} as ConstructorParameters<typeof real.BinanceExchange>[0]),
+    new real.OkxExchange(),
+    new real.BybitExchange(),
+    new real.HyperliquidExchange(),
+  ];
+  expect(connectors.map(({ name }) => name)).toEqual(['Binance', 'OKX', 'Bybit', 'Hyperliquid']);
+});
 
 it('checks the coins at the start and every hour, by the limits of the environment', async () => {
   vi.stubEnv('TAPELOG_COIN_IN_USD', '300');
