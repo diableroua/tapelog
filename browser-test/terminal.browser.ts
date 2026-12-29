@@ -196,7 +196,8 @@ test('says in every window that the coin or all columns are hidden', async ({ pa
 
 /**
  * Opens the page with BTC and ETH in the coin list, BTC first, then `more` coins without a turnover, and a coin on the
- * screen that is none of them. BTC alone is known to the service. The clock of the page is moved on to its next question for the lists, never waited for.
+ * screen that is none of them. BTC alone is known to the service. The clock of the page is moved on to its next question
+ * for the lists, never waited for.
  */
 async function openTwoCoins(page: Page, more: string[] = []) {
   const usd: Record<string, number> = { BTC: 200_000_000, ETH: 100_000_000 };
@@ -253,18 +254,22 @@ test('leaves the scrolled coin list where it is when new data comes, until an ar
   const list = page.getByRole('listbox');
   await list.hover();
   await page.mouse.wheel(0, 300);
-  /** The place on the screen of a coin in the middle of the list, where the pointer aims. */
-  const placeOf = async () => (await options.filter({ hasText: /^C20 / }).boundingBox())!.y;
-  await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBe(300);
-  const place = await placeOf();
+  const scrolled = () => list.evaluate((element) => element.scrollTop);
+  await expect.poll(scrolled).toBe(300);
 
   usd.ETH = 300_000_000;
   await page.clock.fastForward(MINUTE);
   await expect(options.first()).toHaveText(/^ETH 300M/);
   await expect(highlighted).toHaveText(/^BTC/);
   // A scroll would have come right after the new order.
-  expect(await placeOf()).toBe(place);
+  expect(await scrolled()).toBe(300);
   await expect(highlighted).not.toBeInViewport();
+  // A coin in view goes to the top of the list. A browser by itself scrolls after it, not after one that was out of view.
+  await expect(options.filter({ hasText: /^C20 / })).toBeInViewport();
+  usd.C20 = 400_000_000;
+  await page.clock.fastForward(MINUTE);
+  await expect(options.first()).toHaveText(/^C20 400M/);
+  expect(await scrolled()).toBe(300);
 
   await coin.press('ArrowDown');
   await expect(highlighted).toHaveText(/^C0 /);
@@ -388,34 +393,6 @@ test('marks a converted ticker in the title of its tape and in the status', asyn
     await expect(place.getByText('×1000', { exact: true })).toHaveAccessibleDescription(
       'Prices are converted to the unit of Binance: ×1000',
     );
-  }
-});
-
-test('keeps the field for the smallest size whole in a narrow title', async ({ page }) => {
-  let scale = 1;
-  // A long name, as OKX gives them.
-  await page.route(/\/api\/markets\?/, async (route) => {
-    const response = await route.fetch();
-    const markets = (await response.json()) as object[];
-    const okx = { exchange: 'OKX', symbol: 'PEPE-USDT-SWAP', scale };
-    await route.fulfill({ json: markets.map((market) => ({ ...market, ...okx })) });
-  });
-  await page.clock.install();
-  await page.reload();
-  // The name of the window stays whole for a screen reader.
-  const head = page
-    .getByRole('region', { name: 'OKX PEPE-USDT-SWAP', exact: true })
-    .locator('header');
-  for (scale of [1, 1000]) {
-    await page.clock.fastForward(MINUTE); // to the next question for the markets
-    await expect(head.getByText('×1000', { exact: true })).toHaveCount(scale === 1 ? 0 : 1);
-    for (const width of [1366, 1536]) {
-      await page.setViewportSize({ width, height: 768 });
-      await expect(head.locator('label')).toBeInViewport({ ratio: 1 });
-      await expect(head.getByLabel('Min $K')).toBeInViewport({ ratio: 1 });
-      if (scale !== 1)
-        await expect(head.getByText('×1000', { exact: true })).toBeInViewport({ ratio: 1 });
-    }
   }
 });
 
@@ -568,6 +545,49 @@ test('keeps windows moved, resized and closed after a reload', async ({ page }) 
 
 test.describe('after trades were lost', () => {
   test.use({ history: { parts: [MORNING, LATER] } });
+
+  test('keeps the exchange and the field for the smallest size whole in a narrow title', async ({
+    page,
+  }) => {
+    // Long names, the widest exchange among them, and what is shown beside them.
+    const tickers = [
+      { exchange: 'OKX', symbol: 'PEPE-USDT-SWAP', scale: 1 },
+      { exchange: 'OKX', symbol: 'PEPE-USDT-SWAP', scale: 1000 },
+      { exchange: 'Bybit', symbol: 'SHIB1000USDT', scale: 1000 },
+      { exchange: 'Hyperliquid', symbol: 'FARTCOIN', scale: 1 },
+    ];
+    let shown = tickers[0]!;
+    await page.route(/\/api\/markets\?/, async (route) => {
+      const response = await route.fetch();
+      const markets = (await response.json()) as object[];
+      await route.fulfill({ json: markets.map((market) => ({ ...market, ...shown })) });
+    });
+    await page.clock.install();
+    await page.reload();
+    for (shown of tickers) {
+      const { exchange, symbol, scale } = shown;
+      await page.clock.fastForward(MINUTE); // to the next question for the markets
+      // The name of the window stays whole for a screen reader.
+      const head = page
+        .getByRole('region', { name: `${exchange} ${symbol}`, exact: true })
+        .locator('header');
+      const unit = head.getByText('×1000', { exact: true });
+      await expect(unit).toHaveCount(scale === 1 ? 0 : 1);
+      for (const width of [1366, 1536]) {
+        await page.setViewportSize({ width, height: 768 });
+        for (const whole of [
+          head.getByRole('img', { name: 'Warning' }),
+          head.getByText(exchange, { exact: true }),
+          ...(scale === 1 ? [] : [unit]),
+          head.locator('label'),
+          head.getByLabel('Min $K'),
+        ])
+          await expect(whole).toBeInViewport({ ratio: 1 });
+      }
+      await head.getByText(exchange, { exact: true }).hover();
+      await expect(page.getByRole('tooltip')).toHaveText(`${exchange} ${symbol}`);
+    }
+  });
 
   test('shows the gap as a gap', async ({ page }) => {
     const gap = new RegExp(

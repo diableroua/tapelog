@@ -25,8 +25,9 @@ export function TapeHead({ exchange, market, minUsd, period, onMinUsd, nameId }:
     <>
       <Connection market={market.id} />
       <StatusMark market={market.id} period={period} />
-      <span id={nameId} className={styles.name}>
-        {exchange} {market.symbol}
+      <span id={nameId} className={styles.name} {...tip(`${exchange} ${market.symbol}`)}>
+        <span className={styles.exchange}>{exchange}</span>{' '}
+        <span className={styles.ticker}>{market.symbol}</span>
       </span>
       {unit && <small {...tip(unit.hint)}>{unit.text}</small>}
       <MinSizeInput value={minUsd} onChange={(value) => onMinUsd(market.id, value)} />

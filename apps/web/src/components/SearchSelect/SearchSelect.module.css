@@ -49,6 +49,8 @@
   margin: 0;
   padding: 0;
   overflow: auto;
+  /* When new data moves a row, the browser would scroll after it. */
+  overflow-anchor: none;
   list-style: none;
 }
 /* In sight below a long list, which gives way to it. A long text wraps rather than widen the list much. */
