@@ -13,8 +13,6 @@ import { toTickers, type RawStats, type RawSymbol } from './tickers.ts';
 export class BinanceExchange implements Exchange {
   readonly name = 'Binance';
 
-  readonly type = 'usdm';
-
   #archives: ArchiveFiles;
 
   #rest = new BinanceRest(ENDPOINTS.rest, ENDPOINTS.intervalMs);
@@ -36,7 +34,7 @@ export class BinanceExchange implements Exchange {
     const trades = `${symbol.toLowerCase()}@aggTrade`;
     const pass = passNew(onTrade, after);
     return openSocket(`${stream}?streams=${encodeURIComponent(trades)}/${heartbeat}`, {
-      name: `Binance ${this.type} ${symbol}`,
+      name: `Binance ${symbol}`,
       onState,
       onMessage: (text) => {
         const message = JSON.parse(text) as { stream: string; data: RawTrade };

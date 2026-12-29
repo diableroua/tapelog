@@ -1,4 +1,4 @@
-import type { CoinsView, Venue } from '@tapelog/contracts';
+import type { CoinsView } from '@tapelog/contracts';
 import { HOUR, MINUTE } from '@tapelog/core';
 import type { ListedTicker } from '@tapelog/exchanges';
 import { nextTurn, type Recorder } from '../feed/index.ts';
@@ -12,11 +12,11 @@ const RETRY_MS = 5 * MINUTE;
 /** A list older than this is asked for again, so that a check after a failure sees a new one. */
 const LIST_FOR_MS = MINUTE;
 /** Its turnover chooses the coins, and its unit of price leads. */
-const LEADER: Venue = { exchange: 'Binance', type: 'usdm' };
+const LEADER = 'Binance';
 
 interface Options {
   storage: Pick<Storage, 'coins'>;
-  recorder: Pick<Recorder, 'venues' | 'markets' | 'listed' | 'start' | 'stop'>;
+  recorder: Pick<Recorder, 'exchanges' | 'markets' | 'listed' | 'start' | 'stop'>;
   limits: CoinLimits;
 }
 /** A ticker of a chosen coin, and what its prices are multiplied by to be in the unit of `base`. */
@@ -25,8 +25,6 @@ interface Wanted {
   base: string;
   scale: number;
 }
-
-const isSameVenue = (a: Venue, b: Venue) => a.exchange === b.exchange && a.type === b.type;
 
 /** What a check needs of a ticker and its exchange did not tell. The turnover counts only on Binance. */
 function missingOf({ price, tickSize, volumeUsd }: ListedTicker, isLeader: boolean) {
@@ -39,7 +37,7 @@ function missingOf({ price, tickSize, volumeUsd }: ListedTicker, isLeader: boole
 const messageOf = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).replace(/\s+/g, ' ').trim();
 
-/** Chooses the USD-M coins by their turnover on Binance, and has the recorder record all their tickers and no others. */
+/** Chooses the coins by their turnover on Binance, and has the recorder record all their tickers and no others. */
 export class CoinChooser {
   #storage: Options['storage'];
 
@@ -86,7 +84,7 @@ export class CoinChooser {
       await this.#check(now, errors);
       if (errors.length === 0) this.#checkedTs = now;
     } catch (error) {
-      this.#fail(errors, `Cannot check the coins of ${LEADER.exchange}`, error);
+      this.#fail(errors, `Cannot check the coins of ${LEADER}`, error);
     } finally {
       this.#errors = errors;
       this.#isChecking = false;
@@ -114,16 +112,14 @@ export class CoinChooser {
     if (this.#isClosed || !leading) return;
     const turnover = turnoverOf(leading);
     if (turnover.usd.size === 0) {
-      this.#fail(errors, LEADER.exchange, 'the list of tickers has no crypto');
+      this.#fail(errors, LEADER, 'the list of tickers has no crypto');
       return;
     }
     this.#storage.coins.replace(nextCoins(this.#storage.coins.list(), turnover, this.#limits, now));
     this.#turnover = turnover;
 
-    const others = this.#recorder
-      .venues()
-      .filter((venue) => venue.type === LEADER.type && !isSameVenue(venue, LEADER));
-    const lists = await Promise.all(others.map((venue) => this.#listOf(venue, errors)));
+    const others = this.#recorder.exchanges().filter((exchange) => exchange !== LEADER);
+    const lists = await Promise.all(others.map((exchange) => this.#listOf(exchange, errors)));
     if (this.#isClosed) return;
     // The most traded first: a ticker belongs to that one of two units of a coin.
     const bases = this.view().coins.map(({ base }) => base);
@@ -149,11 +145,11 @@ export class CoinChooser {
     )) {
       if (price !== null) priceOf.set(base, price); // the most traded one last
     }
-    for (const [i, venue] of others.entries()) {
+    for (const [i, exchange] of others.entries()) {
       const tickers = lists[i];
       if (!tickers) continue;
       if (this.#isClosed) return;
-      const marketOf = new Map(this.#recordedOn(venue).map((market) => [market.symbol, market]));
+      const marketOf = new Map(this.#recordedOn(exchange).map((market) => [market.symbol, market]));
       const wanted = tickers.flatMap<Wanted>((ticker) => {
         const units = bases.filter((base) => scaleTo(base, ticker) !== undefined);
         let [base] = units;
@@ -170,54 +166,54 @@ export class CoinChooser {
         return [{ ticker, base, scale: scaleTo(base, ticker)! }];
       });
       this.#nameMissing(
-        venue,
+        exchange,
         wanted.map(({ ticker }) => ticker),
         errors,
       );
       const isSame = (item: Wanted, price: number) =>
-        this.#isSameAsset(venue, item, price, priceOf.get(item.base));
-      await this.#update(venue, wanted, isSame, errors);
+        this.#isSameAsset(exchange, item, price, priceOf.get(item.base));
+      await this.#update(exchange, wanted, isSame, errors);
     }
   }
 
-  #recordedOn(venue: Venue) {
-    return this.#recorder.markets().filter((market) => isSameVenue(market, venue));
+  #recordedOn(exchange: string) {
+    return this.#recorder.markets().filter((market) => market.exchange === exchange);
   }
 
-  /** What a venue lists, or undefined when that is unknown. A list without any price is a failure of the exchange. */
-  async #listOf(venue: Venue, errors: string[]): Promise<ListedTicker[] | undefined> {
+  /** What an exchange lists, or undefined when that is unknown. A list without any price is a failure of the exchange. */
+  async #listOf(exchange: string, errors: string[]): Promise<ListedTicker[] | undefined> {
     try {
-      const tickers = await this.#recorder.listed(venue, LIST_FOR_MS);
+      const tickers = await this.#recorder.listed(exchange, LIST_FOR_MS);
       if (tickers.some(({ price }) => price !== null)) return tickers;
       const problem = tickers.length > 0 ? 'has no prices' : 'is empty';
-      this.#fail(errors, venue.exchange, `the list of tickers ${problem}`);
+      this.#fail(errors, exchange, `the list of tickers ${problem}`);
     } catch (error) {
-      this.#fail(errors, venue.exchange, error);
+      this.#fail(errors, exchange, error);
     }
     return undefined;
   }
 
   /** Names the tickers of chosen coins about which their exchange did not tell enough. */
-  #nameMissing(venue: Venue, tickers: ListedTicker[], errors: string[]) {
+  #nameMissing(exchange: string, tickers: ListedTicker[], errors: string[]) {
     for (const ticker of tickers) {
-      const missing = missingOf(ticker, isSameVenue(venue, LEADER));
-      const name = marketName({ ...venue, symbol: ticker.symbol, scale: 1 });
+      const missing = missingOf(ticker, exchange === LEADER);
+      const name = marketName({ exchange, symbol: ticker.symbol, scale: 1 });
       if (missing) this.#fail(errors, name, `listed without a ${missing}`);
     }
   }
 
   /**
-   * Stops the recorded tickers of a venue that are not wanted, then starts the missing ones that have a price and that
+   * Stops the recorded tickers of an exchange that are not wanted, then starts the missing ones that have a price and that
    * `canStart` lets in.
    */
   async #update(
-    venue: Venue,
+    exchange: string,
     wanted: Wanted[],
     canStart: (item: Wanted, price: number) => boolean,
     errors: string[],
   ) {
     if (this.#isClosed) return;
-    const recorded = this.#recordedOn(venue);
+    const recorded = this.#recordedOn(exchange);
     const keyOf = (symbol: string, scale: number) => `${symbol} ${scale}`;
     const wantedKeys = new Set(wanted.map(({ ticker, scale }) => keyOf(ticker.symbol, scale)));
     for (const market of recorded) {
@@ -232,10 +228,10 @@ export class CoinChooser {
       // One that is recorded goes on whatever its price. A start only updates its base.
       if (known === base || price === null || tickSize === null) continue;
       if (known === undefined && !canStart(item, price)) continue;
-      const name = marketName({ ...venue, symbol: ticker.symbol, scale });
+      const name = marketName({ exchange, symbol: ticker.symbol, scale });
       await this.#change(
         name,
-        () => this.#recorder.start(venue, { ...ticker, price, tickSize }, { base, scale }),
+        () => this.#recorder.start(exchange, { ...ticker, price, tickSize }, { base, scale }),
         errors,
       );
     }
@@ -254,13 +250,13 @@ export class CoinChooser {
 
   /** Whether the price of a ticker is near that of Binance. The same name can be another asset. */
   #isSameAsset(
-    venue: Venue,
+    exchange: string,
     { ticker, base, scale }: Wanted,
     ownPrice: number,
     reference: number | undefined,
   ) {
     const price = ownPrice * scale;
-    const name = marketName({ ...venue, symbol: ticker.symbol, scale });
+    const name = marketName({ exchange, symbol: ticker.symbol, scale });
     if (reference !== undefined && isSamePrice(price, reference)) {
       this.#refused.delete(name);
       return true;
@@ -269,7 +265,7 @@ export class CoinChooser {
       this.#refused.add(name);
       const other = reference === undefined ? 'unknown' : reference;
       console.error(
-        `${name} is not recorded: its price is ${Number(price.toPrecision(6))}, that of ${base} on ${LEADER.exchange} ${other}`,
+        `${name} is not recorded: its price is ${Number(price.toPrecision(6))}, that of ${base} on ${LEADER} ${other}`,
       );
     }
     return false;

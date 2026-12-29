@@ -1,4 +1,4 @@
-import type { CoinsView, Market, Ticker, Venue } from '../../api';
+import type { CoinsView, Market, Ticker } from '../../api';
 import { dayTime, usd } from '../../lib';
 
 const MAX_OPTIONS = 50;
@@ -129,6 +129,6 @@ export function marketOf(
  * Connected exchanges, in the service's order. Exchanges that are not connected but have recorded tickers are added after
  * them, so that their state stays visible.
  */
-export const exchangesOf = (venues: Pick<Venue, 'exchange'>[], markets: Market[]) => [
-  ...new Set([...venues, ...markets].map(({ exchange }) => exchange)),
+export const exchangesOf = (exchanges: string[], markets: Market[]) => [
+  ...new Set([...exchanges, ...markets.map(({ exchange }) => exchange)]),
 ];

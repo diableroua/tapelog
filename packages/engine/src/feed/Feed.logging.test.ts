@@ -51,17 +51,11 @@ it('logs a repeated error of loading as one line after the first full log', asyn
   expect(logged).toHaveLength(8);
   const isFull = [true, false, true, false, true, false, true, false];
   expect(logged.map((args) => args.at(-1) instanceof Error)).toEqual(isFull);
-  expect(logged[1]).toEqual(['Binance usdm BTCUSDT', 'Cannot fill a gap: keeps no trade history']);
+  expect(logged[1]).toEqual(['Binance BTCUSDT', 'Cannot fill a gap: keeps no trade history']);
   // The same error with another cause is new: logged in full.
-  expect(logged[5]).toEqual([
-    'Binance usdm BTCUSDT',
-    'Cannot fill a gap: fetch failed (ENOTFOUND)',
-  ]);
+  expect(logged[5]).toEqual(['Binance BTCUSDT', 'Cannot fill a gap: fetch failed (ENOTFOUND)']);
   expect((logged[6]!.at(-1) as Error).cause).toMatchObject({ code: 'ECONNRESET' });
-  expect(logged[7]).toEqual([
-    'Binance usdm BTCUSDT',
-    'Cannot fill a gap: fetch failed (ENOTFOUND)',
-  ]);
+  expect(logged[7]).toEqual(['Binance BTCUSDT', 'Cannot fill a gap: fetch failed (ENOTFOUND)']);
 });
 
 /** What was logged about holes: the text of every call and whether it had an error, so a stack. */
@@ -87,8 +81,8 @@ it('logs a limit of the exchange without a stack, after a failure of the same ho
   expect(feed.status().error).toBeNull();
   expect(asked).toBe(2);
   expect(loadingLog()).toEqual([
-    ['Binance usdm BTCUSDT Cannot fill a gap', true],
-    ['Binance usdm BTCUSDT A gap of 40 min stays: no older trades', false],
+    ['Binance BTCUSDT Cannot fill a gap', true],
+    ['Binance BTCUSDT A gap of 40 min stays: no older trades', false],
   ]);
 });
 
@@ -105,8 +99,8 @@ it('logs a failure of one hole in full beside the limit of another', async () =>
   push(feed, e, e + 100);
   await idle(feed);
   expect(loadingLog()).toEqual([
-    ['Binance usdm BTCUSDT A gap of 40 min stays: no older trades', false],
-    ['Binance usdm BTCUSDT Cannot fill a gap', true],
+    ['Binance BTCUSDT A gap of 40 min stays: no older trades', false],
+    ['Binance BTCUSDT Cannot fill a gap', true],
   ]);
   expect(feed.status().error).toBe('Cannot fill a gap: socket hang up');
 });
@@ -123,5 +117,5 @@ it('names the unit of a converted ticker in the log', async () => {
   push(feed, c, c + 1);
   await idle(feed);
   const names = vi.mocked(console.error).mock.calls.map(([name]) => String(name));
-  expect(new Set(names)).toEqual(new Set(['Binance usdm BTCUSDT ×1000']));
+  expect(new Set(names)).toEqual(new Set(['Binance BTCUSDT ×1000']));
 });

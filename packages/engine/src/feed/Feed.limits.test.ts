@@ -41,7 +41,7 @@ function withLimits(...before: number[]) {
   return { storage, feed, asked: () => asked.map((hole) => Number(hole.before.id) - 1000) };
 }
 const lineOf = (minutes: number) => [
-  'Binance usdm BTCUSDT',
+  'Binance BTCUSDT',
   `A gap of ${minutes} min stays: only the latest trades`,
 ];
 

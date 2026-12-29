@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import type { MarketType, Ticker } from '@tapelog/contracts';
+import type { Ticker } from '@tapelog/contracts';
 import { HOUR, MINUTE } from '@tapelog/core';
 import type { Exchange, ListedTicker, StreamHandlers, TradePoint } from '@tapelog/exchanges';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -43,21 +43,21 @@ const ticker = (
 const crypto = (symbol: string, base: string, volumeUsd: number, price = 100) =>
   ticker(symbol, base, { price, volumeUsd, isCrypto: true });
 
-const BINANCE = 'Binance:usdm';
-const OKX = 'OKX:usdm';
-const BYBIT = 'Bybit:usdm';
-const HYPERLIQUID = 'Hyperliquid:usdm';
+const BINANCE = 'Binance';
+const OKX = 'OKX';
+const BYBIT = 'Bybit';
+const HYPERLIQUID = 'Hyperliquid';
 const ALL = [BINANCE, OKX, BYBIT, HYPERLIQUID];
 /** So that no list is empty. Binance has no such coin. */
 const other = ticker('OTHER', 'OTHER');
 
 /**
- * The real recorder and storage with fake exchanges, named by `name:type`. What an exchange lists is changed through
+ * The real recorder and storage with fake exchanges of the given names. What an exchange lists is changed through
  * `lists`: a list, or a function for one that fails or waits. A new database records BTCUSDT and ETHUSDT of Binance.
  */
-function setup(venues = ALL, storage = openMemory()) {
+function setup(names = ALL, storage = openMemory()) {
   const lists: Record<string, ListedTicker[] | (() => Promise<ListedTicker[]>)> =
-    Object.fromEntries(venues.map((key) => [key, [other]]));
+    Object.fromEntries(names.map((name) => [name, [other]]));
   const streams = new Map<string, StreamHandlers>();
   /** The stored trade that each stream started after. */
   const afters = new Map<string, TradePoint | undefined>();
@@ -65,32 +65,28 @@ function setup(venues = ALL, storage = openMemory()) {
   const events: string[] = [];
   /** Symbols whose stream cannot be opened. */
   const refusing = new Set<string>();
-  const exchangeOf = (key: string): Exchange => {
-    const [name, type] = key.split(':') as [string, MarketType];
-    return {
-      name,
-      type,
-      async listTickers() {
-        const list = lists[key]!;
-        return typeof list === 'function' ? list() : list;
-      },
-      openStream({ symbol }, handlers, after) {
-        if (refusing.has(symbol)) throw new Error('refused\nby the exchange');
-        const stream = `${name} ${symbol}`;
-        streams.set(stream, handlers);
-        afters.set(stream, after);
-        events.push(`open ${stream}`);
-        return () => {
-          streams.delete(stream);
-          events.push(`close ${stream}`);
-        };
-      },
-      async *loadHole() {
-        // no trades
-      },
-    };
-  };
-  const recorder = new Recorder({ storage, exchanges: venues.map(exchangeOf) });
+  const exchangeOf = (name: string): Exchange => ({
+    name,
+    async listTickers() {
+      const list = lists[name]!;
+      return typeof list === 'function' ? list() : list;
+    },
+    openStream({ symbol }, handlers, after) {
+      if (refusing.has(symbol)) throw new Error('refused\nby the exchange');
+      const stream = `${name} ${symbol}`;
+      streams.set(stream, handlers);
+      afters.set(stream, after);
+      events.push(`open ${stream}`);
+      return () => {
+        streams.delete(stream);
+        events.push(`close ${stream}`);
+      };
+    },
+    async *loadHole() {
+      // no trades
+    },
+  });
+  const recorder = new Recorder({ storage, exchanges: names.map(exchangeOf) });
   const chooser = new CoinChooser({ storage, recorder, limits });
   events.length = 0;
   return {
@@ -178,7 +174,7 @@ it('compares the price of a new ticker with that of the most traded one on Binan
   await chooser.run();
   await nextHour();
   expect(recorded()).toEqual(['Binance ONUSDC', 'Binance ONUSDT']);
-  expect(logged()).toEqual([expect.stringMatching(/^OKX usdm ON-USDT-SWAP .*102.*0\.1/)]);
+  expect(logged()).toEqual([expect.stringMatching(/^OKX ON-USDT-SWAP .*102.*0\.1/)]);
   expect(chooser.view().errors).toEqual([]);
 
   lists[OKX] = on(0.14);
@@ -243,7 +239,7 @@ it('starts tickers chosen by hand again after the upgrade, but not a namesake, a
     [7, '1000SHIB'],
   ]);
   expect(logged().slice(1)).toEqual([
-    expect.stringMatching(/^OKX usdm ON-USDT-SWAP .*102.*0\.1/), // once
+    expect.stringMatching(/^OKX ON-USDT-SWAP .*102.*0\.1/), // once
   ]);
 });
 
@@ -284,32 +280,24 @@ it('starts no ticker of a coin whose price Binance no longer gives, and keeps th
   ]);
 });
 
-it('stops recorded USD-M tickers of other coins, but not spot, COIN-M or an exchange that is not connected', async () => {
+it('stops recorded tickers of other coins, but not those of an exchange that is not connected', async () => {
   const storage = openMemory();
-  const venues = [...ALL, 'Binance:spot', 'Binance:coinm', 'Gate:usdm'];
-  const before = setup(venues, storage);
+  const connected = [...ALL, 'Gate'];
+  const before = setup(connected, storage);
   const btc = ticker('BTC', 'BTC');
-  before.recorder.start({ exchange: 'OKX', type: 'usdm' }, btc);
-  before.recorder.start({ exchange: 'Binance', type: 'spot' }, btc);
-  before.recorder.start({ exchange: 'Binance', type: 'coinm' }, btc);
-  before.recorder.start({ exchange: 'Gate', type: 'usdm' }, btc);
+  before.recorder.start('OKX', btc);
+  before.recorder.start('Gate', btc);
   before.recorder.close();
 
-  const { lists, chooser, recorder } = setup(venues.slice(0, -1), storage);
-  const names = () =>
-    recorder.markets().map(({ exchange, type, symbol }) => [exchange, type, symbol].join(' '));
+  const { lists, chooser, recorder } = setup(ALL, storage);
+  const names = () => recorder.markets().map(({ exchange, symbol }) => `${exchange} ${symbol}`);
   lists[BINANCE] = failing('no connection');
   await chooser.run();
-  expect(names()).toHaveLength(6); // not before a check succeeds
+  expect(names()).toHaveLength(4); // not before a check succeeds
   lists[BINANCE] = [crypto('ETHUSDT', 'ETH', 100 * M)];
   clock.passedMs += 5 * MINUTE;
   await chooser.run();
-  expect(names()).toEqual([
-    'Binance usdm ETHUSDT',
-    'Binance spot BTC',
-    'Binance coinm BTC',
-    'Gate usdm BTC',
-  ]);
+  expect(names()).toEqual(['Binance ETHUSDT', 'Gate BTC']);
 });
 
 it('stops a coin on all exchanges after 72 h below the lower limit, also over a restart', async () => {
@@ -536,7 +524,7 @@ it('names a ticker that cannot start, starts the others, and tries it again afte
   refusing.add('PEPE-USDT-SWAP');
   await chooser.run();
   expect(recorded()).toEqual(['Binance 1000PEPEUSDT', 'OKX PEPE-USDC-SWAP']);
-  const error = 'OKX usdm PEPE-USDT-SWAP ×1000: refused by the exchange';
+  const error = 'OKX PEPE-USDT-SWAP ×1000: refused by the exchange';
   expect(chooser.view().errors).toEqual([error]);
   expect(logged()).toEqual([error]);
   refusing.clear();
@@ -549,7 +537,7 @@ it('names a ticker that cannot start, starts the others, and tries it again afte
 it('stops a ticker recorded in its own unit before it starts in that of Binance', async () => {
   const { lists, events, chooser, recorder, storage } = setup([BINANCE, HYPERLIQUID]);
   const pepe = ticker('kPEPE', 'PEPE', { price: 0.1 });
-  const old = recorder.start({ exchange: 'Hyperliquid', type: 'usdm' }, pepe);
+  const old = recorder.start('Hyperliquid', pepe);
   events.length = 0;
   lists[BINANCE] = [crypto('BTCUSDT', 'BTC', 200 * M), crypto('1000PEPEUSDT', '1000PEPE', 100 * M)];
   lists[HYPERLIQUID] = [pepe];
@@ -561,8 +549,8 @@ it('stops a ticker recorded in its own unit before it starts in that of Binance'
   const now = recorder.markets().find(({ symbol }) => symbol === 'kPEPE')!;
   expect(now).toMatchObject({ base: '1000PEPE', scale: 1000 });
   expect(now.id).not.toBe(old.id);
-  expect(storage.markets.nameOf(old.id)).toBe('Hyperliquid usdm kPEPE');
-  expect(storage.markets.nameOf(now.id)).toBe('Hyperliquid usdm kPEPE ×1000');
+  expect(storage.markets.nameOf(old.id)).toBe('Hyperliquid kPEPE');
+  expect(storage.markets.nameOf(now.id)).toBe('Hyperliquid kPEPE ×1000');
 });
 
 it('stores a ticker apart when its exchange begins to count it in another unit', async () => {
@@ -583,8 +571,7 @@ it('stores a ticker apart when its exchange begins to count it in another unit',
 
 it('gives a recorded ticker the name of its coin without a new stream', async () => {
   const { lists, events, chooser, recorder } = setup([BINANCE, BYBIT]);
-  const venue = { exchange: 'Bybit', type: 'usdm' as const };
-  const old = recorder.start(venue, ticker('SHIB1000USDT', 'SHIB1000'));
+  const old = recorder.start('Bybit', ticker('SHIB1000USDT', 'SHIB1000'));
   events.length = 0;
   lists[BINANCE] = [crypto('1000SHIBUSDT', '1000SHIB', 100 * M)];
   // Twice the price of Binance: one that is recorded is not judged by it.
@@ -757,7 +744,7 @@ it.each(
   ]),
 )('goes on with a ticker of which $key gives $answer', async ({ key, told }) => {
   const { lists, recorded, events, storage, chooser, nextHour } = setup();
-  for (const venue of ALL) lists[venue] = REAL[venue]!(GOOD);
+  for (const name of ALL) lists[name] = REAL[name]!(GOOD);
   await chooser.run();
   const all = recorded();
   expect(all).toHaveLength(8); // BTC and SOL on each
@@ -811,7 +798,7 @@ it.each([
         { base: 'BTC', volumeUsd: 200 * M },
         { base: 'SOL', volumeUsd: null },
       ],
-      errors: [`Binance usdm SOLUSDT: listed without a ${error}`],
+      errors: [`Binance SOLUSDT: listed without a ${error}`],
     });
   },
 );
@@ -839,7 +826,7 @@ it('does not start a ticker without a price, and starts it once it has one', asy
   lists[OKX] = [{ ...swap, price: null }, other];
   await chooser.run();
   expect(recorded()).toEqual(['Binance SOLUSDT']);
-  expect(chooser.view().errors).toEqual(['OKX usdm SOL-USDT-SWAP: listed without a price']);
+  expect(chooser.view().errors).toEqual(['OKX SOL-USDT-SWAP: listed without a price']);
   // The turnover counts only on Binance.
   lists[OKX] = [{ ...swap, volumeUsd: null }, other];
   clock.passedMs += 5 * MINUTE;
@@ -856,8 +843,8 @@ it('neither starts a ticker without a tick size nor stops a recorded one, and na
   lists[BINANCE] = [{ ...sol, tickSize: null }];
   lists[OKX] = [{ ...swap, tickSize: null }];
   const errors = [
-    'Binance usdm SOLUSDT: listed without a tick size',
-    'OKX usdm SOL-USDT-SWAP: listed without a tick size',
+    'Binance SOLUSDT: listed without a tick size',
+    'OKX SOL-USDT-SWAP: listed without a tick size',
   ];
   await chooser.run();
   expect(recorded()).toEqual([]);
@@ -967,5 +954,5 @@ it('stops a ticker that its exchange counts in another unit from now on, also wi
   lists[OKX] = [{ ...swap, base: '1000PEPE', price: null }, other];
   await nextHour();
   expect(recorded()).toEqual(['Binance 1000PEPEUSDT']);
-  expect(chooser.view().errors).toEqual(['OKX usdm PEPE-USDT-SWAP: listed without a price']);
+  expect(chooser.view().errors).toEqual(['OKX PEPE-USDT-SWAP: listed without a price']);
 });

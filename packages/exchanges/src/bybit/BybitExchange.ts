@@ -42,8 +42,6 @@ const reachesLive = (latest: Trade[], { id, ts }: Trade) =>
 export class BybitExchange implements Exchange {
   readonly name = 'Bybit';
 
-  readonly type = 'usdm';
-
   #rest = new BybitRest();
 
   async listTickers() {

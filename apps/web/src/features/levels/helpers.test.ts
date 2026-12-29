@@ -107,7 +107,7 @@ it('counts only aligned columns without long gaps as those that can confirm', ()
     column(11, 0, [100], gap, false),
   ];
   const shown = [5, null, 7, 9, 11];
-  const exchanges = ['Binance', 'Spot', 'Bybit', 'OKX', 'Hyperliquid'];
+  const exchanges = ['Binance', 'Gate', 'Bybit', 'OKX', 'Hyperliquid'];
   expect(coverageOf(columns, shown, exchanges)).toEqual({
     confirming: [
       [5, 'Binance'],

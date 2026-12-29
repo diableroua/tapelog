@@ -9,7 +9,6 @@ import {
   type LevelsView,
   type Status,
   type Ticker,
-  type Venue,
 } from '@tapelog/contracts';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { openDatabase } from '../storage/index.ts';
@@ -49,12 +48,8 @@ const ticker: Ticker = {
   volumeUsd: 1,
 };
 const eth = { ...market, id: 1, symbol: 'ETHUSDT', base: 'ETH' };
-const venues: Venue[] = [
-  { exchange: 'Binance', type: 'usdm' },
-  { exchange: 'Bybit', type: 'usdm' },
-];
 const recorder = {
-  venues: () => venues,
+  exchanges: () => ['Binance', 'Bybit'],
   markets: vi.fn(() => [market]),
   tickers: vi.fn(async () => [ticker]),
   status: () => [live],
@@ -136,10 +131,10 @@ it('answers requests and explains bad ones', async () => {
     ['/api/levels?market=0&from=1&to=2&x=20&horizon=60000&step=50', 'Unknown market'],
     ['/api/series?market=7&from=0&to=1&minUsd=0', 'Unknown market'],
     ['/api/series?market=0&from=&to=1&minUsd=0', 'Invalid from'],
-    ['/api/tickers?exchange=Binance&type=margin', 'Unknown market type'],
-    ['/api/tickers?exchange=Bybit&type=spot', 'Unknown venue'],
-    ['/api/tickers?exchange=OKX&type=usdm', 'Unknown venue'],
-    ['/api/tickers?type=usdm', 'Unknown venue'],
+    ['/api/tickers?exchange=OKX', 'Unknown exchange'],
+    ['/api/tickers', 'Unknown exchange'],
+    // Gone: it is answered as any request that the service does not know.
+    ['/api/venues', 'Unknown request'],
     ['/api/toString', 'Unknown request'],
   ];
   for (const [path, error] of errors)
@@ -221,11 +216,9 @@ it('survives an address that cannot be parsed', async () => {
 });
 
 it('gives the connected exchanges and their tickers', async () => {
-  expect(JSON.parse((await call('GET', '/api/venues')).body)).toEqual(venues);
-  expect(JSON.parse((await call('GET', '/api/tickers?exchange=Bybit&type=usdm')).body)).toEqual([
-    ticker,
-  ]);
-  expect(recorder.tickers).toHaveBeenCalledWith({ exchange: 'Bybit', type: 'usdm' });
+  expect(JSON.parse((await call('GET', '/api/exchanges')).body)).toEqual(['Binance', 'Bybit']);
+  expect(JSON.parse((await call('GET', '/api/tickers?exchange=Bybit')).body)).toEqual([ticker]);
+  expect(recorder.tickers).toHaveBeenCalledWith('Bybit');
 });
 
 it('neither starts nor stops a ticker, and goes on after a page of an old version asks for it', async () => {

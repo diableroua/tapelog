@@ -2,14 +2,14 @@ import { marksView, type CoinChooser, type Recorder, type Storage } from '@tapel
 import { parseLayout, type LayoutFile } from '../layout/index.ts';
 import type { LevelReader } from '../levels/index.ts';
 import { BadRequest } from './BadRequest.ts';
-import { readLevelQuery, readMarket, readMarkets, readNumber, readVenue } from './params.ts';
+import { readExchange, readLevelQuery, readMarket, readMarkets, readNumber } from './params.ts';
 
 const MAX_SERIES = 500;
 
 export interface Services {
   storage: Pick<Storage, 'series' | 'marks' | 'bars'>;
   levels: Pick<LevelReader, 'view' | 'detail'>;
-  recorder: Pick<Recorder, 'venues' | 'markets' | 'tickers' | 'status' | 'offline'>;
+  recorder: Pick<Recorder, 'exchanges' | 'markets' | 'tickers' | 'status' | 'offline'>;
   chooser: Pick<CoinChooser, 'view'>;
   layout: Pick<LayoutFile, 'read' | 'write'>;
 }
@@ -22,15 +22,15 @@ export type Routes = Record<
 /** API requests by method and path. */
 export const createRoutes = ({ storage, levels, recorder, chooser, layout }: Services): Routes => {
   const marketOf = (params: URLSearchParams) => readMarket(params, recorder.markets());
-  const venueOf = (params: URLSearchParams) => readVenue(params, recorder.venues());
+  const exchangeOf = (params: URLSearchParams) => readExchange(params, recorder.exchanges());
   return {
     'GET /api/status': () => recorder.status(),
 
-    'GET /api/venues': () => recorder.venues(),
+    'GET /api/exchanges': () => recorder.exchanges(),
 
     'GET /api/markets': () => recorder.markets(),
 
-    'GET /api/tickers': (params) => recorder.tickers(venueOf(params)),
+    'GET /api/tickers': (params) => recorder.tickers(exchangeOf(params)),
 
     'GET /api/coins': () => chooser.view(),
 

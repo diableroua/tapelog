@@ -2,13 +2,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useLive } from '../../hooks';
 import { liveIdsOf } from './helpers';
-import { followLive, marketsQuery, venuesQuery } from './queries';
+import { exchangesQuery, followLive, marketsQuery } from './queries';
 
-/** Recorded tickers and the venues of connected exchanges. Undefined until the service answers. */
+/** Recorded tickers and the names of connected exchanges. Undefined until the service answers. */
 export function useMarkets() {
   const { data: markets } = useQuery(marketsQuery);
-  const { data: venues } = useQuery(venuesQuery);
-  return { markets, venues };
+  const { data: exchanges } = useQuery(exchangesQuery);
+  return { markets, exchanges };
 }
 
 /**

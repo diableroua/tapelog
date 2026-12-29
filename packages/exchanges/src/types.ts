@@ -1,4 +1,4 @@
-import type { Instrument, MarketType, Ticker } from '@tapelog/contracts';
+import type { Instrument, Ticker } from '@tapelog/contracts';
 import type { Trade } from '@tapelog/core';
 
 /** A ticker that trades now. What the answer of the exchange did not tell is null: unknown, neither zero nor delisted. */
@@ -36,12 +36,11 @@ export interface StreamHandlers {
 }
 
 /**
- * Everything the terminal needs from one type of market on an exchange. Only the connector knows addresses,
+ * Everything the terminal needs from an exchange. Only the connector knows addresses,
  * limits, message formats, units of size and how trade ids show that something is missing.
  */
 export interface Exchange {
   readonly name: string;
-  readonly type: MarketType;
   /**
    * Tickers that trade now, quoted in dollars or dollar stablecoins, the most traded first. One without a price is
    * listed too: left out, it would count as delisted.

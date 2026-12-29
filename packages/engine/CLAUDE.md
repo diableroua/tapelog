@@ -5,7 +5,7 @@ Takes trades, stores results in SQLite and reads them back for the screen. Path 
 ## Where to look
 
 - Starting and stopping tickers: `feed/Recorder.ts`. Trades of a ticker in another unit of its coin than Binance's are converted in `feed/inUnit.ts`, which wraps its exchange: everything behind it sees one unit
-- Which USD-M tickers are recorded: `coins/CoinChooser.ts` checks hourly and starts and stops them through `Recorder`. The rule of the turnover: `coins/nextCoins.ts`; which tickers of other exchanges are such a coin: `coins/matchCoin.ts`; the stored coins: `storage/CoinStore.ts`
+- Which tickers are recorded: `coins/CoinChooser.ts` checks hourly and starts and stops them through `Recorder`. The rule of the turnover: `coins/nextCoins.ts`; which tickers of other exchanges are such a coin: `coins/matchCoin.ts`; the stored coins: `storage/CoinStore.ts`
 - Live trades, retries, the order of filling holes and ranking: `feed/Feed.ts`
 - Finding and filling holes: `feed/findHole.ts`, `feed/HoleLoader.ts`, `feed/HoleWriter.ts`
 - Trades into rows: `feed/Ingest.ts`. Percentiles and labels: `feed/MarketRanker.ts`, `feed/rankPending.ts`
@@ -20,7 +20,7 @@ Takes trades, stores results in SQLite and reads them back for the screen. Path 
 
 - No Node API outside tests and `testing/`: `tsconfig.browser.json` and ESLint check it. What differs between Node and a browser is given from outside: an open `Connection` here, `ArchiveFiles` in `packages/exchanges/`.
 - `levels/` only reads. `marks/` reads, and writes only the results of marks. SQL stays in `storage/`. Other folders are imported through their `index.ts`; tests may reach inside.
-- Change the schema only by adding an entry to `storage/migrations.ts`. Bars change only with the segment list, in one transaction, or in the last second of the last segment, or are deleted after the segments were cut to a later start (`storage/cleanBefore.ts`): `levels/BarCache.ts` relies on it.
+- Change the schema only by adding an entry to `storage/migrations.ts`. The column `type` of `markets` is known to `storage/` alone: it keeps the stopped spot and COIN-M tickers apart from USD-M ones of the same symbol. Bars change only with the segment list, in one transaction, or in the last second of the last segment, or are deleted after the segments were cut to a later start (`storage/cleanBefore.ts`): `levels/BarCache.ts` relies on it.
 
 ## Not visible from the code
 

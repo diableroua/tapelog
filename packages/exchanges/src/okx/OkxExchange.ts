@@ -23,8 +23,6 @@ const parse = (text: string): Message => (text === 'pong' ? {} : (JSON.parse(tex
 export class OkxExchange implements Exchange {
   readonly name = 'OKX';
 
-  readonly type = 'usdm';
-
   #rest = new OkxRest();
 
   async listTickers() {

@@ -26,8 +26,6 @@ vi.mock('@tapelog/exchanges', async (original) => {
     class {
       name = name;
 
-      type = 'usdm';
-
       listTickers = async () => {
         if (name !== 'Binance') return [{ symbol: 'OTHER', base: 'OTHER' }];
         fake.asked += 1;
@@ -83,13 +81,11 @@ async function start() {
   return { url, stop, storage };
 }
 
-it('connects USD-M of the four exchanges, Binance first', async () => {
+it('connects the four exchanges, Binance first', async () => {
   const { url, stop } = await start();
   try {
     const names = ['Binance', 'OKX', 'Bybit', 'Hyperliquid'];
-    expect(await (await fetch(`${url}/api/venues`)).json()).toEqual(
-      names.map((exchange) => ({ exchange, type: 'usdm' })),
-    );
+    expect(await (await fetch(`${url}/api/exchanges`)).json()).toEqual(names);
   } finally {
     stop();
   }

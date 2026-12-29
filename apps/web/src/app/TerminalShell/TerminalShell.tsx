@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import type { Market, Venue } from '../../api';
+import type { Market } from '../../api';
 import { Tiling, WindowMenu } from '../../components';
 import {
   layoutQuery,
@@ -18,9 +18,9 @@ const NOTHING = () => {};
  * the filters, the clock and the time zone of the browser. The filters may also hide a tape, so the
  * tapes are those of a new user.
  */
-export function TerminalShell({ markets, venues }: { markets: Market[]; venues: Venue[] }) {
+export function TerminalShell({ markets, connected }: { markets: Market[]; connected: string[] }) {
   const layout = useQueryClient().getQueryData(layoutQuery.queryKey) ?? null;
-  const present = windowsOf(exchangesOf(venues, markets));
+  const present = windowsOf(exchangesOf(connected, markets));
   const content = <p className={`${styles.note} dim`}>Loading…</p>;
   return (
     <>

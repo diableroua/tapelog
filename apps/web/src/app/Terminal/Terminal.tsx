@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Market, Venue } from '../../api';
+import type { Market } from '../../api';
 import { Tiling, WindowMenu, type TileWindow } from '../../components';
 import { createStore, useEscape } from '../../hooks';
 import {
@@ -38,13 +38,14 @@ import styles from './Terminal.module.css';
 
 interface Props {
   markets: Market[];
-  venues: Venue[];
+  /** Names of the connected exchanges. */
+  connected: string[];
 }
 
 const note = (text: string) => <p className={`${styles.note} dim`}>{text}</p>;
 
 /** Puts independent features together in windows. Features do not know about each other. */
-export function Terminal({ markets, venues }: Props) {
+export function Terminal({ markets, connected }: Props) {
   const { filters, update, updateView, updateMarket } = useFilters(markets);
   useFollowMarkets();
   const [choice, setChoice] = useState<LevelChoice | null>(null);
@@ -56,7 +57,7 @@ export function Terminal({ markets, venues }: Props) {
   const [levels] = useState(() => createStore<LevelsState>({ data: undefined, error: undefined }));
   const { view, period, horizonMin } = filters;
 
-  const exchanges = exchangesOf(venues, markets);
+  const exchanges = exchangesOf(connected, markets);
   const columns: Column[] = exchanges
     .filter((exchange) => !view.hidden.includes(exchange))
     .map((exchange) => ({

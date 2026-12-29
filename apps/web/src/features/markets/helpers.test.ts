@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import type { Market, Ticker, Venue } from '../../api';
+import type { Market, Ticker } from '../../api';
 import {
   absenceOfCoin,
   checkTexts,
@@ -52,12 +52,8 @@ it('shows the chosen ticker of a coin, else the first recorded one', () => {
 });
 
 it('lists the connected exchanges and then the others with recorded tickers', () => {
-  const venues: Venue[] = [
-    { exchange: 'Binance', type: 'usdm' },
-    { exchange: 'Bybit', type: 'usdm' },
-  ];
   const markets = [market(0, 'OKX', 'BTC'), market(1, 'Bybit', 'ETH')];
-  expect(exchangesOf(venues, markets)).toEqual(['Binance', 'Bybit', 'OKX']);
+  expect(exchangesOf(['Binance', 'Bybit'], markets)).toEqual(['Binance', 'Bybit', 'OKX']);
   expect(exchangesOf([], [])).toEqual([]);
 });
 

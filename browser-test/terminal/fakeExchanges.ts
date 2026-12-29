@@ -43,11 +43,9 @@ export function send(trades: NewTrade[], isNext = true) {
   });
 }
 
-/** An exchange that is always connected and has no trades. It offers one USD-M ticker, whose coin is not recorded. */
+/** An exchange that is always connected and has no trades. It offers one ticker, whose coin is not recorded. */
 class QuietExchange implements Exchange {
   readonly name: string;
-
-  readonly type = 'usdm';
 
   constructor(name: string) {
     this.name = name;

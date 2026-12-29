@@ -4,7 +4,7 @@ Everything that differs between exchanges: addresses, limits, formats, units of 
 
 ## Where to look
 
-- What a connector must do: `src/types.ts`
+- What a connector must do: `src/types.ts`. One connector per exchange, for its futures quoted in dollars or dollar stablecoins, named by its exchange alone
 - Shared by all connectors: reconnecting, subscribing, pings, a restart when a handler throws and the log of outages (one line at the start, one at the end) in `openSocket.ts`, request rate in `RateLimiter.ts`, retries in `fetchJson.ts` and `retry.ts`, Binance's daily archives in `archive/` (two read at once per process). Only the research reads them, through `BinanceExchange.readDay`, and they are kept. Where their files are kept is given by who creates the connector (`archive/ArchiveFiles.ts`): in Node a folder, `node/archiveFolder.ts`, imported from `@tapelog/exchanges/node`
 - Consecutive ids (Binance, OKX): holes and the check for missing trades in `sequential/loadHole.ts`, live trades in `sequential/passNew.ts`
 - Unordered ids (Bybit, Hyperliquid): duplicates and `isNext` in `RecentIds.ts`, holes from a list of latest trades in `tradesOfHole.ts`

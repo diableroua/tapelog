@@ -17,8 +17,6 @@ const NO_HISTORY = 'Hyperliquid keeps no trade history';
 export class HyperliquidExchange implements Exchange {
   readonly name = 'Hyperliquid';
 
-  readonly type = 'usdm';
-
   #info = new HyperliquidInfo();
 
   #socket = new TradeSocket(async () => {

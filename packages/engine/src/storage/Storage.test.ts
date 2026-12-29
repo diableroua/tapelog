@@ -120,8 +120,8 @@ it('keeps the tickers of a version 5 database with their data, each in the unit 
   expect(storage.marks.list(5).map(({ id }) => id)).toEqual([8]);
 
   // Added again, the stopped ticker is found by its new key.
-  const { id, recorded, ...ticker } = pepe;
-  expect(storage.markets.add({ ...ticker, type: 'usdm' })).toBe(5);
+  const { id, type, recorded, ...ticker } = pepe;
+  expect(storage.markets.add(ticker)).toBe(5);
   expect(storage.markets.list().map((market) => market.id)).toEqual([0, 1, 5]);
 });
 
@@ -280,7 +280,7 @@ it('keeps the chosen coins when they cannot be replaced', () => {
 it('keeps a ticker in two units apart, each with its id and base step', () => {
   const { markets, close } = openMemory();
   const ticker = {
-    ...{ exchange: 'OKX', type: 'usdm' as const, symbol: 'PEPE-USDT-SWAP', contractSize: 10 },
+    ...{ exchange: 'OKX', symbol: 'PEPE-USDT-SWAP', contractSize: 10 },
   };
   const own = { ...ticker, base: 'PEPE', scale: 1, tickSize: 1e-10, baseStep: 1e-9 };
   const inThousands = { ...ticker, base: '1000PEPE', scale: 1000, tickSize: 1e-7, baseStep: 1e-6 };
@@ -293,18 +293,62 @@ it('keeps a ticker in two units apart, each with its id and base step', () => {
     { id: 3, ...inThousands },
   ]);
   expect([2, 3, 9].map((id) => markets.nameOf(id))).toEqual([
-    'OKX usdm PEPE-USDT-SWAP',
-    'OKX usdm PEPE-USDT-SWAP ×1000',
+    'OKX PEPE-USDT-SWAP',
+    'OKX PEPE-USDT-SWAP ×1000',
     undefined,
   ]);
   close();
+});
+
+/** A new database holding only the given rows of markets, none of them recorded. */
+function storedMarkets(values: string) {
+  const db = new DatabaseSync(':memory:');
+  const storage = openStorage(db);
+  db.exec(`DELETE FROM markets;
+    INSERT INTO markets (id, exchange, type, symbol, scale, base, contractSize, tickSize, baseStep, recorded)
+      VALUES ${values}`);
+  const rows = () =>
+    db
+      .prepare('SELECT * FROM markets ORDER BY id')
+      .all()
+      .map((row) => ({ ...row }));
+  return { markets: storage.markets, rows };
+}
+
+it('names a stored spot or COIN-M ticker with its type, so that it is not taken for a USD-M one', () => {
+  const { markets } = storedMarkets(`
+    (2, 'Binance', 'spot', 'BTCUSDT', 1, 'BTC', NULL, 0.01, 10, 0),
+    (3, 'Binance', 'coinm', 'BTCUSD_PERP', 1, 'BTC', 100, 0.1, 10, 0),
+    (4, 'Binance', 'usdm', 'BTCUSDT', 1, 'BTC', NULL, 0.1, 10, 0),
+    (5, 'OKX', 'usdm', 'PEPE-USDT-SWAP', 1000, '1000PEPE', 10, 1e-7, 1e-6, 0)`);
+  expect([2, 3, 4, 5].map((id) => markets.nameOf(id))).toEqual([
+    'Binance spot BTCUSDT',
+    'Binance coinm BTCUSD_PERP',
+    'Binance BTCUSDT',
+    'OKX PEPE-USDT-SWAP ×1000',
+  ]);
+});
+
+it('stores a new ticker apart from a stopped spot one of the same symbol, which stays as it was', () => {
+  const { markets, rows } = storedMarkets(
+    `(2, 'Binance', 'spot', 'BTCUSDT', 1, 'BTC', NULL, 0.01, 10, 0)`,
+  );
+  const spot = rows();
+  const ticker = { exchange: 'Binance', symbol: 'BTCUSDT', base: 'BTC', contractSize: null };
+  const id = markets.add({ ...ticker, scale: 1, tickSize: 0.1, baseStep: 10 });
+  expect(id).not.toBe(2);
+  expect(rows()).toEqual([
+    ...spot,
+    expect.objectContaining({ id, type: 'usdm', symbol: 'BTCUSDT', recorded: 1 }),
+  ]);
+  // Only the storage knows the column.
+  expect(markets.list().map((market) => [market.id, 'type' in market])).toEqual([[id, false]]);
 });
 
 it('updates the coin of a ticker added again', () => {
   const { markets, close } = openMemory();
   const ticker = {
     exchange: 'Binance',
-    type: 'usdm' as const,
     symbol: 'BTCUSDT',
     contractSize: null,
     scale: 1,

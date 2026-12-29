@@ -128,7 +128,6 @@ it('lets live trades in between two portions', async () => {
   store(storage, 0, hoursBefore(20));
   const exchange: Exchange = {
     name: 'Binance',
-    type: 'usdm',
     listTickers: async () => [],
     openStream: () => () => {},
     async *loadHole() {
@@ -172,7 +171,7 @@ it('goes on with the next ticker when one fails, and tries again an hour later',
   });
   await cleaner.run();
   expect(vi.mocked(console.error).mock.calls).toEqual([
-    ['Binance usdm BTCUSDT', 'Cannot delete old data', error],
+    ['Binance BTCUSDT', 'Cannot delete old data', error],
   ]);
   expect([0, 1].map((id) => countTrades(storage, id))).toEqual([3, 1]);
 
@@ -195,11 +194,10 @@ it('keeps the results of marks before it deletes their prices', async () => {
   expect(keptMoves(storage, 1)).toEqual(MARK_MOVES);
 });
 
-it('keeps the mark of a stopped COIN-M ticker with its result when its prices go', async () => {
+it('keeps the mark of a stopped ticker with its result when its prices go', async () => {
   // What the upgrade to version 8 leaves behind: nothing is deleted at once, the prices age out.
   const { storage, cleaner } = setup();
-  const coinm = { type: 'coinm' as const, symbol: 'BTCUSD_PERP', contractSize: 100 };
-  const id = storage.markets.add({ ...market, ...coinm });
+  const id = storage.markets.add({ ...market, symbol: 'SOLUSDT' });
   storage.markets.stop(id);
   storeMark(storage, id, CUT - 2 * HOUR); // its last price is 1 h and 1 s later
   await cleaner.run();
@@ -216,7 +214,7 @@ it('deletes no prices of a ticker whose results cannot be kept, goes on with the
   });
   await cleaner.run();
   expect(vi.mocked(console.error).mock.calls).toEqual([
-    ['Binance usdm BTCUSDT', 'Cannot delete old data', error],
+    ['Binance BTCUSDT', 'Cannot delete old data', error],
   ]);
   expect(cuts).toEqual([1]);
   expect([0, 1].map((id) => countTrades(storage, id))).toEqual([4, 0]);

@@ -16,7 +16,7 @@ interface Props {
 
 /** Ticker of the coin on one exchange, among the recorded ones. */
 export function ColumnPicker({ exchange, base, markets, market, onChoose }: Props) {
-  const { data: tickers } = useQuery(tickersQuery({ exchange, type: 'usdm' }));
+  const { data: tickers } = useQuery(tickersQuery(exchange));
   const recorded = recordedOf(markets, exchange, base);
   const symbols = recorded.map(({ symbol }) => symbol);
   // By symbol: the list of an exchange names a converted coin by its own unit.
