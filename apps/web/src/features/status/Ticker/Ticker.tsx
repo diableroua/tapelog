@@ -1,6 +1,6 @@
 import { statusOf, type Market } from '../../../api';
 import { useLive } from '../../../hooks';
-import { TYPE_NAMES, exactPrice } from '../../../lib';
+import { exactPrice } from '../../../lib';
 import styles from './Ticker.module.css';
 
 /** What the numbers on the screen belong to. */
@@ -10,7 +10,7 @@ export function Ticker({ market }: { market: Market }) {
     <div className={styles.ticker}>
       <strong>{price === null ? '–' : exactPrice(price, market.tickSize)}</strong>
       <small>
-        {market.symbol}, {market.exchange} {TYPE_NAMES[market.type]}
+        {market.symbol}, {market.exchange}
       </small>
     </div>
   );

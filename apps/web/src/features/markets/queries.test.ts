@@ -1,7 +1,7 @@
 import { QueryObserver, dehydrate, environmentManager } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createQueryClient, type Market } from '../../api';
-import { changeMarkets, coinsQuery, followLive, marketsQuery } from './queries';
+import { coinsQuery, followLive, marketsQuery } from './queries';
 
 // Without a window React Query takes this for a server, where nothing is repeated.
 environmentManager.setIsServer(() => false);
@@ -11,23 +11,18 @@ const market = (id: number) => ({ id, symbol: `C${id}USDT` }) as Market;
 /** What the service records and the coins it has chosen. */
 let recorded: Market[];
 let volumeUsd: number;
-/** The next answer about the markets waits for this, and tells what was recorded when it was asked. */
-let held: Promise<void> | undefined;
 
 beforeEach(() => {
   vi.useFakeTimers();
   client.mount();
   recorded = [market(1)];
   volumeUsd = 5;
-  held = undefined;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
       if (url.includes('/api/coins'))
         return Response.json({ coins: [{ base: 'BTC', volumeUsd }], checkedTs: 1, errors: [] });
-      const answer = Response.json(recorded);
-      await held;
-      return answer;
+      return Response.json(recorded);
     }),
   );
 });
@@ -66,18 +61,6 @@ it('asks again every minute for what the server records, keeping what did not ch
   await vi.advanceTimersByTimeAsync(60_000);
   expect(screen.ids()).toEqual([1, 2]);
   expect(screen.markets()![0]).toBe(first![0]);
-  screen.stop();
-});
-
-it('does not bring back the list of before a start or stop of the user', async () => {
-  const screen = await watch();
-  const slow = Promise.withResolvers<void>();
-  held = slow.promise;
-  await vi.advanceTimersByTimeAsync(60_000); // asks, and the answer says: 1
-  await changeMarkets(client, (old) => [...old, market(2)]);
-  slow.resolve();
-  await vi.advanceTimersByTimeAsync(0);
-  expect(screen.ids()).toEqual([1, 2]);
   screen.stop();
 });
 

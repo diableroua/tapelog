@@ -25,7 +25,6 @@ import {
   absenceOfCoin,
   CoinPicker,
   exchangesOf,
-  isChosenByTurnover,
   marketOf,
   useFollowMarkets,
 } from '../../features/markets';
@@ -57,12 +56,17 @@ export function Terminal({ markets, venues }: Props) {
   const [levels] = useState(() => createStore<LevelsState>({ data: undefined, error: undefined }));
   const { view, period, horizonMin } = filters;
 
-  const exchanges = exchangesOf(venues, markets, view.type);
+  const exchanges = exchangesOf(venues, markets);
   const columns: Column[] = exchanges
     .filter((exchange) => !view.hidden.includes(exchange))
     .map((exchange) => ({
       exchange,
-      market: marketOf(markets, exchange, view, view.chosen[chosenKey({ exchange, ...view })]),
+      market: marketOf(
+        markets,
+        exchange,
+        view.base,
+        view.chosen[chosenKey({ exchange, base: view.base })],
+      ),
     }));
   const shown = columns.flatMap(({ market }) => (market ? [market] : []));
   /** Marks, the remembered step and the reference of the alignment belong to the first market shown. */
@@ -112,11 +116,6 @@ export function Terminal({ markets, venues }: Props) {
   };
   const setMinUsd = (market: number, minUsd: number) => updateMarket(market, { minUsd });
 
-  let noMarks = view.base
-    ? 'Record a ticker of this coin to add marks.'
-    : 'Choose a coin and record its ticker to add marks.';
-  if (isChosenByTurnover(view.type)) noMarks = absenceOfCoin(markets, view);
-
   const windows: Record<string, TileWindow> = {
     filters: {
       name: windowName('filters'),
@@ -130,7 +129,11 @@ export function Terminal({ markets, venues }: Props) {
             onChange={change}
             onStep={changeStep}
           >
-            <CoinPicker venues={venues} markets={markets} coin={view} onChange={updateView} />
+            <CoinPicker
+              markets={markets}
+              base={view.base}
+              onChange={(base) => updateView({ base })}
+            />
             <ColumnToggles
               exchanges={exchanges}
               hidden={view.hidden}
@@ -145,9 +148,8 @@ export function Terminal({ markets, venues }: Props) {
       content: (
         <LevelsBoard
           columns={columns}
-          hasExchanges={exchanges.length > 0}
           markets={markets}
-          coin={view}
+          base={view.base}
           filters={filters}
           query={query}
           levelMarkets={levelMarkets}
@@ -184,7 +186,7 @@ export function Terminal({ markets, venues }: Props) {
     },
     marks: {
       name: windowName('marks'),
-      content: primary ? <MarksPanel market={primary} /> : note(noMarks),
+      content: primary ? <MarksPanel market={primary} /> : note(absenceOfCoin(markets, view.base)),
     },
   };
   for (const { exchange, market } of columns) {

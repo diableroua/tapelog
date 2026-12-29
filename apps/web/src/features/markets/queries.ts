@@ -6,7 +6,7 @@ import { liveIdsOf } from './helpers';
 
 /** The terminal waits for the markets and the venues at the start. */
 const RETRY_MS = 2000;
-/** The service starts and stops USD-M tickers by itself, so what it records is asked for again after this. */
+/** The service starts and stops tickers by itself, so what it records is asked for again after this. */
 const RECORDED_MS = 60_000;
 
 /** Recorded tickers. */
@@ -36,19 +36,10 @@ export const venuesQuery = queryOptions({
   retryDelay: RETRY_MS,
 });
 
-/**
- * Puts the user's own start or stop into the recorded tickers. A request that began before it is dropped, as its answer
- * would bring the old list back.
- */
-export async function changeMarkets(client: QueryClient, change: (old: Market[]) => Market[]) {
-  await client.cancelQueries({ queryKey: marketsQuery.queryKey });
-  client.setQueryData(marketsQuery.queryKey, (old = []) => change(old));
-}
-
 const TICKERS_MS = 10 * 60_000;
 
 /**
- * Tickers of a venue. The coin search and every column ask for them, so a list is kept for 10 min, also when nothing
+ * Tickers of a venue, for their turnover. Every column asks for them, so a list is kept for 10 min, also when nothing
  * shows it. That is why the request does not take the signal: one nobody waits for any more still fills the list.
  */
 export const tickersQuery = (venue: Venue) =>

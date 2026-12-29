@@ -84,7 +84,7 @@ test('shows the recorded ticker with its tape and levels', async ({ page }) => {
   for (const name of WINDOWS) await expect(title(page, name)).toBeVisible();
   const status = windowOf(page, 'Status');
   await expect(status).toContainText('100000.0');
-  await expect(status).toContainText('BTCUSDT, Binance USD-M');
+  await expect(status.getByText('BTCUSDT, Binance', { exact: true })).toBeVisible();
   await expect(status).toContainText('Live');
 
   await expectTape(page, [SELL_300K, BUY_200K]);
@@ -157,7 +157,7 @@ test('keeps the smallest size of the tape after a reload', async ({ page }) => {
 /** Buttons that start or stop a recording. */
 const recordingButtons = (page: Page) => page.getByRole('button', { name: /^(Record|Stop rec)/ });
 
-test('offers only the recorded coins for USD-M, with their turnover', async ({ page }) => {
+test('offers only the recorded coins, with their turnover', async ({ page }) => {
   await expectTape(page, [SELL_300K, BUY_200K]);
   // The other exchanges list OTHER, which is not recorded, so it is not offered.
   await page.getByRole('combobox', { name: 'Coin' }).click();
@@ -169,9 +169,7 @@ test('offers only the recorded coins for USD-M, with their turnover', async ({ p
 test('says that a coin is not recorded, and offers no way to record it', async ({ page }) => {
   await expectTape(page, [SELL_300K, BUY_200K]);
   // As after the coin on the screen has left the recording. OTHER is listed by the other exchanges.
-  await page.evaluate(() =>
-    localStorage.setItem('tapelog.filters', '{"view":{"type":"usdm","base":"OTHER"}}'),
-  );
+  await page.evaluate(() => localStorage.setItem('tapelog.filters', '{"view":{"base":"OTHER"}}'));
   await page.reload();
   await expect(windowOf(page, 'Levels')).toContainText('This coin is not recorded');
   await expect(windowOf(page, 'Marks')).toContainText('This coin is not recorded');
@@ -180,6 +178,19 @@ test('says that a coin is not recorded, and offers no way to record it', async (
     'Not recorded',
   );
   await expect(recordingButtons(page)).toHaveCount(0);
+});
+
+test('opens the first recorded coin in place of a saved spot view, and offers no market type', async ({
+  page,
+}) => {
+  await expectTape(page, [SELL_300K, BUY_200K]);
+  await page.evaluate(() =>
+    localStorage.setItem('tapelog.filters', '{"view":{"type":"spot","base":"SOL"}}'),
+  );
+  await page.reload();
+  await expect(page.getByRole('combobox', { name: 'Coin' })).toHaveValue('BTC');
+  await expect(levelRow(page, LEVEL_100000)).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(Spot|USD-M|COIN-M)$/ })).toHaveCount(0);
 });
 
 test('keeps every filter in reach while the check of the coins fails', async ({ page }) => {
@@ -256,7 +267,7 @@ test('keeps a long price apart from the name of its ticker', async ({ page, term
   const levels = windowOf(page, 'Levels');
   const price = levels.getByText('123456789.0', { exact: true });
   await expect(price).toBeVisible();
-  const name = levels.getByText('BTCUSDT, Binance USD-M');
+  const name = levels.getByText('BTCUSDT, Binance', { exact: true });
   // The end of the digits, also when they spill out of their box.
   const end = await price.evaluate(
     (element) => element.getBoundingClientRect().left + element.scrollWidth,
