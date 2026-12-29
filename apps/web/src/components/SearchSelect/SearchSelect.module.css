@@ -19,7 +19,7 @@
   line-height: 1;
 }
 /* In the top layer, so windows do not clip it. Under the field or above it, where there is more room. */
-.list {
+.popover {
   position-anchor: --search-select;
   position-area: block-end span-inline-end;
   position-try-fallbacks:
@@ -36,12 +36,31 @@
   max-height: min(60vh, 100% - 4px);
   margin: 2px 0;
   padding: 0;
-  overflow: auto;
-  list-style: none;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
   color: var(--text);
   background: var(--panel);
   border: 1px solid var(--dim);
   border-radius: 3px;
+}
+.list {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+/* In sight below a long list, which gives way to it. A long text wraps rather than widen the list much. */
+.note {
+  flex: none;
+  max-height: 40vh;
+  max-width: 340px;
+  margin: 0;
+  padding: 4px 8px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--line);
 }
 .option {
   display: flex;

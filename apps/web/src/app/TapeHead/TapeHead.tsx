@@ -1,7 +1,8 @@
 import type { Market } from '../../api';
+import { tip } from '../../components';
 import { MinSizeInput } from '../../features/filters';
 import { Connection, StatusMark } from '../../features/status';
-import type { Period } from '../../lib';
+import { unitNote, type Period } from '../../lib';
 
 interface Props {
   exchange: string;
@@ -14,10 +15,11 @@ interface Props {
 }
 
 /**
- * Title of a tape window: the exchange, its ticker, connection and missing data, and the smallest series shown.
+ * Title of a tape window: the exchange, its ticker, unit, connection and missing data, and the smallest series shown.
  */
 export function TapeHead({ exchange, market, minUsd, period, onMinUsd, nameId }: Props) {
   if (!market) return <span id={nameId}>{exchange}</span>;
+  const unit = unitNote(market.scale);
   return (
     <>
       <Connection market={market.id} />
@@ -25,6 +27,7 @@ export function TapeHead({ exchange, market, minUsd, period, onMinUsd, nameId }:
       <span id={nameId}>
         {exchange} {market.symbol}
       </span>
+      {unit && <small {...tip(unit.hint)}>{unit.text}</small>}
       <MinSizeInput value={minUsd} onChange={(value) => onMinUsd(market.id, value)} />
     </>
   );

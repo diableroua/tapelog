@@ -173,11 +173,78 @@ test('says that a coin is not recorded, and offers no way to record it', async (
   await page.reload();
   await expect(windowOf(page, 'Levels')).toContainText('This coin is not recorded');
   await expect(windowOf(page, 'Marks')).toContainText('This coin is not recorded');
+  await expect(windowOf(page, 'Status')).toContainText('This coin is not recorded');
   await expect(windowOf(page, 'Levels').getByText('Not recorded', { exact: true })).toHaveCount(4);
   await expect(page.getByRole('region', { name: 'OKX', exact: true })).toContainText(
     'Not recorded',
   );
   await expect(recordingButtons(page)).toHaveCount(0);
+});
+
+test('says in the status that the coin is recorded only on hidden exchanges', async ({ page }) => {
+  await expectTape(page, [SELL_300K, BUY_200K]);
+  await windowOf(page, 'Filters').getByLabel('Binance').click();
+  await expect(windowOf(page, 'Status')).toContainText(
+    'BTC is not recorded on the exchanges shown',
+  );
+});
+
+/**
+ * Opens the page with BTC and ETH in the coin list, BTC first, and a coin on the screen that is neither. ETH is known to
+ * this page alone. The clock of the page is moved on to its next question for the lists, never waited for.
+ */
+async function openTwoCoins(page: Page) {
+  const usd: Record<string, number> = { BTC: 200_000_000, ETH: 100_000_000 };
+  await page.route(/\/api\/coins\?/, (route) =>
+    route.fulfill({
+      json: {
+        coins: Object.entries(usd).map(([base, volumeUsd]) => ({ base, volumeUsd })),
+        checkedTs: START,
+        errors: [],
+      },
+    }),
+  );
+  await page.route(/\/api\/markets\?/, async (route) => {
+    const response = await route.fetch();
+    const [btc] = (await response.json()) as { id: number }[];
+    const eth = { ...btc, id: 99, symbol: 'ETHUSDT', base: 'ETH' };
+    await route.fulfill({ json: 'ETH' in usd ? [btc, eth] : [btc] });
+  });
+  await page.evaluate(() => localStorage.setItem('tapelog.filters', '{"view":{"base":"OTHER"}}'));
+  await page.clock.install();
+  await page.reload();
+  const coin = page.getByRole('combobox', { name: 'Coin' });
+  await expect(coin).toHaveValue('OTHER');
+  // The server put its own list of markets into the page: both coins come with the next one.
+  await page.clock.fastForward(MINUTE);
+  await coin.click();
+  const options = page.getByRole('listbox').getByRole('option');
+  await expect(options).toHaveText([/^BTC 200M/, /^ETH 100M/]);
+  const highlighted = page.getByRole('listbox').getByRole('option', { selected: true });
+  await expect(highlighted).toHaveText(/^BTC/);
+  return { usd, coin, options, highlighted };
+}
+
+test('chooses the highlighted coin after new data has turned the list round', async ({ page }) => {
+  const { usd, coin, options, highlighted } = await openTwoCoins(page);
+  usd.ETH = 300_000_000;
+  await page.clock.fastForward(MINUTE);
+  await expect(options).toHaveText([/^ETH 300M/, /^BTC 200M/]);
+  await expect(highlighted).toHaveText(/^BTC/);
+  await coin.press('Enter');
+  await expect(coin).toHaveValue('BTC');
+});
+
+test('highlights the first coin when the highlighted one leaves the list', async ({ page }) => {
+  const { usd, coin, options, highlighted } = await openTwoCoins(page);
+  await coin.press('ArrowDown');
+  await expect(highlighted).toHaveText(/^ETH/);
+  delete usd.ETH;
+  await page.clock.fastForward(MINUTE);
+  await expect(options).toHaveText([/^BTC/]);
+  await expect(highlighted).toHaveText(/^BTC/);
+  await coin.press('Enter');
+  await expect(coin).toHaveValue('BTC');
 });
 
 test('opens the first recorded coin in place of a saved spot view, and offers no market type', async ({
@@ -219,14 +286,83 @@ test('keeps every filter in reach while the check of the coins fails', async ({ 
   await filters.getByLabel('Labels').check();
 });
 
+test('tells in the coin list what failed in the check, where it cannot be chosen', async ({
+  page,
+}) => {
+  const error = `OKX: fetch failed: ${'getaddrinfo ENOTFOUND www.okx.com '.repeat(10).trim()}`;
+  const text = `No complete check of the coins since the start of the service: ${error}`;
+  await page.route(/\/api\/coins\?/, (route) =>
+    route.fulfill({ json: { coins: [], checkedTs: null, errors: [error] } }),
+  );
+  await page.reload();
+  const filters = windowOf(page, 'Filters');
+  const coin = filters.getByRole('combobox', { name: 'Coin' });
+  await expect(coin).toHaveValue('BTC');
+  const placesOfFilters = () =>
+    filters
+      .locator('header, button, input, select')
+      .evaluateAll((controls) =>
+        controls.map((control) => JSON.stringify(control.getBoundingClientRect())),
+      );
+  const sign = filters.getByRole('img', { name: 'Warning' });
+  await expect(sign).toBeVisible();
+  await expect(filters.getByLabel('Reaction').locator('option')).toHaveCount(4);
+  const places = await placesOfFilters();
+  await expect(coin).toHaveAccessibleDescription('');
+
+  await sign.click();
+  const list = page.getByRole('listbox');
+  // The tooltip keeps the same text while it is closed.
+  const note = page.getByText(text, { exact: true }).and(page.locator(':not([role=tooltip])'));
+  await expect(note).toBeInViewport({ ratio: 1 });
+  await expect(coin).toHaveAccessibleDescription(text);
+  await expect(list).not.toContainText('No complete check');
+  expect(await placesOfFilters()).toEqual(places);
+  // Long texts wrap: they scroll nothing sideways.
+  expect(await note.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  expect((await note.boundingBox())!.width).toBeLessThan(400);
+
+  // Neither a click on the text nor one on the sign closes the list, and the keys never reach the text.
+  await note.click();
+  await sign.click();
+  const highlighted = list.getByRole('option', { selected: true });
+  for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowDown']) {
+    await coin.press(key);
+    await expect(highlighted).toHaveText(/^BTC/);
+  }
+  await coin.press('Enter');
+  await expect(list).toBeHidden();
+  await expect(coin).toHaveValue('BTC');
+});
+
+test('marks a converted ticker in the title of its tape and in the status', async ({ page }) => {
+  await page.route(/\/api\/markets\?/, async (route) => {
+    const response = await route.fetch();
+    const markets = (await response.json()) as object[];
+    await route.fulfill({ json: markets.map((market) => ({ ...market, scale: 1000 })) });
+  });
+  await page.clock.install();
+  await page.reload();
+  await expect(page.getByRole('combobox', { name: 'Coin' })).toHaveValue('BTC');
+  await expect(page.getByText('×1000')).toHaveCount(0);
+  await page.clock.fastForward(MINUTE); // to the next question for the markets
+  // The unit is no part of the name of the window.
+  const tape = page.getByRole('region', { name: TAPE, exact: true });
+  for (const place of [tape.locator('header'), windowOf(page, 'Status')]) {
+    await expect(place.getByText('×1000', { exact: true })).toHaveAccessibleDescription(
+      'Prices are converted to the unit of Binance: ×1000',
+    );
+  }
+});
+
 test('keeps the filters in their places when the check of the coins fails', async ({ page }) => {
   let errors: string[] = [];
   await page.route(/\/api\/coins\?/, (route) =>
     route.fulfill({ json: { coins: [], checkedTs: null, errors } }),
   );
   const filters = windowOf(page, 'Filters');
-  // Around the widths at which a filter is the last to fit its line, and a wide screen.
-  const widths = [...Array.from({ length: 31 }, (_, i) => 1280 + 4 * i), 1600];
+  // Around the widths at which the last filters begin to fit the first line, 1124 and 1196 px, and a wide screen.
+  const widths = [...Array.from({ length: 31 }, (_, i) => 1100 + 4 * i), 1600];
   const placesByWidth = async () => {
     const places: Record<number, string[]> = {};
     for (const width of widths) {

@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Market } from '../../../api';
 import { SearchSelect, tip } from '../../../components';
-import { findTickers, recordedOf, unitNote } from '../helpers';
+import { unitNote } from '../../../lib';
+import { findTickers, recordedOf } from '../helpers';
 import { tickersQuery } from '../queries';
 import styles from './ColumnPicker.module.css';
 
@@ -19,8 +20,6 @@ export function ColumnPicker({ exchange, base, markets, market, onChoose }: Prop
   const { data: tickers } = useQuery(tickersQuery(exchange));
   const recorded = recordedOf(markets, exchange, base);
   const symbols = recorded.map(({ symbol }) => symbol);
-  // By symbol: the list of an exchange names a converted coin by its own unit.
-  const ofCoin = tickers?.filter(({ symbol }) => symbols.includes(symbol)) ?? [];
   const unit = market && unitNote(market.scale);
   const choose = (symbol: string) => {
     const known = recorded.find((item) => item.symbol === symbol);
@@ -35,7 +34,7 @@ export function ColumnPicker({ exchange, base, markets, market, onChoose }: Prop
           label={`${exchange} ticker`}
           value={market?.symbol ?? ''}
           placeholder="Other ticker"
-          search={(text) => findTickers(ofCoin, symbols, text)}
+          search={(text) => findTickers(tickers ?? [], symbols, text)}
           empty="No such ticker"
           onChoose={choose}
         />

@@ -22,6 +22,7 @@ export function CoinPicker({ markets, base, onChange }: Props) {
       search={(text) => findRecordedCoins(markets, chosen?.coins ?? [], text)}
       empty={noCoinText(markets, chosen?.coins)}
       onChoose={onChange}
+      note={failedCheck ?? undefined}
       mark={failedCheck && <WarningMark tone="error" text={failedCheck} />}
     />
   );

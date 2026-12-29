@@ -33,9 +33,19 @@ function missingOf({ price, tickSize, volumeUsd }: ListedTicker, isLeader: boole
   return isLeader && volumeUsd === null ? 'turnover' : undefined;
 }
 
+/** What a network error does not say itself: "fetch failed" has the reason in its cause, sometimes only as a code. */
+function causeOf(error: unknown) {
+  const cause = error instanceof Error ? error.cause : undefined;
+  if (!(cause instanceof Error)) return undefined;
+  return cause.message || ('code' in cause ? cause.code : undefined);
+}
+
 /** In one line, as it is shown on the screen. */
-const messageOf = (error: unknown) =>
-  (error instanceof Error ? error.message : String(error)).replace(/\s+/g, ' ').trim();
+function messageOf(error: unknown) {
+  const cause = causeOf(error);
+  const text = error instanceof Error ? error.message : String(error);
+  return (cause ? `${text}: ${String(cause)}` : text).replace(/\s+/g, ' ').trim();
+}
 
 /** Chooses the coins by their turnover on Binance, and has the recorder record all their tickers and no others. */
 export class CoinChooser {

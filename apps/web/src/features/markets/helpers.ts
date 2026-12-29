@@ -3,14 +3,12 @@ import { dayTime, usd } from '../../lib';
 
 const MAX_OPTIONS = 50;
 
-const noteOf = (isRecorded: boolean, volumeUsd: number | null, ...more: string[]) =>
-  [isRecorded && 'recording', volumeUsd !== null && `${usd(volumeUsd)} / 24h`, ...more]
-    .filter(Boolean)
-    .join(' · ');
+const turnoverNote = (volumeUsd: number | null) =>
+  volumeUsd === null ? '' : `${usd(volumeUsd)} / 24h`;
 
 /**
- * Tickers containing the text: recorded ones first, then those starting with it, then by volume.
- * Recorded ones are offered even when the exchange does not list them or does not answer.
+ * Recorded tickers containing the text, by volume. They are offered even when the exchange does not list them or does not
+ * answer. Looked up by symbol: the list of an exchange names a converted coin by its own unit.
  */
 export function findTickers(
   tickers: Pick<Ticker, 'symbol' | 'volumeUsd'>[],
@@ -18,25 +16,13 @@ export function findTickers(
   text: string,
 ) {
   const query = text.trim().toUpperCase();
-  const rank = ({ name, isRecorded }: { name: string; isRecorded: boolean }) => {
-    if (isRecorded) return 0;
-    return name.toUpperCase().startsWith(query) ? 1 : 2;
-  };
-  const listed = new Set(tickers.map(({ symbol }) => symbol));
-  return [
-    ...tickers.map(({ symbol, volumeUsd }) => ({ name: symbol, volumeUsd })),
-    ...recorded
-      .filter((symbol) => !listed.has(symbol))
-      .map((symbol) => ({ name: symbol, volumeUsd: null })),
-  ]
-    .map((item) => ({ ...item, isRecorded: recorded.includes(item.name) }))
-    .filter(({ name }) => name.toUpperCase().includes(query))
-    .sort((a, b) => rank(a) - rank(b) || (b.volumeUsd ?? 0) - (a.volumeUsd ?? 0))
+  const volumes = new Map(tickers.map(({ symbol, volumeUsd }) => [symbol, volumeUsd]));
+  return recorded
+    .filter((symbol) => symbol.toUpperCase().includes(query))
+    .map((symbol) => ({ symbol, volumeUsd: volumes.get(symbol) ?? null }))
+    .sort((a, b) => (b.volumeUsd ?? 0) - (a.volumeUsd ?? 0))
     .slice(0, MAX_OPTIONS)
-    .map(({ name, volumeUsd, isRecorded }) => ({
-      value: name,
-      note: noteOf(isRecorded, volumeUsd),
-    }));
+    .map(({ symbol, volumeUsd }) => ({ value: symbol, note: turnoverNote(volumeUsd) }));
 }
 
 /** Recorded coins containing the text: those starting with it first, then by turnover on Binance, an unknown one last. */
@@ -54,7 +40,7 @@ export function findRecordedCoins(markets: Market[], coins: CoinsView['coins'], 
     .slice(0, MAX_OPTIONS)
     .map(({ name, volumeUsd, exchanges: count }) => ({
       value: name,
-      note: noteOf(false, volumeUsd, `${count} exch.`),
+      note: [turnoverNote(volumeUsd), `${count} exch.`].filter(Boolean).join(' · '),
     }));
 }
 
@@ -101,13 +87,6 @@ export function absenceOfCoin(markets: Market[], base: string) {
   return isRecorded
     ? `${base} is not recorded on the exchanges shown`
     : 'This coin is not recorded';
-}
-
-/** Marks a column whose exchange counts the coin in another unit than Binance, null for one that does not. */
-export function unitNote(scale: number) {
-  if (scale === 1) return null;
-  const text = `×${scale}`;
-  return { text, hint: `Prices are converted to the unit of Binance: ${text}` };
 }
 
 /** Recorded tickers of the coin on an exchange. */

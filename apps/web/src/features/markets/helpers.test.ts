@@ -10,7 +10,6 @@ import {
   noCoinText,
   marketOf,
   recordedOf,
-  unitNote,
 } from './helpers';
 
 const ticker = (symbol: string, base: string, volumeUsd: number) =>
@@ -18,25 +17,22 @@ const ticker = (symbol: string, base: string, volumeUsd: number) =>
 const market = (id: number, exchange: string, base: string, symbol = `${base}USDT`) =>
   ({ id, exchange, base, symbol }) as Market;
 
-it('puts recorded tickers first, then matches from the start, then by volume', () => {
+it('offers the tickers that contain the text by their volume, also those not listed, at most 50', () => {
   const tickers = [
-    ticker('WBTCUSDT', 'WBTC', 900),
     ticker('BTCUSDC', 'BTC', 500),
     ticker('BTCUSDT', 'BTC', 800),
-    ticker('BTCUSD1', 'BTC', 1000),
-    ticker('ETHUSDT', 'ETH', 9000),
+    ticker('ETHUSDT', 'ETH', 9000), // of another coin
   ];
-  const found = findTickers(tickers, ['BTCUSDC'], ' btc');
-  expect(found.map((option) => option.value)).toEqual([
-    'BTCUSDC',
-    'BTCUSD1',
-    'BTCUSDT',
-    'WBTCUSDT',
+  // The exchange does not list BTCUSD1, or has not answered yet.
+  const recorded = ['BTCUSD1', 'BTCUSDC', 'BTCUSDT'];
+  expect(findTickers(tickers, recorded, ' btc')).toEqual([
+    { value: 'BTCUSDT', note: '800 / 24h' },
+    { value: 'BTCUSDC', note: '500 / 24h' },
+    { value: 'BTCUSD1', note: '' },
   ]);
-  expect(found[0]!.note).toBe('recording · 500 / 24h');
-  expect(findTickers([], ['BTCUSDC'], '')).toEqual([{ value: 'BTCUSDC', note: 'recording' }]);
-  const many = Array.from({ length: 60 }, (_, i) => ticker(`C${i}`, 'C', i));
-  expect(findTickers(many, [], 'c')).toHaveLength(50);
+  expect(findTickers(tickers, recorded, 'usdc').map(({ value }) => value)).toEqual(['BTCUSDC']);
+  const many = Array.from({ length: 60 }, (_, i) => `C${i}`);
+  expect(findTickers([], many, 'c')).toHaveLength(50);
 });
 
 it('shows the chosen ticker of a coin, else the first recorded one', () => {
@@ -157,13 +153,4 @@ it('says why nothing shows a coin, without asking to record it', () => {
   // Recorded, but every exchange that has it is hidden.
   expect(absenceOfCoin(markets, 'BTC')).toBe('BTC is not recorded on the exchanges shown');
   expect(absenceOfCoin(markets, '')).toBe('Choose a coin in the filters');
-});
-
-it('marks a column whose prices are converted to the unit of Binance', () => {
-  expect(unitNote(1)).toBeNull();
-  expect(unitNote(1000)).toEqual({
-    text: '×1000',
-    hint: 'Prices are converted to the unit of Binance: ×1000',
-  });
-  expect(unitNote(0.001)?.text).toBe('×0.001');
 });

@@ -117,6 +117,7 @@ export function Terminal({ markets, connected }: Props) {
   };
   const setMinUsd = (market: number, minUsd: number) => updateMarket(market, { minUsd });
 
+  const absence = absenceOfCoin(markets, view.base);
   const windows: Record<string, TileWindow> = {
     filters: {
       name: windowName('filters'),
@@ -166,7 +167,7 @@ export function Terminal({ markets, connected }: Props) {
     },
     status: {
       name: windowName('status'),
-      content: <StatusPanel markets={shown} period={period} hasCoin={view.base !== ''} />,
+      content: <StatusPanel markets={shown} period={period} empty={absence} />,
     },
     detail: {
       name: windowName('detail'),
@@ -187,7 +188,7 @@ export function Terminal({ markets, connected }: Props) {
     },
     marks: {
       name: windowName('marks'),
-      content: primary ? <MarksPanel market={primary} /> : note(absenceOfCoin(markets, view.base)),
+      content: primary ? <MarksPanel market={primary} /> : note(absence),
     },
   };
   for (const { exchange, market } of columns) {

@@ -154,6 +154,18 @@ it('does not take a stock of Binance for the chosen coin of the same name', asyn
   expect(recorded()).toEqual(['Binance ONUSDT']);
 });
 
+it('compares prices with the coin of Binance, not with a stock of its name that turns over more', async () => {
+  const { lists, recorded, chooser } = setup([BINANCE, OKX, BYBIT]);
+  lists[BINANCE] = [
+    crypto('ONUSDT', 'ON', 110 * M, 0.1),
+    ticker('ONUSD1', 'ON', { price: 100, volumeUsd: 500 * M, isCrypto: false }),
+  ];
+  lists[BYBIT] = [ticker('ONUSDT', 'ON', { price: 0.1 })];
+  lists[OKX] = [ticker('ON-USDT-SWAP', 'ON', { price: 100 })];
+  await chooser.run();
+  expect(recorded()).toEqual(['Binance ONUSDT', 'Bybit ONUSDT']);
+});
+
 it('records a ticker in another unit of the coin in that of Binance', async () => {
   const { lists, chooser, recorder } = setup();
   lists[BINANCE] = [crypto('1000PEPEUSDT', '1000PEPE', 100 * M, 0.004)];
@@ -428,6 +440,28 @@ it('shows the error of a check until another one has succeeded, not only begun',
   resolve([crypto('BTCUSDT', 'BTC', 100 * M)]);
   await check;
   expect(chooser.view().errors).toEqual([]);
+});
+
+it.each([
+  [
+    'its message',
+    new Error('getaddrinfo ENOTFOUND fapi.binance.com'),
+    'Binance: fetch failed: getaddrinfo ENOTFOUND fapi.binance.com',
+  ],
+  // As when every address of a host refuses.
+  [
+    'its code when it has no message',
+    Object.assign(new AggregateError([]), { code: 'ECONNREFUSED' }),
+    'Binance: fetch failed: ECONNREFUSED',
+  ],
+  ['nothing when it has neither', new Error(''), 'Binance: fetch failed'],
+])('names the cause of a network error by %s', async (_, cause, text) => {
+  const { lists, chooser } = setup([BINANCE]);
+  lists[BINANCE] = async () => {
+    throw new Error('fetch failed', { cause });
+  };
+  await chooser.run();
+  expect(chooser.view().errors).toEqual([text]);
 });
 
 it('stops a ticker that is no longer listed, and goes on with it when it is back', async () => {
