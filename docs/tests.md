@@ -14,8 +14,8 @@ Mutation ids (`C3`, `S5`...) refer to the log at the end. Paths are relative to 
 |---|---|---|---|---|
 | packages/core | 28 | 0 | 0 | 0 |
 | packages/exchanges | 27 | 0 | 0 | 0 |
-| packages/engine | 62 | 0 | 0 | 1 |
-| apps/service | 20 | 0 | 0 | 0 |
+| packages/engine | 63 | 0 | 0 | 1 |
+| apps/service | 21 | 0 | 0 | 0 |
 | apps/web | 52 | 0 | 0 | 1 |
 | apps/research | 7 | 0 | 0 | 0 |
 | Root rules | 3 | 0 | 0 | 0 |
@@ -63,7 +63,7 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Consecutive ids: a jump is not next, repeats dropped (Binance, OKX) | `binance/BinanceExchange.test.ts:52`, `okx/OkxExchange.test.ts:119` | proven (E1, E2) |
 | Restart continues after the stored trade (`after`) | `binance/...:66,76`, `okx/...:131`, `RecentIds.test.ts:303-351`, `bybit/BybitExchange.test.ts:226`, `hyperliquid/...:219` | proven (E2, E6) |
 | `loadHole` gives every trade, from REST alone, or throws on a missing id | `sequential/loadHole.test.ts:40,46,55`, `binance/loadHole.test.ts:16`, `okx/OkxExchange.test.ts:160` | proven (E3, E5, SQ1–SQ4) |
-| Same trade from stream and REST, on Binance from the archive too (size in coins, ms, aggressor) | `binance/rest.test.ts:5,14`, `binance/archive/archive.test.ts`, `okx/trades.test.ts:17`, `bybit/trades.test.ts:16` | proven (E10, E11, E12) |
+| Same trade from stream and REST, on Binance from the archive too (size in coins, ms, aggressor) | `binance/rest.test.ts:5`, `binance/archive/archive.test.ts`, `okx/trades.test.ts:17`, `bybit/trades.test.ts:16` | proven (E10, E12, US12) |
 | A recorded minute of trades sums to the exchange's own 1-minute candle | `binance/minute.test.ts:33,44`, `okx/minute.test.ts:47`, `bybit/minute.test.ts:18`, `hyperliquid/minute.test.ts:25` | proven (E22–E25) |
 | A limit of the exchange is told from a failure by its type (`HistoryLimit`): Bybit trades beyond the latest 1000, Hyperliquid trades beyond the last 10, but not a list that is empty, ends before the hole does, or reaches back past its start without the trade there | `bybit/loadHole.test.ts:56,74,85,103,110`, `hyperliquid/HyperliquidExchange.test.ts:493-566` | proven (BY10–BY14, HL1–HL7, TH4) |
 | Hyperliquid `B`/`A` aggressor side | `hyperliquid/HyperliquidExchange.test.ts:147` | proven (E13) |
@@ -83,10 +83,10 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | No archive stays open after its reader stopped early or failed, or after it did not unpack | `archive/unpack.test.ts:73,82,93` (descriptors of a real file, counted by its inode) | proven (UP2) |
 | An archive read in parts gives every byte in order | `archive/unpack.test.ts:60` | proven (UP4, UP5) |
 | Hyperliquid: listed coins only, one socket, answer timeout restarts | `hyperliquid/HyperliquidExchange.test.ts:247-463` | proven (sampled) |
-| Binance futures tell crypto from stocks, indices and commodities by the underlying (`isCrypto`), unknown where the exchange does not name it | `binance/tickers.test.ts:111` | proven (CT72) |
+| Binance futures tell crypto from stocks, indices and commodities by the underlying (`isCrypto`), unknown where the exchange does not name it | `binance/tickers.test.ts:82` | proven (CT72) |
 | A multiplier that Bybit puts after the name of the coin (`SHIB1000`) is put in front | `bybit/tickers.test.ts:67` | proven (CT71) |
-| USD-M tickers quoted in dollars are offered with their turnover, the next quarter too | `binance/tickers.test.ts:9,86` | proven (CT73, CT74) |
-| A price, turnover or tick size that is missing, empty or, for a price, 0 is unknown, not zero, and its ticker stays listed | `binance/tickers.test.ts:9,134`, `okx/tickers.test.ts:39`, `bybit/tickers.test.ts:90`, `hyperliquid/tickers.test.ts:51` | proven (CT89–CT95) |
+| USD-M tickers quoted in dollars are offered with their turnover, the next quarter too | `binance/tickers.test.ts:9,57` | proven (CT73, CT74) |
+| A price, turnover or tick size that is missing, empty or, for a price, 0 is unknown, not zero, and its ticker stays listed | `binance/tickers.test.ts:9,104`, `okx/tickers.test.ts:39`, `bybit/tickers.test.ts:90`, `hyperliquid/tickers.test.ts:51` | proven (CT89–CT95) |
 
 ## packages/engine
 
@@ -115,36 +115,36 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Segments before the kept time go, the one across it is cut, the last one is only shortened and then extended; other markets stay | `storage/cleanBefore.test.ts:104-151` | proven (CL7–CL11) |
 | The rank entries of a stopped ticker go too, an hour in a portion, even when it has no other rows left; those from the time on and of other markets stay | `storage/cleanBefore.test.ts:173` (stopped after every portion of 4) | proven (CL25–CL28) |
 | Bars kept between queries are not read again after a cleaning, but after a join of the first two segments | `levels/BarCache.test.ts:154,178` | proven (CL12–CL14) |
-| 7 days and 1 hour by the clock are kept of recorded and stopped tickers; cleaned at the start and every hour, also after the clock is set back | `feed/Cleaner.test.ts:66,80,94,114`, `feed/Recorder.test.ts:516,532` | proven (CL15–CL18, CL31, CL32) |
+| 7 days and 1 hour by the clock are kept of recorded and stopped tickers; cleaned at the start and every hour, also after the clock is set back | `feed/Cleaner.test.ts:66,80,94,114`, `feed/Recorder.test.ts:530,546` | proven (CL15–CL18, CL31, CL32) |
 | Live trades are let in between two portions and all stored | `feed/Cleaner.test.ts:126` | proven (CL19) |
-| A cleaning that fails for a ticker is logged with its name, goes on with the next and is tried again an hour later; nothing after close | `feed/Cleaner.test.ts:163,280`, `feed/Recorder.test.ts:551` | proven (CL20–CL22) |
-| A ticker silent for 8 days goes on in its cleaned segment, also after a restart: every trade once | `feed/Recorder.test.ts:454,489` | proven (CL8, CL23, CL24) |
+| A cleaning that fails for a ticker is logged with its name, goes on with the next and is tried again an hour later; nothing after close | `feed/Cleaner.test.ts:163,292`, `feed/Recorder.test.ts:563` | proven (CL20–CL22) |
+| A ticker silent for 8 days goes on in its cleaned segment, also after a restart: every trade once | `feed/Recorder.test.ts:468,503` | proven (CL8, CL23, CL24) |
 | The time before the data is not a gap, but counts as missing volume; a period without any recording is told from one without trades | `storage/gapsOf.test.ts:90`, `levels/levelsView.test.ts:254,274,285` | proven (G1–G4) |
-| Gaps: holes, offline spans after the last trade, never past now | `storage/gapsOf.test.ts:15`, `feed/Recorder.test.ts:292,312,358`, `levels/levelsView.test.ts:144-237` | proven (S10, S11) |
+| Gaps: holes, offline spans after the last trade, never past now | `storage/gapsOf.test.ts:15`, `feed/Recorder.test.ts:306,326,372`, `levels/levelsView.test.ts:144-237` | proven (S10, S11) |
 | Levels: unknown after a hole; visits near the end decided after it | `levels/levels.test.ts:36,75,94` | proven (S20, S21) |
 | Summary: aligned sum, not aligned left out, incomplete adds but never confirms | `levels/levelsView.test.ts:70-194` | proven (S12, S13) |
-| SQL level rule equals `levelOf` | `storage/Storage.test.ts:332` | proven (S14) |
-| Common seconds, sampling at most 50 000 evenly by count | `storage/Storage.test.ts:375-434` | proven |
-| Migrations; a failed step keeps the old version, a newer one is refused, a read-only database stays as it is | `storage/Storage.test.ts:7-262` | proven (S24, S35, S36) |
-| Batch saved whole or not at all; save extends the given segment | `storage/Storage.test.ts:300,319` | proven |
+| SQL level rule equals `levelOf` | `storage/Storage.test.ts:388` | proven (S14) |
+| Common seconds, sampling at most 50 000 evenly by count | `storage/Storage.test.ts:431-490` | proven |
+| Migrations; a failed step keeps the old version, a newer one is refused, a read-only database stays as it is | `storage/Storage.test.ts:7-318` | proven (S24, S35, S36) |
+| Batch saved whole or not at all; save extends the given segment | `storage/Storage.test.ts:356,375` | proven |
 | `close()` saves the rest, nothing after | `feed/Feed.test.ts:213,252` | proven (S9, FD1) |
-| A restarted stream starts after the last stored trade | `feed/Recorder.test.ts:276,489` | proven (S26, CL24) |
+| A restarted stream starts after the last stored trade | `feed/Recorder.test.ts:290,503` | proven (S26, CL24) |
 | Bar cache equals a fresh read | `levels/BarCache.test.ts:41-254` | proven (sampled) |
 | Marks enter 1 s later, exit after the horizon, each at the first price of its second; a price at most 10 s after the needed time counts, for the entry and the exit, else the move is unknown; the 10 s count from the needed time itself, not from the next whole second | `marks/listMarks.test.ts:5,34,50,68` | proven (S22, MK21, MK29–MK31, MK41, MK42, MK51) |
 | Results of marks with three known moves are kept from exactly 27 h after the mark, and never calculated again, also when their prices are deleted or come later; all that are due or none; until then calculated at every look, so a hole filled before counts | `marks/keepResults.test.ts:30-98`, `marks/listMarks.test.ts:20` | proven (MK15–MK22, MK37, MK38, MK46) |
-| A result with an unknown move stays open after 27 h, also through a cleaning with the clock 2 days ahead, and is kept as unknown by the first cleaning whose limit is at the mark or after it, before its prices go | `marks/keepResults.test.ts:50,98`, `feed/Cleaner.test.ts:239,256` | proven (MK43–MK45, MK47, MK49, MK50) |
-| A cleaning keeps the results before it deletes the prices, by the clock at which it began; when that fails for a ticker, its prices stay, it is logged with its name, the next ticker is cleaned and it is tried again an hour later, not sooner; nothing after close | `feed/Cleaner.test.ts:189,198,225,280` | proven (MK23–MK26, MK32–MK36, MK39, MK40, MK48) |
-| The marks of a version 4 database stay, their results not kept yet | `storage/Storage.test.ts:82` | proven (MK27) |
+| A result with an unknown move stays open after 27 h, also through a cleaning with the clock 2 days ahead, and is kept as unknown by the first cleaning whose limit is at the mark or after it, before its prices go | `marks/keepResults.test.ts:50,98`, `feed/Cleaner.test.ts:251,268` | proven (MK43–MK45, MK47, MK49, MK50) |
+| A cleaning keeps the results before it deletes the prices, by the clock at which it began; when that fails for a ticker, its prices stay, it is logged with its name, the next ticker is cleaned and it is tried again an hour later, not sooner; nothing after close | `feed/Cleaner.test.ts:189,210,237,292` | proven (MK23–MK26, MK32–MK36, MK39, MK40, MK48) |
+| The marks of a version 4 database stay, their results not kept yet | `storage/Storage.test.ts:76` | proven (MK27) |
 | Statistics of marks: mean after 10 bps, share above zero (zero is not, whatever the rounding), unknown moves not counted, unknown with nothing to count | `marks/marksView.test.ts:33,58` | proven (MK1–MK5, MK9) |
 | All tickers: every mark once, also of a ticker not recorded, which does not count for the ticker shown | `marks/marksView.test.ts:40,51` | proven (MK6–MK8) |
 | Timers and live trades get their turn while a hole is loaded, ranked and settled | `feed/Feed.test.ts:270` | proven (T1–T3) |
 | `settle` reads bars from 11 s before the first series (`LEAD_MS`) | none | missing (S32 survives) |
-| A converted ticker: every trade, live and of holes, has its price times the scale and its size divided by it, the dollars the same; a limit of the history passes unchanged | `feed/inUnit.test.ts:40-116`, `feed/Recorder.test.ts:389` | proven (CT1–CT6) |
-| A ticker is recorded in one unit at a time, the old one stopped before the new one starts; a failed start stays stopped; the unit holds after a restart and is named in the log | `feed/Recorder.test.ts:97,142,389`, `feed/Feed.logging.test.ts:114` | proven (CT7–CT10, CT13) |
-| A list of tickers is kept 10 min, but an empty one is asked for again | `feed/Recorder.test.ts:236` | proven (CT11, CT12) |
-| A ticker in two units is stored apart, each with its id and base step | `storage/Storage.test.ts:224` | proven (CT14, CT15) |
-| Migration 6 keeps every ticker of a version 5 database with its data, in the unit of its exchange; migration 7 stops only the USD-M tickers outside Binance and keeps all data; no row of any table is lost | `storage/Storage.test.ts:93,134,172` | proven (CT16–CT21) |
-| The chosen coins are replaced whole or not at all, a count of zero told from none | `storage/Storage.test.ts:199,214` | proven (CT22, CT24) |
+| A converted ticker: every trade, live and of holes, has its price times the scale and its size divided by it, the dollars the same; a limit of the history passes unchanged | `feed/inUnit.test.ts:40-116`, `feed/Recorder.test.ts:403` | proven (CT1–CT6) |
+| A ticker is recorded in one unit at a time, the old one stopped before the new one starts; a failed start stays stopped; the unit holds after a restart and is named in the log | `feed/Recorder.test.ts:102,147,403`, `feed/Feed.logging.test.ts:114` | proven (CT7–CT10, CT13) |
+| A list of tickers is kept 10 min, but an empty one is asked for again | `feed/Recorder.test.ts:247` | proven (CT11, CT12) |
+| A ticker in two units is stored apart, each with its id and base step | `storage/Storage.test.ts:280` | proven (CT14, CT15) |
+| Migration 6 keeps every ticker of a version 5 database with its data, in the unit of its exchange; migration 7 stops the USD-M tickers outside Binance; no row of any table is lost | `storage/Storage.test.ts:87,128,167` | proven (CT16–CT20) |
+| The chosen coins are replaced whole or not at all, a count of zero told from none | `storage/Storage.test.ts:255,270` | proven (CT22, CT24) |
 | The rule: in at the upper limit, out after 72 h of counted time below the lower one (exactly the limit is not below), a break over 2 h or a clock set back counts nothing, one check at the limit ends the count, a coin Binance no longer lists has zero; only crypto, its tickers added up; kept over a restart | `coins/nextCoins.test.ts:17-109`, `coins/CoinChooser.test.ts:315` | proven (CT23, CT25–CT34, CT41, CT42) |
 | Matching: a multiplier and a coin make the name; a ticker elsewhere starts only at a price at most 1.5 times from that of Binance's most traded one, one recorded is not stopped by it, one of two units takes the ticker; one that its exchange counts in another unit from now on is stored apart | `coins/matchCoin.test.ts:5-46`, `coins/CoinChooser.test.ts:151,161,172,212,250,272,568,597` | proven (CT35–CT40, CT43–CT49, CT70) |
 | Every chosen coin is recorded with all its tickers in the unit of Binance, other USD-M tickers stop, spot and COIN-M stay; a delisted ticker stops and returns | `coins/CoinChooser.test.ts:121,287,445,549,584` | proven (CT63–CT67) |
@@ -154,7 +154,8 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | A ticker listed without a price is no delisted one: what is recorded goes on, nothing starts without a price or tick size of its own or a price of Binance, a chosen coin's one is an error and is checked again after 5 min, that of another coin is none, and no ticker of it starts; a list without any price changes nothing (through the real `toTickers` of all four exchanges) | `coins/CoinChooser.test.ts:758,819,835,851,877,897,911` | proven (CT103–CT109, CT111–CT121) |
 | While the turnover of a chosen coin is not known whole and the known part is below the lower limit, its count neither grows nor ends and no turnover is shown; a known part at a limit decides | `coins/nextCoins.test.ts:122,140,156`, `coins/CoinChooser.test.ts:793` | proven (CT96–CT102, CT110) |
 | No ticker moves to another unit of its coin on an unknown price, tick size or turnover; one that its exchange counts in another unit stops even without a price | `coins/CoinChooser.test.ts:926,959` | proven (CT122, CT123) |
-| A ticker without a price is neither offered nor started by hand; a list without any price is asked for again | `feed/Recorder.test.ts:256` | proven (CT124–CT126) |
+| A ticker without a price is not offered; a list without any price is asked for again | `feed/Recorder.test.ts:271` | proven (CT124, CT126) |
+| Migration 8 stops the spot and COIN-M tickers and changes no other value of any table; their prices age out, their marks stay with their results; nothing recorded gives empty lists | `storage/Storage.test.ts:194`, `feed/Cleaner.test.ts:198`, `feed/Recorder.test.ts:89` | proven (US1–US8) |
 
 ## apps/service
 
@@ -172,14 +173,15 @@ Phase 1 (`stage-4`): 74 proven, 11 weak, 1 flaky risk and 11 missing, with 19 of
 | Closing the writer empties the WAL file while readers are open, waiting at most 1 s for them | `storage/openDatabase.test.ts:34,47` | proven (DB1–DB4; the limit as set on the connection, the wait itself is SQLite's) |
 | Every printed line starts with the UTC time | `stampLines.test.ts:16,32` | proven (LT1–LT3); its use in `startService.ts` checked by hand |
 | Workers: one job at a time, abandoned skipped, replaced when stopped | `levels/LevelReader.test.ts:95-251` | proven (S25) |
-| Origin and Host guard (`createGuard` in `packages/contracts`) on the real port; listen only on 127.0.0.1 | `server/server.test.ts:111,373,378` (free port, waits on events) | proven (S16, S17, S27) |
-| Nothing but the API is served; internal errors stay hidden | `server/server.test.ts:308` | proven (S34) |
-| Live updates to every page, not to be compressed on the way (`no-transform`); a page holding > 8 MB is dropped | `server/server.test.ts:391`, `server/EventStream.test.ts:33` | proven (S28, S33) |
-| GET, POST and DELETE of `/api/marks` answer with the marks and both statistics; a mark is made at the current time, not at the last trade | `server/server.test.ts:287` | proven (MK28) |
-| Layout file: unknown or broken gives none, atomic write, named after the database | `layout/layout.test.ts:19,61,80`, `layout/layoutPathOf.test.ts:6`, `server/server.test.ts:318` | proven (S18, S19) |
+| Origin and Host guard (`createGuard` in `packages/contracts`) on the real port; listen only on 127.0.0.1 | `server/server.test.ts:107,330,335` (free port, waits on events) | proven (S16, S17, S27) |
+| Nothing but the API is served; internal errors stay hidden | `server/server.test.ts:265` | proven (S34) |
+| Live updates to every page, not to be compressed on the way (`no-transform`); a page holding > 8 MB is dropped | `server/server.test.ts:348`, `server/EventStream.test.ts:33` | proven (S28, S33) |
+| GET, POST and DELETE of `/api/marks` answer with the marks and both statistics; a mark is made at the current time, not at the last trade | `server/server.test.ts:244` | proven (MK28) |
+| Layout file: unknown or broken gives none, atomic write, named after the database | `layout/layout.test.ts:19,61,80`, `layout/layoutPathOf.test.ts:6`, `server/server.test.ts:275` | proven (S18, S19) |
 | The limits: $100M, $50M and 3 days unless set; a value that is not a positive number or a lower limit above the upper one refuses the start, before the database is touched | `coinLimits.test.ts:4,12,33`, `startService.test.ts:23` | proven (CT75–CT78, CT82) |
-| The service checks the coins from its first tick on and every hour, by the limits of the environment, and a stop ends a check that waits | `startService.coins.test.ts:90,118` (fake exchanges, a database in memory), `handleStop.test.ts:39` | proven (CT79–CT81, CT83) |
-| `/api/coins` gives the chosen coins; USD-M tickers are neither added nor stopped by hand, COIN-M ones are | `server/server.test.ts:253,257,270` | proven (CT84–CT88) |
+| The service checks the coins from its first tick on and every hour, by the limits of the environment, and a stop ends a check that waits | `startService.coins.test.ts:98,126` (fake exchanges, a database in memory), `handleStop.test.ts:39` | proven (CT79–CT81, CT83) |
+| `/api/coins` gives the chosen coins; no request starts or stops a ticker | `server/server.test.ts:231,240` | proven (CT88, US9, US10) |
+| USD-M of Binance, OKX, Bybit and Hyperliquid is connected, in this order | `startService.coins.test.ts:86` | proven (US11) |
 
 ## apps/web
 
@@ -409,8 +411,7 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | E6 | `RecentIds`: snapshot with the last trade not connected | KILLED: snapshot tests |
 | E7 | `RecentIds`: ignore a lost trade for `isNext` | KILLED: "marks the next trade after an older trade…" |
 | E8 | `tradesOfHole`: never throw when `before` is missing | KILLED: "throws without the trade after the hole" |
-| E10 | `binance/rest`: `m` side inverted | KILLED: "reads the same spot trade from REST and the archive" |
-| E11 | `parseAggTrades`: keep microseconds | KILLED: same |
+| E10 | `binance/rest`: `m` side inverted | KILLED: "reads the same trade from REST and the archive" |
 | E12 | `okx/trades`: contracts not converted | KILLED: all OKX trade tests |
 | E13 | `hyperliquid/trades`: `B`/`A` inverted | KILLED: "reads trades with the aggressor side" |
 | E15 | `hyperliquid/tickers`: no `1000` prefix | KILLED: "offers listed perpetuals" |
@@ -822,9 +823,8 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | CT16 | `migrations`: step 6 gives new ids | KILLED: "keeps the tickers of a version 5 database with their data, each in the unit of its exchange" |
 | CT17 | `migrations`: step 6 records stopped tickers again | KILLED: "keeps every row of a version 5 database, those of tickers that the upgrade stops too"; survived before this test |
 | CT18 | `migrations`: step 7 deletes the series of stopped tickers | KILLED: "keeps every row of a version 5 database, those of tickers that the upgrade stops too" |
-| CT19 | `migrations`: step 7 stops nothing | KILLED: "stops only the USD-M tickers outside Binance in a database of version 6, and keeps all data" |
-| CT20 | `migrations`: step 7 stops USD-M of Binance too | KILLED: "stops only the USD-M tickers outside Binance in a database of version 6, and keeps all data" |
-| CT21 | `migrations`: step 7 stops spot of the other exchanges too | KILLED: "stops only the USD-M tickers outside Binance in a database of version 6, and keeps all data" |
+| CT19 | `migrations`: step 7 stops nothing | KILLED: "leaves only the USD-M tickers of Binance recorded in a database of version 6, and keeps all data" |
+| CT20 | `migrations`: step 7 stops USD-M of Binance too | KILLED: "leaves only the USD-M tickers of Binance recorded in a database of version 6, and keeps all data" |
 | CT22 | `CoinStore`: old coins stay stored | KILLED: "replaces the chosen coins, and tells a count of zero from none" |
 | CT23 | `CoinStore`: the count not stored | KILLED: "stops a coin on all exchanges after 72 h below the lower limit, also over a restart" |
 | CT24 | `CoinStore`: deleted outside the transaction | KILLED: "keeps the chosen coins when they cannot be replaced" |
@@ -887,15 +887,10 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | CT81 | `startService`: the check gets the default limits | KILLED: "checks the coins at the start and every hour, by the limits of the environment" |
 | CT82 | `startService`: limits read after the database is locked | KILLED: "refuses a wrong turnover limit before it touches a database" |
 | CT83 | `handleStop`: the check closed after the recorder | KILLED: "saves the last trades, stops the readers, closes the database, unlocks it and exits" |
-| CT84 | `routes`: USD-M can be started | KILLED: "neither adds nor stops USD-M tickers" |
-| CT85 | `routes`: USD-M can be stopped | KILLED: "neither adds nor stops USD-M tickers" |
-| CT86 | `routes`: COIN-M cannot be started | KILLED: "adds and stops COIN-M tickers by hand" |
-| CT87 | `routes`: COIN-M cannot be stopped | KILLED: "adds and stops COIN-M tickers by hand" |
 | CT88 | `routes`: the errors left out of `/api/coins` | KILLED: "gives the chosen coins" |
 | CT89 | the four `tickers`: a ticker that is missing in the prices left out | KILLED: "keeps trading dollar tickers, the most traded first, one without a price too", "lists a live swap…", "lists a trading perpetual…", "lists a perpetual without a price…" |
 | CT90 | `binance/tickers`: a price of 0 taken as a price | KILLED: "tells what is missing from an answer apart from zero" |
 | CT91 | the four `tickers`: a missing or empty turnover is 0 | KILLED: as CT89, for Binance "tells what is missing from an answer apart from zero" |
-| CT92 | `binance/tickers`: an unknown volume in contracts is 0 | KILLED: "tells what is missing from an answer apart from zero" |
 | CT93 | `binance`, `okx`, `bybit/tickers`: a missing tick size is 0 | KILLED: the tests of CT91 |
 | CT94 | `readNumber`: an empty text is 0 | KILLED: "tells what is missing from an answer apart from zero" |
 | CT95 | `readPositive`: 0 is a price | KILLED: "goes on with a ticker of which OKX:usdm gives a price of 0", so for each exchange |
@@ -927,6 +922,17 @@ Each mutation was applied alone, the named tests run, and the file restored. Pha
 | CT121 | `CoinChooser`: a recorded ticker of a coin not decided named | KILLED: "goes on with a recorded ticker while it is unknown whether its coin is to be chosen" |
 | CT122 | `CoinChooser`: a ticker moves to another unit without its price, its tick size, the price on Binance or the whole turnover (four mutants) | KILLED: "moves no ticker to another unit of its coin on a turnover or price that is unknown" |
 | CT123 | `CoinChooser`: the old unit kept when the exchange counts in another one | KILLED: "stops a ticker that its exchange counts in another unit from now on, also without a price" |
-| CT124 | `Recorder`: a ticker without a price offered, or one without a turnover | KILLED: "neither offers nor starts a ticker without a price, and asks again after a list with none" |
-| CT125 | `Recorder`: a ticker without a price started by hand | KILLED: "neither offers nor starts a ticker without a price, and asks again after a list with none" |
-| CT126 | `Recorder`: a list without any price kept | KILLED: "neither offers nor starts a ticker without a price, and asks again after a list with none" |
+| CT124 | `Recorder`: a ticker without a price offered, or one without a turnover | KILLED: "does not offer a ticker without a price, and asks again after a list with none" |
+| CT126 | `Recorder`: a list without any price kept | KILLED: "does not offer a ticker without a price, and asks again after a list with none" |
+| US1 | `migrations`: step 8 stops nothing | KILLED: "stops the spot and COIN-M tickers of a version 7 database, and changes nothing else" |
+| US2 | `migrations`: step 8 stops only spot | KILLED: "stops the spot and COIN-M tickers of a version 7 database, and changes nothing else" |
+| US3 | `migrations`: step 8 stops only COIN-M | KILLED: "stops the spot and COIN-M tickers of a version 7 database, and changes nothing else" |
+| US4 | `migrations`: step 8 stops every ticker | KILLED: "stops the spot and COIN-M tickers of a version 7 database, and changes nothing else" |
+| US5 | `migrations`: step 8 stops USD-M tickers with the symbol of a spot one too | KILLED: "stops the spot and COIN-M tickers of a version 7 database, and changes nothing else" |
+| US6 | `migrations`: step 8 deletes the marks of spot and COIN-M | KILLED: "stops the spot and COIN-M tickers of a version 7 database, and changes nothing else" |
+| US7 | `migrations`: step 8 deletes their bars | KILLED: "stops the spot and COIN-M tickers of a version 7 database, and changes nothing else" |
+| US8 | `Cleaner`: only recorded tickers cleaned | KILLED: "keeps the mark of a stopped COIN-M ticker with its result when its prices go" and others |
+| US9 | `routes`: `POST /api/markets` answered | KILLED: "neither starts nor stops a ticker, and goes on after a page of an old version asks for it" |
+| US10 | `routes`: `DELETE /api/markets` answered | KILLED: "neither starts nor stops a ticker, and goes on after a page of an old version asks for it" |
+| US11 | `startService`: Bybit not connected | KILLED: "connects USD-M of the four exchanges, Binance first" |
+| US12 | `parseAggTrades`: `True` read as a buy | KILLED: "reads the aggressor side in either spelling of true" |

@@ -195,6 +195,18 @@ it('keeps the results of marks before it deletes their prices', async () => {
   expect(keptMoves(storage, 1)).toEqual(MARK_MOVES);
 });
 
+it('keeps the mark of a stopped COIN-M ticker with its result when its prices go', async () => {
+  // What the upgrade to version 8 leaves behind: nothing is deleted at once, the prices age out.
+  const { storage, cleaner } = setup();
+  const coinm = { type: 'coinm' as const, symbol: 'BTCUSD_PERP', contractSize: 100 };
+  const id = storage.markets.add({ ...market, ...coinm });
+  storage.markets.stop(id);
+  storeMark(storage, id, CUT - 2 * HOUR); // its last price is 1 h and 1 s later
+  await cleaner.run();
+  expect(countTrades(storage, id)).toBe(0);
+  expect(storage.marks.list(id)).toMatchObject([{ ts: CUT - 2 * HOUR, moves: MARK_MOVES }]);
+});
+
 it('deletes no prices of a ticker whose results cannot be kept, goes on with the next one and tries again an hour later', async () => {
   const { storage, cuts, cleaner } = setup();
   for (const id of [0, 1]) storeMark(storage, id);

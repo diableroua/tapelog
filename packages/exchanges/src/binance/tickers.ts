@@ -8,46 +8,33 @@ export interface RawSymbol {
   symbol: string;
   baseAsset: string;
   quoteAsset: string;
-  /** Coin-settled futures call it contractStatus. */
-  status?: string;
-  contractStatus?: string;
-  contractType?: string;
+  status: string;
   /** What a futures contract is of: COIN for crypto, else a stock, index, commodity and so on. */
   underlyingType?: string;
-  contractSize?: number;
   filters: { filterType: string; tickSize?: string }[];
 }
-/** For coin-settled futures volume is in contracts, and there is no quoteVolume. */
+
 export interface RawStats {
   symbol: string;
   lastPrice: string;
-  volume: string;
-  quoteVolume?: string;
+  quoteVolume: string;
 }
-
-/** Binance publishes no archives for the next quarter of coin-settled futures, so their history cannot be loaded. */
-const hasHistory = ({ contractSize, contractType }: RawSymbol) =>
-  contractSize === undefined || contractType !== 'NEXT_QUARTER';
 
 export function toTickers(symbols: RawSymbol[], stats: RawStats[]): ListedTicker[] {
   const statsOf = new Map(stats.map((item) => [item.symbol, item]));
   return symbols
-    .filter(
-      (item) => (item.status ?? item.contractStatus) === 'TRADING' && DOLLARS.has(item.quoteAsset),
-    )
-    .filter(hasHistory)
-    .map(({ symbol, baseAsset, contractSize, underlyingType, filters }) => {
-      const { lastPrice, volume, quoteVolume } = statsOf.get(symbol) ?? {};
-      const contracts = readNumber(volume);
+    .filter(({ status, quoteAsset }) => status === 'TRADING' && DOLLARS.has(quoteAsset))
+    .map(({ symbol, baseAsset, underlyingType, filters }) => {
+      const { lastPrice, quoteVolume } = statsOf.get(symbol) ?? {};
       return {
         symbol,
         base: baseAsset,
-        contractSize: contractSize ?? null,
+        contractSize: null,
         tickSize: readPositive(
           filters.find((filter) => filter.filterType === 'PRICE_FILTER')?.tickSize,
         ),
         price: readPositive(lastPrice),
-        volumeUsd: contractSize ? contracts && contractSize * contracts : readNumber(quoteVolume),
+        volumeUsd: readNumber(quoteVolume),
         ...(underlyingType !== undefined && { isCrypto: underlyingType === 'COIN' }),
       };
     })

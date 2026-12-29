@@ -51,18 +51,12 @@ it('leaves a database at its old version when a step of an upgrade fails', () =>
 
 it('gives the tickers of a version 3 database their coin and keeps contract sizes', () => {
   const db = makeVersion3(`(2, 'Binance', 'coinm', 'BTCUSD_PERP', 100, 0.1, 10)`);
-  const storage = openStorage(db);
-  const fields = [
-    'id',
-    'exchange',
-    'type',
-    'symbol',
-    'base',
-    'contractSize',
-    'tickSize',
-    'baseStep',
-  ] as const;
-  expect(storage.markets.list().map((market) => fields.map((field) => market[field]))).toEqual([
+  openStorage(db);
+  // From the table, as the COIN-M ticker is not recorded after the upgrade.
+  const stored = db.prepare(
+    'SELECT id, exchange, type, symbol, base, contractSize, tickSize, baseStep FROM markets ORDER BY id',
+  );
+  expect(stored.all().map((row) => Object.values(row))).toEqual([
     [0, 'Binance', 'usdm', 'BTCUSDT', 'BTC', null, 0.1, 10],
     [1, 'Binance', 'usdm', 'ETHUSDT', 'ETH', null, 0.01, 0.5],
     [2, 'Binance', 'coinm', 'BTCUSD_PERP', 'BTC', 100, 0.1, 10],
@@ -72,7 +66,7 @@ it('gives the tickers of a version 3 database their coin and keeps contract size
 it('finds the coin behind every dollar quote of a version 3 database', () => {
   const symbols = ['BTCFDUSD', 'ETHUSDC', 'SOLUSD1', 'ETHUSD_270326', '1000PEPEUSDT', 'USDCUSDT'];
   const db = makeVersion3(
-    symbols.map((symbol, i) => `(${i + 2}, 'Binance', 'spot', '${symbol}', null, 1, 1)`).join(),
+    symbols.map((symbol, i) => `(${i + 2}, 'Binance', 'usdm', '${symbol}', null, 1, 1)`).join(),
   );
   const storage = openStorage(db);
   const bases = storage.markets.list().map((market) => market.base);
@@ -87,7 +81,7 @@ it('keeps the marks of a version 4 database, their results not kept yet', () => 
   expect(openStorage(db).marks.list(1)).toEqual([
     { id: 7, market: 1, ts: 500, price: 100.5, direction: -1, moves: null },
   ]);
-  expect(userVersion(db)).toBe(7);
+  expect(userVersion(db)).toBe(8);
 });
 
 it('keeps the tickers of a version 5 database with their data, each in the unit of its exchange', () => {
@@ -100,7 +94,7 @@ it('keeps the tickers of a version 5 database with their data, each in the unit 
     INSERT INTO marks (id, market, ts, price, direction, moves) VALUES (7, 0, 500, 100.5, -1, NULL), (8, 5, 600, 0.5, 1, '[1,null,2]');
     PRAGMA user_version = 5`);
   const storage = openStorage(db);
-  expect(userVersion(db)).toBe(7);
+  expect(userVersion(db)).toBe(8);
 
   const row = { exchange: 'Binance', type: 'usdm', contractSize: null, recorded: 1, scale: 1 };
   const btc = { ...row, id: 0, symbol: 'BTCUSDT', base: 'BTC', tickSize: 0.1, baseStep: 10 };
@@ -131,7 +125,7 @@ it('keeps the tickers of a version 5 database with their data, each in the unit 
   expect(storage.markets.list().map((market) => market.id)).toEqual([0, 1, 5]);
 });
 
-it('stops only the USD-M tickers outside Binance in a database of version 6, and keeps all data', () => {
+it('leaves only the USD-M tickers of Binance recorded in a database of version 6, and keeps all data', () => {
   const db = new DatabaseSync(':memory:');
   for (const migration of MIGRATIONS.slice(0, 6)) db.exec(migration);
   // Besides BTCUSDT and ETHUSDT of Binance USD-M, both recorded. The last value is whether it is recorded.
@@ -160,10 +154,11 @@ it('stops only the USD-M tickers outside Binance in a database of version 6, and
   const markets = rowsOf('markets');
 
   const { coins } = openStorage(db);
-  expect(userVersion(db)).toBe(7);
+  expect(userVersion(db)).toBe(8);
   expect(coins.list()).toEqual([]);
   expect(tables.map(rowsOf)).toEqual(before);
-  const stopped = [3, 4, 6];
+  // Version 7 stops 3, 4 and 6, version 8 the spot and COIN-M ones.
+  const stopped = [3, 4, 6, 7, 8, 10];
   expect(rowsOf('markets')).toEqual(
     markets.map((row) => (stopped.includes(row.id as number) ? { ...row, recorded: 0 } : row)),
   );
@@ -194,6 +189,67 @@ it('keeps every row of a version 5 database, those of tickers that the upgrade s
   expect(rows()).toEqual(before);
   expect(markets.ids()).toEqual([0, 1, 4, 9]);
   expect(markets.list().map(({ id }) => id)).toEqual([0, 1]);
+});
+
+it('stops the spot and COIN-M tickers of a version 7 database, and changes nothing else', () => {
+  // Rule: no stored row is lost or changed by the upgrade, except `recorded` of spot and COIN-M tickers.
+  const db = new DatabaseSync(':memory:');
+  for (const migration of MIGRATIONS.slice(0, 7)) db.exec(migration);
+  // BTCUSDT of Binance USD-M (0) is recorded, ETHUSDT (1) is stopped here. The last value is whether it is recorded.
+  db.exec(`UPDATE markets SET recorded = 0 WHERE id = 1;
+    INSERT INTO markets (id, exchange, type, symbol, scale, base, contractSize, tickSize, baseStep, recorded) VALUES
+      (2, 'Binance', 'spot', 'BTCUSDT', 1, 'BTC', NULL, 0.01, 10, 1),
+      (3, 'Binance', 'spot', 'ETHUSDT', 1, 'ETH', NULL, 0.01, 0.5, 0),
+      (4, 'Binance', 'coinm', 'BTCUSD_PERP', 1, 'BTC', 100, 0.1, 10, 1),
+      (5, 'Binance', 'coinm', 'ETHUSD_PERP', 1, 'ETH', 10, 0.01, 0.5, 0),
+      (6, 'Hyperliquid', 'usdm', 'kPEPE', 1000, '1000PEPE', NULL, 1e-7, 1e-6, 1);
+    INSERT INTO coins (base, belowMs, checkedTs) VALUES ('BTC', 0, 1000)`);
+  const ids = [0, 1, 2, 3, 4, 5, 6];
+  for (const id of ids) {
+    db.exec(`INSERT INTO segments (market, firstId, lastId, fromTs, toTs) VALUES (${id}, 'a', 'b', 100, 200);
+      INSERT INTO bars (market, ts, open, high, low, close) VALUES (${id}, 0, 5, 7, 4, 6);
+      INSERT INTO cells (market, minute, level, buyUsd, sellUsd, trades) VALUES (${id}, 0, 5, 10, 20, 3);
+      INSERT INTO series (market, knownTs, side, startTs, usd) VALUES (${id}, 150, 1, 100, 30);
+      INSERT INTO rankLog (market, knownTs, side, size, effect, sizeClass) VALUES (${id}, 150, 1, 2, 3, 0);
+      INSERT INTO marks (market, ts, price, direction, moves) VALUES (${id}, 150, 6, -1, '[1,null,2]')`);
+  }
+  db.exec('PRAGMA user_version = 7');
+  const tables = db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+    .all()
+    .map(({ name }) => name as string);
+  const rows = () =>
+    Object.fromEntries(
+      tables.map((table) => [
+        table,
+        db
+          .prepare(`SELECT * FROM ${table}`)
+          .all()
+          .map((row) => ({ ...row })),
+      ]),
+    );
+  const before = rows();
+  expect(Object.entries(before).map(([table, { length }]) => [table, length])).toEqual([
+    ['bars', 7],
+    ['cells', 7],
+    ['coins', 1],
+    ['markets', 7],
+    ['marks', 7],
+    ['rankLog', 7],
+    ['segments', 7],
+    ['series', 7],
+  ]);
+
+  const { markets } = openStorage(db);
+  expect(userVersion(db)).toBe(8);
+  expect(markets.list().map(({ id }) => id)).toEqual([0, 6]);
+  expect(markets.ids()).toEqual(ids);
+  expect(rows()).toEqual({
+    ...before,
+    markets: before.markets!.map((row) =>
+      [2, 4].includes(row.id as number) ? { ...row, recorded: 0 } : row,
+    ),
+  });
 });
 
 it('replaces the chosen coins, and tells a count of zero from none', () => {

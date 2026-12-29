@@ -5,15 +5,11 @@ import { BadRequest } from './BadRequest.ts';
 import { readLevelQuery, readMarket, readMarkets, readNumber, readVenue } from './params.ts';
 
 const MAX_SERIES = 500;
-const CHOSEN_BY_TURNOVER = 'USD-M tickers are chosen by turnover';
 
 export interface Services {
   storage: Pick<Storage, 'series' | 'marks' | 'bars'>;
   levels: Pick<LevelReader, 'view' | 'detail'>;
-  recorder: Pick<
-    Recorder,
-    'venues' | 'markets' | 'tickers' | 'add' | 'stop' | 'status' | 'offline'
-  >;
+  recorder: Pick<Recorder, 'venues' | 'markets' | 'tickers' | 'status' | 'offline'>;
   chooser: Pick<CoinChooser, 'view'>;
   layout: Pick<LayoutFile, 'read' | 'write'>;
 }
@@ -37,23 +33,6 @@ export const createRoutes = ({ storage, levels, recorder, chooser, layout }: Ser
     'GET /api/tickers': (params) => recorder.tickers(venueOf(params)),
 
     'GET /api/coins': () => chooser.view(),
-
-    'POST /api/markets': async (params) => {
-      const venue = venueOf(params);
-      if (venue.type === 'usdm') throw new BadRequest(CHOSEN_BY_TURNOVER);
-      const market = await recorder.add(venue, params.get('symbol') ?? '');
-      if (!market) throw new BadRequest('Unknown ticker');
-      return market;
-    },
-
-    'DELETE /api/markets': (params) => {
-      const { id, type } = marketOf(params);
-      if (type === 'usdm') throw new BadRequest(CHOSEN_BY_TURNOVER);
-      if (recorder.markets().length === 1)
-        throw new BadRequest('The last ticker cannot be stopped');
-      recorder.stop(id);
-      return recorder.markets();
-    },
 
     'GET /api/levels': (params, signal) => {
       const markets = readMarkets(params, recorder.markets());

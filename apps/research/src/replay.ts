@@ -2,7 +2,7 @@ import { DAY, isoDay, type Trade } from '@tapelog/core';
 import { BinanceExchange } from '@tapelog/exchanges';
 import { archiveFolder } from '@tapelog/exchanges/node';
 
-const exchange = new BinanceExchange('usdm', archiveFolder('data/binance'));
+const exchange = new BinanceExchange(archiveFolder('data/binance'));
 
 export const fixed = (value: number) => value.toFixed(2);
 export const groupBy = <T>(items: T[], key: (item: T) => string) =>

@@ -1,5 +1,5 @@
 /* eslint-disable max-classes-per-file -- they take the place of a package with a class for each exchange */
-import type { MarketType, Ticker } from '../../packages/contracts/src/index.ts';
+import type { Ticker } from '../../packages/contracts/src/index.ts';
 import type { Trade } from '../../packages/core/src/index.ts';
 // The service tells a limit of an exchange by this class.
 import { HistoryLimit } from '../../packages/exchanges/src/HistoryLimit.ts';
@@ -47,15 +47,14 @@ export function send(trades: NewTrade[], isNext = true) {
 class QuietExchange implements Exchange {
   readonly name: string;
 
-  readonly type: MarketType;
+  readonly type = 'usdm';
 
-  constructor(name: string, type: MarketType) {
+  constructor(name: string) {
     this.name = name;
-    this.type = type;
   }
 
   async listTickers(): Promise<Ticker[]> {
-    return this.type === 'usdm' ? [unknown] : [];
+    return [unknown];
   }
 
   openStream(_: unknown, handlers: StreamHandlers) {
@@ -68,16 +67,16 @@ class QuietExchange implements Exchange {
   }
 }
 
-// The names and arguments are those of the real connectors, whose place these take.
+// The names are those of the real connectors, whose place these take.
 
 /** Lists BTCUSDT, whose trades come from `send`. What was lost stays so. */
 export class BinanceExchange extends QuietExchange implements Exchange {
-  constructor(type: MarketType) {
-    super('Binance', type);
+  constructor() {
+    super('Binance');
   }
 
   override async listTickers() {
-    return this.type === 'usdm' ? [bitcoin] : [];
+    return [bitcoin];
   }
 
   override openStream(...[instrument, handlers]: Parameters<Exchange['openStream']>) {
@@ -93,18 +92,18 @@ export class BinanceExchange extends QuietExchange implements Exchange {
 
 export class OkxExchange extends QuietExchange {
   constructor() {
-    super('OKX', 'usdm');
+    super('OKX');
   }
 }
 
 export class BybitExchange extends QuietExchange {
   constructor() {
-    super('Bybit', 'usdm');
+    super('Bybit');
   }
 }
 
 export class HyperliquidExchange extends QuietExchange {
   constructor() {
-    super('Hyperliquid', 'usdm');
+    super('Hyperliquid');
   }
 }

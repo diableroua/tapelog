@@ -23,6 +23,11 @@ it('parses rows with and without a header', () => {
   expect([...parseAggTrades(Buffer.from(`${ROWS}\n`))]).toEqual(EXPECTED);
 });
 
+it('reads the aggressor side in either spelling of true', () => {
+  const [row] = ROWS.split('\n');
+  expect([...parseAggTrades(Buffer.from(row!.replace('true', 'True')))]).toEqual([EXPECTED[0]]);
+});
+
 it('parses an archive read in several batches, with the header only in the first', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'tapelog-aggtrades-'));
   try {

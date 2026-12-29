@@ -28,7 +28,7 @@ const { head, rows } = readMinute<{ minute: number; candle: Kline; before: Row }
 );
 const [, open, high, low, close, volume, , quoteVolume, count, boughtVolume, boughtQuote] =
   head.candle;
-const trades = rows.map((row) => parseTrade(row, null));
+const trades = rows.map((row) => parseTrade(row));
 
 it('gives the volume, the volume bought and the prices of the 1-minute candle of a recorded USD-M minute', () => {
   const minute = minuteOf(trades, head.minute);

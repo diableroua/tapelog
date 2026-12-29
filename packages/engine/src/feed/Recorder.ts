@@ -89,13 +89,6 @@ export class Recorder {
     return list;
   }
 
-  /** Records a ticker in its own unit, see `start`. Returns undefined when there is no such ticker. */
-  async add({ exchange, type }: Venue, symbol: string): Promise<Market | undefined> {
-    const ticker = (await this.tickers({ exchange, type })).find((item) => item.symbol === symbol);
-    if (!ticker) return undefined;
-    return this.start({ exchange, type }, ticker);
-  }
-
   /**
    * Records a ticker, its prices converted to the given unit of the coin (its own when none is given). A ticker is
    * recorded in one unit at a time: in another one it is a market of its own, and the old one is stopped first, as an

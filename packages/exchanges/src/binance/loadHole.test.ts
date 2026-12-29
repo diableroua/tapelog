@@ -29,7 +29,7 @@ it('fills a hole of 1 h across midnight from REST, without a request for an arch
     const fromId = Number(new URL(url).searchParams.get('fromId'));
     return Response.json(rows.slice(fromId, fromId + 40));
   });
-  const loading = new BinanceExchange('usdm', noArchives).loadHole(
+  const loading = new BinanceExchange(noArchives).loadHole(
     { symbol: 'BTCUSDT', contractSize: null },
     { after: { id: 0, ts: START }, before: { id: 60, ts: START + HOUR } },
   );

@@ -26,14 +26,10 @@ vi.mock('@tapelog/exchanges', async (original) => {
     class {
       name = name;
 
-      type: string;
-
-      constructor(type = 'usdm') {
-        this.type = type;
-      }
+      type = 'usdm';
 
       listTickers = async () => {
-        if (name !== 'Binance' || this.type !== 'usdm') return [{ symbol: 'OTHER', base: 'OTHER' }];
+        if (name !== 'Binance') return [{ symbol: 'OTHER', base: 'OTHER' }];
         fake.asked += 1;
         return fake.list();
       };
@@ -83,9 +79,21 @@ async function tick() {
 async function start() {
   const storage = openStorage(new DatabaseSync(':memory:'));
   vi.mocked(openDatabase).mockReturnValue(storage);
-  const { stop } = await startService({ port: 0, origins: [] });
-  return { stop, storage };
+  const { url, stop } = await startService({ port: 0, origins: [] });
+  return { url, stop, storage };
 }
+
+it('connects USD-M of the four exchanges, Binance first', async () => {
+  const { url, stop } = await start();
+  try {
+    const names = ['Binance', 'OKX', 'Bybit', 'Hyperliquid'];
+    expect(await (await fetch(`${url}/api/venues`)).json()).toEqual(
+      names.map((exchange) => ({ exchange, type: 'usdm' })),
+    );
+  } finally {
+    stop();
+  }
+});
 
 it('checks the coins at the start and every hour, by the limits of the environment', async () => {
   vi.stubEnv('TAPELOG_COIN_IN_USD', '300');

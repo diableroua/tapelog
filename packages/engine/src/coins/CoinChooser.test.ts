@@ -694,11 +694,11 @@ const REAL: Record<string, (told: Partial<Told> | undefined) => ListedTicker[]> 
         filters: [{ filterType: 'PRICE_FILTER', tickSize: '0.1' }],
       })),
       [
-        { symbol: 'BTCUSDT', lastPrice: '100', volume: '1', quoteVolume: '200000000' },
+        { symbol: 'BTCUSDT', lastPrice: '100', quoteVolume: '200000000' },
         ...(told
           ? [
               {
-                ...{ symbol: 'SOLUSDT', lastPrice: told.price!, volume: '1' },
+                ...{ symbol: 'SOLUSDT', lastPrice: told.price! },
                 quoteVolume: told.turnover!,
               },
             ]
